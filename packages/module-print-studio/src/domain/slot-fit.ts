@@ -73,6 +73,19 @@ export interface StudioFrame {
    */
   mirrorH?: true;
   mirrorV?: true;
+  /**
+   * A fine angle in degrees, clockwise as stored, −45 to 45 (issue #244): a
+   * photo taken a little crooked, straightened. Apart from `rotation`, so the
+   * quarter-turn arithmetic (`sideways`, `offsetOnCell`) is untouched; the
+   * renderer turns by both together.
+   *
+   * ⚠ ONLY A FREE FRAME CARRIES IT (`clampFrame` drops it otherwise). A
+   * covering photo is sized to fill its cell exactly, and a tilted one would
+   * have to grow to hide its corners, changing the zoom and the crop people
+   * set. Free, the photo may already leave white paper in its cell, so a tilt
+   * changes nothing else. Absent when 0, so a frame from before reads the same.
+   */
+  tilt?: number;
 }
 
 /** Mirroring on each of the sheet's axes. */
@@ -109,6 +122,9 @@ const STUDIO_FREE_OFFSET_MAX = 100;
  */
 const STUDIO_FREE_KEEP_SHARE = 0.5;
 
+/** How far a photo may be straightened either way, in degrees. Past 45° it is a quarter turn, which has its own buttons. */
+export const STUDIO_TILT_MAX = 45;
+
 /** A rectangle of source pixels, in the photo's own (unrotated) pixel grid. */
 export interface StudioSourceRect {
   x: number;
@@ -128,6 +144,7 @@ export function clampFrame(frame: StudioFrame): StudioFrame {
       rotation: frame.rotation,
       free: true,
       ...mirrorOf(frame),
+      ...tiltOf(frame),
     };
   }
   return {
@@ -146,6 +163,59 @@ export function clampFrame(frame: StudioFrame): StudioFrame {
  */
 function mirrorOf(frame: Pick<StudioFrame, 'mirrorH' | 'mirrorV'>): Pick<StudioFrame, 'mirrorH' | 'mirrorV'> {
   return { ...(frame.mirrorH ? { mirrorH: true } : {}), ...(frame.mirrorV ? { mirrorV: true } : {}) };
+}
+
+/**
+ * The whole angle the renderer turns a photo by, in degrees clockwise after
+ * its mirror: the quarter turn and, placed freely, the fine angle.
+ */
+export function frameAngle(frame: Pick<StudioFrame, 'rotation' | 'tilt' | 'free'>): number {
+  return frame.rotation + (frame.free ? roundTilt(frame.tilt ?? 0) : 0);
+}
+
+/**
+ * A fine angle kept to a tenth of a degree inside ±`STUDIO_TILT_MAX`, alone,
+ * to spread into a FREE frame. Nothing when it rounds to 0 (or is not a
+ * number), so an untilted frame has no field at all.
+ */
+function tiltOf(frame: Pick<StudioFrame, 'tilt'>): Pick<StudioFrame, 'tilt'> {
+  const tilt = roundTilt(frame.tilt ?? 0);
+  return tilt === 0 ? {} : { tilt };
+}
+
+function roundTilt(degrees: number): number {
+  if (!Number.isFinite(degrees)) return 0;
+  const rounded = Math.round(clamp(degrees, -STUDIO_TILT_MAX, STUDIO_TILT_MAX) * 10) / 10;
+  // ⚠ −0 would show as "−0.0°" and compare unequal in a test's toEqual.
+  return rounded === 0 ? 0 : rounded;
+}
+
+/** Whether a mirror reverses turns: exactly one axis mirrored. Both is a half turn, which reverses nothing. */
+function reversesTurns(flip: StudioFlip): boolean {
+  return flip.horizontal !== flip.vertical;
+}
+
+/**
+ * The fine angle as the person SEES it on the sheet, clockwise positive. The
+ * renderer mirrors and then turns, so with one axis mirrored the stored angle
+ * shows the other way (as `turnFrame` says for quarter turns).
+ */
+export function seenTilt(frame: Pick<StudioFrame, 'tilt' | 'free'>, flip: StudioFlip): number {
+  if (!frame.free) return 0;
+  const tilt = roundTilt(frame.tilt ?? 0);
+  return reversesTurns(flip) && tilt !== 0 ? -tilt : tilt;
+}
+
+/**
+ * A free frame straightened to `degrees` as it will LOOK (clockwise
+ * positive), each photo by its own mirroring. A covering frame is returned as
+ * it is: the angle needs free placement (see `StudioFrame.tilt`).
+ */
+export function tiltFrame(frame: StudioFrame, degrees: number, flip: StudioFlip): StudioFrame {
+  if (!frame.free) return frame;
+  const { tilt: _before, ...rest } = frame;
+  const stored = reversesTurns(flip) ? -degrees : degrees;
+  return { ...rest, ...tiltOf({ tilt: stored }) };
 }
 
 /**
@@ -188,8 +258,8 @@ export function zoomFrameBy(frame: StudioFrame, by: number): StudioFrame {
 }
 
 /**
- * Back to the start: centred and filling the cell, unturned and unmirrored. A
- * free frame stays free — the switch is separate.
+ * Back to the start: centred and filling the cell, unturned, unmirrored and
+ * straight. A free frame stays free — the switch is separate.
  */
 export function resetFrame(frame: StudioFrame): StudioFrame {
   return frame.free ? { ...DEFAULT_FRAME, free: true } : DEFAULT_FRAME;
@@ -234,7 +304,7 @@ export function previousRotation(rotation: StudioRotation): StudioRotation {
  * anything. Without this, Turn right turned a flipped photo left.
  */
 export function turnFrame(frame: StudioFrame, toward: StudioTurn, flip: StudioFlip): StudioFrame {
-  const mirrored = flip.horizontal !== flip.vertical;
+  const mirrored = reversesTurns(flip);
   const clockwise = (toward === 'right') !== mirrored;
   return { ...frame, rotation: clockwise ? nextRotation(frame.rotation) : previousRotation(frame.rotation) };
 }
@@ -417,8 +487,9 @@ export function keepInCell(
  * the same size and the same spot, said the other way.
  *
  * On is exact. Off can only be as close as covering allows — a photo shrunk
- * below its cell grows back to fill it, and one moved past the edge of its
- * own slack stops at that edge.
+ * below its cell grows back to fill it, one moved past the edge of its own
+ * slack stops at that edge, and a fine angle goes back to 0° (covering is
+ * quarter turns only, `StudioFrame.tilt`).
  */
 export function setFreePlacement(
   image: StudioSize,

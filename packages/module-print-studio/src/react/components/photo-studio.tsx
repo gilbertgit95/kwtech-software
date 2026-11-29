@@ -61,6 +61,7 @@ import {
   type StudioFrame,
   type StudioTurn,
   setFreePlacement,
+  tiltFrame,
   turnFrame,
   zoomFrameBy,
 } from '../../domain/slot-fit.js';
@@ -83,6 +84,7 @@ import {
   tooSmallPapersWarning,
 } from '../view/print-paper.js';
 import { paperName, plural } from '../view/summary.js';
+import { tiltControl } from '../view/tilt-control.js';
 import {
   clearedPrintSheet,
   keptSelection,
@@ -621,6 +623,29 @@ export function PhotoStudio({
     });
   }
 
+  /**
+   * Every selected photo straightened to `degrees`, as it will LOOK (`tiltFrame`): each by its own mirroring,
+   * since a mirror reverses an angle as it does a turn. ONE step for all of them; `gesture` joins a slider's
+   * moves or a run of arrow nudges into it, keyed by the cells like the zoom's. A covering photo is left as it
+   * is — the control is disabled unless every one is free (`tiltControl`), so that is only a guard.
+   */
+  function tiltSelection(label: string, degrees: number, gesture?: string) {
+    const targets = filledSelection;
+    change(
+      label,
+      (current) => {
+        let next = current.frames;
+        for (const ref of targets) {
+          const edit = current.edits.get(current.pages[ref.page]?.[ref.cell] ?? '') ?? NO_PHOTO_EDIT;
+          const frame = frameOf(current.frames, ref.page, ref.cell);
+          next = withFrame(next, ref.page, ref.cell, tiltFrame(frame, degrees, photoFlip(edit, frame)));
+        }
+        return { ...current, frames: next };
+      },
+      gesture === undefined ? undefined : `${gesture}:${selectionKey(targets)}`,
+    );
+  }
+
   // ── dragging a photo inside its cell ──────────────────────────────────────
 
   /**
@@ -961,6 +986,13 @@ export function PhotoStudio({
   const selectedPhoto = cellPhotoId ? photoMap.get(cellPhotoId) : undefined;
   const selectedCellSize = primary ? cells[primary.cell] : undefined;
   const selectedFrame = primary ? frameOf(frames, primary.page, primary.cell) : null;
+  // The fine angle over every selected photo (#244): enabled only when all of them are placed freely.
+  const tilt = tiltControl(
+    filledSelection.map((ref) => {
+      const frame = frameOf(frames, ref.page, ref.cell);
+      return { frame, flip: photoFlip(edits.get(pages[ref.page]?.[ref.cell] ?? '') ?? NO_PHOTO_EDIT, frame) };
+    }),
+  );
   // The pressed cell, marked on the rulers while it is on the page shown.
   const selectedCell = primary && primary.page === pageIndex ? cells[primary.cell] : undefined;
   const selectedOnSheet = selectedCell ? cellOnSheet(spec, selectedCell) : null;
@@ -1183,6 +1215,10 @@ export function PhotoStudio({
               // The slider and a held − / + send a zoom per movement: one step while they move.
               onZoom={(zoom) => reframe('zoom', (frame) => ({ ...frame, zoom }), 'zoom')}
               onTurn={turnSelection}
+              tilt={tilt}
+              // The slider and its arrow keys send an angle per movement: one step while they move.
+              onTilt={(degrees, live) => tiltSelection('straighten', degrees, live ? 'tilt' : undefined)}
+              onResetTilt={() => tiltSelection('reset angle', 0)}
               onMirror={(axis, on) => reframe('mirror', (frame) => mirrorFrame(frame, axis, on))}
               onReset={() => reframe('reset', resetFrame)}
               onFree={setFree}

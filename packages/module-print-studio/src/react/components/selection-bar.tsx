@@ -29,8 +29,9 @@ import {
   TriangleAlert,
   X,
 } from 'lucide-react';
-import { type MouseEvent, type PointerEvent, useEffect, useId, useRef } from 'react';
-import { type StudioFrame, type StudioTurn, zoomFloor, zoomFrameBy } from '../../domain/slot-fit.js';
+import { type KeyboardEvent, type MouseEvent, type PointerEvent, useEffect, useId, useRef, useState } from 'react';
+import { STUDIO_TILT_MAX, type StudioFrame, type StudioTurn, zoomFloor, zoomFrameBy } from '../../domain/slot-fit.js';
+import { formatTilt, parseTilt, type StudioTiltControl } from '../view/tilt-control.js';
 import { sliderAtZoom, ZOOM_SLIDER_STEPS, zoomAtSlider } from '../view/zoom-slider.js';
 
 /** Where the zoom slider stops. Past it a photo is mostly a blur; the keys still go to `STUDIO_ZOOM_MAX`. */
@@ -63,6 +64,15 @@ export interface SelectionBarProps {
   onZoom: (zoom: number) => void;
   /** A quarter turn of every selected photo, the way it will look. */
   onTurn: (toward: StudioTurn) => void;
+  /** The fine angle over the selected photos (#244): its value, and whether and why not it may be used. */
+  tilt: StudioTiltControl;
+  /**
+   * Every selected photo straightened to an angle, as it looks. `live` while the slider moves or its arrow keys
+   * nudge (one undo step for the run); not for a typed angle, which is its own step when committed.
+   */
+  onTilt: (degrees: number, live: boolean) => void;
+  /** Every selected photo back to 0°, the quarter turns kept. */
+  onResetTilt: () => void;
   /** This cell's mirror on one axis, on or off, for every selected cell holding a photo (not the photo itself). */
   onMirror: (axis: 'horizontal' | 'vertical', on: boolean) => void;
   onReset: () => void;
@@ -141,6 +151,9 @@ function SelectedTools({
   pickedPhoto,
   onZoom,
   onTurn,
+  tilt,
+  onTilt,
+  onResetTilt,
   onMirror,
   onReset,
   onFree,
@@ -237,6 +250,8 @@ function SelectedTools({
             }
             onChange={onFree}
           />
+          {/* Right under Free placement: the angle needs it, and the reason it is off points at that toggle. */}
+          <TiltTools tilt={tilt} onTilt={onTilt} onResetTilt={onResetTilt} />
         </>
       ) : null}
 
@@ -451,6 +466,148 @@ function Toggle({
         >
           <Icon aria-hidden="true" className="size-4" />
         </button>
+      )}
+    </Tooltip>
+  );
+}
+
+/** Shift + an arrow on the angle slider moves this far; the arrows alone move the slider's own step, 0.1°. */
+const TILT_BIG_STEP = 1;
+
+/**
+ * The fine angle (#244): an upright slider from −45° at the foot to +45° at
+ * the top, the exact angle as a field to type into, and Reset angle.
+ *
+ * ⚠ SHOWN DISABLED, NEVER HIDDEN, without free placement, and saying why with
+ * the next step. The hint hangs on the whole group, not on the disabled
+ * controls: a disabled input gets no pointer events, so its own hint would
+ * never open. Reset angle is a "0°" and no arrow: a reset beside a turn arrow
+ * was taken for "turn left" (#51).
+ */
+function TiltTools({
+  tilt,
+  onTilt,
+  onResetTilt,
+}: {
+  tilt: StudioTiltControl;
+  onTilt: (degrees: number, live: boolean) => void;
+  onResetTilt: () => void;
+}) {
+  const sliderId = useId();
+  const fieldId = useId();
+  const reasonId = useId();
+  const { enabled, value } = tilt;
+  const shown = value === 'mixed' ? '' : formatTilt(value);
+  // What is being typed; null while the field shows the selection's angle.
+  const [draft, setDraft] = useState<string | null>(null);
+
+  const commit = () => {
+    if (draft === null) return;
+    const typed = parseTilt(draft);
+    setDraft(null);
+    // Not a number: the field goes back to the angle rather than guessing.
+    if (typed === null || !enabled) return;
+    const degrees = Math.min(Math.max(typed, -STUDIO_TILT_MAX), STUDIO_TILT_MAX);
+    if (value !== 'mixed' && Math.abs(degrees - value) < 0.05) return;
+    onTilt(degrees, false);
+  };
+
+  const onSliderKey = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (!event.shiftKey) return;
+    const up = event.key === 'ArrowUp' || event.key === 'ArrowRight';
+    const down = event.key === 'ArrowDown' || event.key === 'ArrowLeft';
+    if (!up && !down) return;
+    // Ours instead of the browser's 0.1°: a Shift run is still one step with the plain nudges around it.
+    event.preventDefault();
+    const from = value === 'mixed' ? 0 : value;
+    const next = Math.min(Math.max(from + (up ? TILT_BIG_STEP : -TILT_BIG_STEP), -STUDIO_TILT_MAX), STUDIO_TILT_MAX);
+    onTilt(Math.round(next * 10) / 10, true);
+  };
+
+  const hint = enabled ? 'Straighten the photo by a few degrees. Shift + arrow keys: 1° at a time.' : tilt.blocked;
+  return (
+    <Tooltip text={hint} side="right" describes={false}>
+      {(trigger) => (
+        <fieldset
+          {...trigger}
+          aria-label="Fine angle"
+          aria-describedby={enabled ? undefined : reasonId}
+          className={cn(
+            'm-0 flex min-w-0 shrink-0 flex-col items-center gap-1 border-0 p-0',
+            enabled ? null : 'opacity-50',
+          )}
+        >
+          {enabled ? null : (
+            <span id={reasonId} hidden>
+              {tilt.blocked}
+            </span>
+          )}
+          <label htmlFor={sliderId} className="sr-only">
+            Fine angle
+          </label>
+          <input
+            id={sliderId}
+            type="range"
+            // Upright, +45° at the top, as the zoom slider above reads; pointer-events off when disabled so the group's hint opens.
+            className={cn(
+              'h-16 w-4 shrink-0 accent-primary [direction:rtl] [writing-mode:vertical-lr]',
+              enabled ? null : 'pointer-events-none',
+            )}
+            min={-STUDIO_TILT_MAX}
+            max={STUDIO_TILT_MAX}
+            step={0.1}
+            disabled={!enabled}
+            // Mixed: the thumb rests at 0 until moved, and moving it sets every photo.
+            value={value === 'mixed' ? 0 : value}
+            aria-valuetext={value === 'mixed' ? 'Mixed' : formatTilt(value)}
+            onKeyDown={onSliderKey}
+            onChange={(event) => onTilt(Number(event.target.value), true)}
+          />
+          <label htmlFor={fieldId} className="sr-only">
+            Angle in degrees
+          </label>
+          <input
+            id={fieldId}
+            type="text"
+            inputMode="decimal"
+            disabled={!enabled}
+            className={cn(
+              'h-6 w-10 shrink-0 rounded border border-input bg-background px-0.5 text-center text-[0.6875rem] tabular-nums',
+              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              enabled ? null : 'pointer-events-none',
+            )}
+            placeholder={value === 'mixed' ? 'Mixed' : undefined}
+            value={draft ?? shown}
+            onFocus={(event) => event.currentTarget.select()}
+            onChange={(event) => setDraft(event.target.value)}
+            onBlur={commit}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                commit();
+              }
+              if (event.key === 'Escape' && draft !== null) {
+                // Only the typing: an Escape with nothing typed still lets go of the selection.
+                event.stopPropagation();
+                setDraft(null);
+              }
+            }}
+          />
+          <button
+            type="button"
+            aria-label="Reset angle to 0°"
+            title="Reset angle to 0°"
+            disabled={!enabled || value === 0}
+            className={cn(
+              'flex h-6 w-8 shrink-0 items-center justify-center rounded-md border border-border text-[0.6875rem] font-medium tabular-nums transition-colors',
+              'hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50',
+              enabled ? null : 'pointer-events-none',
+            )}
+            onClick={onResetTilt}
+          >
+            0°
+          </button>
+        </fieldset>
       )}
     </Tooltip>
   );

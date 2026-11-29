@@ -15,6 +15,7 @@ import {
 } from '../../domain/layout.js';
 import {
   clampCrop,
+  frameAngle,
   frameFlip,
   freeRect,
   type StudioFrame,
@@ -210,12 +211,13 @@ function drawPhoto(
   draw.save();
   draw.translate(centre.x, centre.y);
   /*
-   * Flips mirror what the cell shows, so they come first; then the quarter turn. The photo's own flips and this
-   * cell's mirror combined (`frameFlip`): the screen, the print and the PDF all come through here, so they match.
+   * Flips mirror what the cell shows, so they come first; then the quarter turn and, placed freely, the fine
+   * angle (`frameAngle`, #244). The photo's own flips and this cell's mirror combined (`frameFlip`): the screen,
+   * the print and the PDF all come through here, so they match.
    */
   const flip = frameFlip({ horizontal: edit.flipH, vertical: edit.flipV }, frame);
   draw.scale(flip.horizontal ? -1 : 1, flip.vertical ? -1 : 1);
-  draw.rotate((frame.rotation * Math.PI) / 180);
+  draw.rotate((frameAngle(frame) * Math.PI) / 180);
   draw.drawImage(
     bitmap,
     source.x * shrink,
@@ -279,10 +281,17 @@ function freePlacement(
   rect: StudioRect,
 ): PhotoPlacement | null {
   const placed = freeRect(photo, rect, frame, edit.crop);
-  const left = Math.max(Math.floor(placed.x), rect.x);
-  const top = Math.max(Math.floor(placed.y), rect.y);
-  const right = Math.min(Math.ceil(placed.x + placed.width), rect.x + rect.width);
-  const bottom = Math.min(Math.ceil(placed.y + placed.height), rect.y + rect.height);
+  /*
+   * ⚠ A TILTED PHOTO REACHES PAST ITS UPRIGHT RECTANGLE: its corners swing out
+   * (#244). It is drawn on a scratch the size of the whole cell instead, which
+   * cuts it at the cell's edge as before; upright, the smaller overlap is
+   * enough and keeps the lighting pass to the photo's own pixels.
+   */
+  const tilted = frameAngle(frame) % 90 !== 0;
+  const left = tilted ? rect.x : Math.max(Math.floor(placed.x), rect.x);
+  const top = tilted ? rect.y : Math.max(Math.floor(placed.y), rect.y);
+  const right = tilted ? rect.x + rect.width : Math.min(Math.ceil(placed.x + placed.width), rect.x + rect.width);
+  const bottom = tilted ? rect.y + rect.height : Math.min(Math.ceil(placed.y + placed.height), rect.y + rect.height);
   if (right - left < 1 || bottom - top < 1) return null;
 
   const sideways = frame.rotation === 90 || frame.rotation === 270;
