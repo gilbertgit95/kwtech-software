@@ -42,7 +42,10 @@ export function BackgroundCard({
   onRemove,
   onChange,
   onMoving,
+  bare = false,
 }: {
+  /** Inside a group's fold row (#245): no card or heading of its own, the row names it. */
+  bare?: boolean;
   photo: StudioPhoto | null;
   placement: StudioBackground | null;
   /** The printable area, in sheet coordinates: what Fill, Fit and Centre measure against. */
@@ -78,9 +81,9 @@ export function BackgroundCard({
     return (
       <section
         aria-label="Background picture"
-        className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3"
+        className={cn('flex flex-col gap-2', bare ? null : 'rounded-xl border border-border bg-card p-3')}
       >
-        <h3 className="text-sm font-semibold">Background picture</h3>
+        {bare ? null : <h3 className="text-sm font-semibold">Background picture</h3>}
         <p className="text-xs text-muted-foreground">
           A picture behind the photos on every page — a design, a pattern, a faded logo. For this print only.
         </p>
@@ -107,9 +110,9 @@ export function BackgroundCard({
   return (
     <section
       aria-label="Background picture"
-      className="flex flex-col gap-2.5 rounded-xl border border-border bg-card p-3"
+      className={cn('flex flex-col gap-2.5', bare ? null : 'rounded-xl border border-border bg-card p-3')}
     >
-      <h3 className="text-sm font-semibold">Background picture</h3>
+      {bare ? null : <h3 className="text-sm font-semibold">Background picture</h3>}
       <div className="flex items-center gap-2">
         <img src={photo.url} alt="" className="size-10 shrink-0 rounded-md object-cover ring-1 ring-border" />
         <p className="min-w-0 flex-1 truncate text-xs" title={photo.name}>

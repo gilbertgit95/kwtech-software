@@ -9,6 +9,7 @@ import type { StudioLogEntry } from '../../domain/log.js';
 import { downloadResult, printResult, type StudioResult } from '../render/result.js';
 import type { StudioAppState } from '../studio-state.js';
 import { buttonClass, INPUT_CLASS } from './controls.js';
+import { GroupCard } from './group-card.js';
 
 /** What the output bar's buttons do, for a shortcut key to call. Null while there is nothing to make. */
 export interface StudioOutputCommands {
@@ -168,33 +169,35 @@ export function OutputBar({
      * it is laid out in rows that also read at full width on a narrow panel:
      * what will come out, the two numbers that change it, then the buttons.
      */
-    <section
-      aria-label="Print and download"
-      className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3 shadow-sm"
-    >
-      {/* What will come out, and the way to throw it away. */}
-      <div className="flex min-h-8 items-center justify-between gap-2">
-        <p className="min-w-0 text-sm font-semibold">{summary}</p>
-        {hasWork ? (
+    /*
+     * The Output group (#245), at the foot of the right panel and always in view: what will come out (said
+     * where the group says what it applies to), the two numbers that change it, then the buttons.
+     */
+    <GroupCard
+      group="output"
+      appliesTo={summary}
+      className="shadow-sm"
+      action={
+        hasWork ? (
           <button
             type="button"
-            className={cn(buttonClass('ghost', 'sm'), '-mr-1 text-muted-foreground')}
+            className={cn(buttonClass('ghost', 'sm'), 'h-7 text-muted-foreground')}
             disabled={busy !== null}
             onClick={() => (atRisk ? setAsking(true) : onStartOver())}
           >
             <RotateCcw aria-hidden="true" className="size-3.5" />
             Start over
           </button>
-        ) : null}
-      </div>
-
+        ) : null
+      }
+    >
       {/*
         The two numbers that change the result, one to a row with its label on
         the left: in a column this narrow, a field beside a field leaves one of
         them a stub. Copies is a stepper, because it is nearly always 1, 2 or 3
         and a press is quicker than typing into a small box.
       */}
-      <div className="flex flex-col gap-2 border-y border-border py-3">
+      <div className="flex flex-col gap-2 border-b border-border pb-3">
         <div className="flex items-center justify-between gap-3">
           <label htmlFor={copiesInput} className="text-sm text-muted-foreground">
             Copies
@@ -315,7 +318,7 @@ export function OutputBar({
           onStartOver();
         }}
       />
-    </section>
+    </GroupCard>
   );
 }
 
