@@ -637,6 +637,13 @@ Decisions 1, 2, 3 and 5 gate the next step.
 
 ## 13. Decision log
 
+- **2026-11-29** — **The print studio's Layout and Print tabs group every option into five fixed groups, the same on both tabs (#245, #248).**
+  On both tabs options were spread over cards, folds and an icon rail with no shared order: paper settings and cut lines were each in two places, and a photo's zoom sat on the sheet's edge while its brightness sat in the left column. The operator designed the regrouping (the canvas linked from #245); built as designed:
+  - **Five groups in one order, from the paper down to the photo:** Paper, Layout, Cell, Image, Output (`view/groups.ts`). Each card says what it applies to ("The 2 selected cells"), and a foldable one says its summary while folded.
+  - **Left = the sheet, right = what you clicked, Output bottom right always in view** (`StudioWorkspace`), with one toolbar above the sheet (`SheetFrame toolbarOnTop`). The icon rail on the sheet's edge (2026-10-07) is gone: a right panel has room to name each control. In the middle widths the right panel floats over the sheet, as the editor's inspector already did; narrow, one column in the order sheet, selection, Output, sheet options.
+  - **The group colours are literal hues, not theme tokens:** the tokens say what a thing IS (primary, destructive) and a palette may make primary any hue; five fixed hues are a key learned once. Each has a light and a dark shade. The sheet repeats them: selected cells are violet, the Cell colour.
+  - **The fine angle (#244) sits in Image and needs Cell's Free placement;** disabled, it says so under it.
+  - **Not done:** the photo's own handles on the sheet in the Image orange (a covering photo has no handles; a free one is dragged by its cell), and the folded state of a group is not remembered across a reload (the studio writes nothing to browser storage).
 - **2026-11-21** — **#133 done: a shop's computer is set up by one installer, updated by one command, and fed by releases that build, check and publish themselves (#215, #217, #220, #222, #224, #226, #229).**
   The operator asked to proceed through #133 by recommendation and merge on green CI. The recommendations taken:
   - **Releases publish themselves, in the Release workflow itself** (#215): a tag pushed with the workflow's own token starts no other workflow. Images for amd64 only (§12.150); named under the repository, `ghcr.io/gilbertgit95/kwtech-software/api` and `/web`, after `kwtech-api` was refused at the first push (#224). Nothing is published unless `check-release.sh` passes on an empty database: that check caught a broken two-step key before 0.1.0 was published. A re-publish never moves a version's tag (#229).

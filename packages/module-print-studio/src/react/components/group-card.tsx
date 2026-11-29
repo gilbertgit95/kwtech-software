@@ -59,6 +59,8 @@ export function groupTextClass(group: StudioGroupKey): string {
 
 export interface GroupCardProps {
   group: StudioGroupKey;
+  /** In place of the group's own name, for a card in its colour that is about something else (a selected Text). */
+  title?: string;
   /** Said more exactly than the group's own words ("The 2 selected cells"). */
   appliesTo?: string | undefined;
   /**
@@ -86,6 +88,7 @@ export interface GroupCardProps {
  */
 export function GroupCard({
   group,
+  title,
   appliesTo,
   summary,
   folded = false,
@@ -94,7 +97,7 @@ export function GroupCard({
   className,
   children,
 }: GroupCardProps) {
-  const { name } = STUDIO_GROUPS[group];
+  const name = title ?? STUDIO_GROUPS[group].name;
   const tone = TONES[group];
   const Icon = tone.icon;
   const foldable = summary !== undefined && !unavailable;

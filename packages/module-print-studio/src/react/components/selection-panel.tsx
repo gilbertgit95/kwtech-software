@@ -71,7 +71,18 @@ const HOLD_EVERY_MS = 50;
 const TILT_BIG_STEP = 1;
 
 /** The right panel's header: how many cells, and the way to let go of them. Nothing selected: how to select. */
-export function SelectionHeader({ count, idleHint, onDone }: { count: number; idleHint: string; onDone: () => void }) {
+export function SelectionHeader({
+  count,
+  title,
+  idleHint,
+  onDone,
+}: {
+  count: number;
+  /** In place of "2 cells selected" when texts are selected too ("2 cells and 1 text"). */
+  title?: string | undefined;
+  idleHint: string;
+  onDone: () => void;
+}) {
   if (count === 0) {
     return (
       <p className="flex items-start gap-2 rounded-xl border border-dashed border-border px-3 py-4 text-sm text-muted-foreground">
@@ -82,7 +93,7 @@ export function SelectionHeader({ count, idleHint, onDone }: { count: number; id
   }
   return (
     <div className="flex items-center justify-between gap-2 px-1">
-      <p className="text-sm font-semibold tabular-nums">{selectionTitle(count)}</p>
+      <p className="text-sm font-semibold tabular-nums">{title ?? selectionTitle(count)}</p>
       <Tooltip text="Let go of the selection (Esc)" side="bottom" describes={false}>
         {(trigger) => (
           <button {...trigger} type="button" className={cn(buttonClass('ghost', 'sm'), 'h-7')} onClick={onDone}>
