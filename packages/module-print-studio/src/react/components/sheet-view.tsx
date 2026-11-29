@@ -20,6 +20,7 @@ import {
 } from '../../domain/layout.js';
 import { fontFamilyOf, STUDIO_FONT_WEIGHT_CSS, textLines } from '../../domain/texts.js';
 import { lineMiddle, lineWidths, measureText, textDecorations } from '../render/texts.js';
+import { STUDIO_GROUP_INK } from '../view/groups.js';
 import type { StudioRulerUnit } from '../view/ruler-ticks.js';
 import { cellLabelSize } from '../view/summary.js';
 import { STUDIO_VIEW_ZOOMS, stepViewZoom } from '../view/work.js';
@@ -125,6 +126,8 @@ const MARGIN = '#e5e7eb';
  * near-white cell on white paper cannot be seen. A blue that reads on white in every theme.
  */
 const CELL = '#2563eb';
+/** A SELECTED cell, text or rectangle: the Cell group's violet (#245), so the sheet and the panel that acts on it match. */
+const SELECTED = STUDIO_GROUP_INK.cell;
 
 export function SheetView({
   spec,
@@ -302,8 +305,8 @@ export function SheetView({
                 width={cell.width}
                 height={cell.height}
                 strokeWidth={chosen ? hair * 3 : hair}
-                stroke={CELL}
-                fill={CELL}
+                stroke={chosen ? SELECTED : CELL}
+                fill={chosen ? SELECTED : CELL}
                 fillOpacity={chosen ? 0.32 : 0.1}
                 className={cn(interactive ? 'cursor-move hover:[fill-opacity:0.2]' : null)}
                 // What a press landed on, for the selection rectangle: a drag here moves the cell (`useMarquee`).
@@ -337,7 +340,7 @@ export function SheetView({
                   rx={handle / 5}
                   strokeWidth={hair}
                   stroke={PAPER}
-                  fill={CELL}
+                  fill={SELECTED}
                   className="cursor-nwse-resize"
                   onPointerDown={(event) => begin(event, index, 'resize')}
                 >
@@ -398,7 +401,7 @@ export function SheetView({
                   width={Math.max(box.width, hair * 4)}
                   height={box.height}
                   fill="transparent"
-                  stroke={chosen ? CELL : 'none'}
+                  stroke={chosen ? SELECTED : 'none'}
                   strokeWidth={hair * 2}
                   strokeDasharray={`${hair * 6} ${hair * 4}`}
                   className="cursor-move hover:stroke-[#2563eb]"
@@ -422,9 +425,9 @@ export function SheetView({
           y={marquee.y}
           width={marquee.width}
           height={marquee.height}
-          fill={CELL}
+          fill={SELECTED}
           fillOpacity={0.12}
-          stroke={CELL}
+          stroke={SELECTED}
           strokeWidth={hair}
           pointerEvents="none"
         />

@@ -17,7 +17,7 @@ import {
   Type,
   Underline,
 } from 'lucide-react';
-import { type CSSProperties, type DragEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { type DragEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { copyGroup, isEmptyGroup, moveGroup, removeGroup } from '../../domain/group.js';
 import {
   borderOf,
@@ -27,7 +27,6 @@ import {
   layoutOnPage,
   prepareLayoutName,
   printableArea,
-  type StudioBorder,
   type StudioCell,
   type StudioLayoutSpec,
   type StudioMargins,
@@ -81,10 +80,10 @@ import type { StudioRefusal } from '../../types.js';
 import { measureText } from '../render/texts.js';
 import type { StudioAppState } from '../studio-state.js';
 import { useMarquee } from '../use-marquee.js';
-import { usePanelWidth } from '../use-panel-widths.js';
 import { useStudioAction } from '../use-studio-data.js';
 import { useStudioKeys } from '../use-studio-keys.js';
 import { useUndo } from '../use-undo.js';
+import { groupSummary, selectedCellsLabel } from '../view/groups.js';
 import { editorKeyAction, editorShortcutBar } from '../view/keys.js';
 import {
   lengthText,
@@ -96,14 +95,14 @@ import {
   type StudioUnit,
 } from '../view/lengths.js';
 import { marqueeIndexes, splitCovered, toggleIndex } from '../view/marquee.js';
-import { STUDIO_PANELS } from '../view/panel-width.js';
 import { cellGroups, groupName, paperName, plural, sizeName } from '../view/summary.js';
 import { pageChangeLabel } from '../view/undo-steps.js';
 import { stepViewZoom } from '../view/work.js';
 import { BorderControls, borderSummary } from './border-controls.js';
 import { buttonClass, INPUT_CLASS } from './controls.js';
-import { Alert } from './layout.js';
-import { PanelEdgeHandle } from './panel-edge-handle.js';
+import { FoldRow, GroupCard } from './group-card.js';
+import { Alert, StudioWorkspace } from './layout.js';
+import { SelectionHeader } from './selection-panel.js';
 import { SheetFrame, SheetView } from './sheet-view.js';
 import { ShortcutBar } from './shortcut-bar.js';
 import { TagInput } from './tag-input.js';
@@ -242,11 +241,6 @@ export function LayoutEditor({
   /** How closely the sheet is being looked at. 1 fits the panel. */
   const [viewZoom, setViewZoom] = useState(1);
   const save = useStudioAction('Could not save the layout.');
-  /** The palette's and the inspector's widths, as dragged; held while the studio is open (`use-panel-widths.tsx`). */
-  const [paletteWidth, setPaletteWidth] = usePanelWidth('editor_palette');
-  const [inspectorWidth, setInspectorWidth] = usePanelWidth('editor_inspector');
-  const paletteId = useId();
-  const inspectorId = useId();
 
   const area = useMemo(() => printableArea(spec), [spec]);
   const texts = textsOf(spec);
@@ -769,9 +763,16 @@ export function LayoutEditor({
     if (done) purpose.onSaved();
   }
 
+  /** What the Layout group says while folded: the cells, by size, and the texts. */
+  const layoutSummary = groupSummary([
+    groups.length === 0 ? 'No cells yet' : groups.map((one) => `${one.count} of ${one.label}`).join(', '),
+    texts.length > 0 ? plural(texts.length, 'text') : null,
+  ]);
+  const marginText = SIDES.map((side) => lengthText(spec.margins[side], unit)).join(' / ');
+
   return (
     <div ref={root} className="flex min-h-0 flex-1 flex-col gap-3">
-      {/* ── the bar: what it is called, what it is filed under, who sees it, and the way out ── */}
+      {/* ── the bar: what it is called and what it is filed under; who sees it and Save are in Output (#245) ── */}
       {purpose.kind === 'once' ? (
         <div className="flex flex-wrap items-center gap-2">
           <div className="min-w-48 flex-1">
@@ -782,15 +783,6 @@ export function LayoutEditor({
           </div>
           <button type="button" className={buttonClass('ghost')} onClick={onCancel}>
             Cancel
-          </button>
-          <button
-            type="button"
-            className={buttonClass('primary')}
-            // ⚠ No cells is nothing to print on: a saved layout may wait for its cells, a print cannot.
-            disabled={problem !== null || spec.cells.length === 0}
-            onClick={() => purpose.onUse(spec)}
-          >
-            Use for this print
           </button>
         </div>
       ) : (
@@ -816,25 +808,8 @@ export function LayoutEditor({
             }}
           />
           <TagInput className="w-44 shrink-0" value={tag} onChange={setTag} tags={purpose.tags} />
-          <Segmented
-            label="Who can use this layout"
-            value={visibility}
-            onChange={setVisibility}
-            options={[
-              { value: 'private', label: 'Only me' },
-              { value: 'workspace', label: 'Everyone here' },
-            ]}
-          />
           <button type="button" className={buttonClass('ghost')} disabled={save.busy} onClick={onCancel}>
             Cancel
-          </button>
-          <button
-            type="button"
-            className={buttonClass('primary')}
-            disabled={save.busy || problem !== null}
-            onClick={() => void submit()}
-          >
-            {save.busy ? 'Saving…' : 'Save layout'}
           </button>
         </div>
       )}
@@ -845,234 +820,252 @@ export function LayoutEditor({
       </p>
 
       {/*
-       * ⚠ THE SHEET TAKES THE WHOLE HEIGHT (the operator, 2026-11-03: the preview as tall as the editor allows).
-       * Everything that changes with the selection (a cell's numbers, a group's tools, a text's style), the
-       * status line and the shortcut bar are in ONE column beside it, the inspector. Nothing above or under the
-       * sheet takes its height, and nothing there comes and goes with the selection and makes it jump.
-       *   wide (@5xl)  palette | sheet | inspector, each the full height
-       *   narrower     palette | sheet, and the inspector FLOATS over the sheet's top right corner, a card as wide
-       *                as its grip makes it (the operator, 2026-11-03: it went out of sight in the left column).
-       *                ⚠ The same element in the same grid cell as the sheet, overlapping it, never a second
-       *                copy: the text panel's fields hold what is being typed.
-       * The sheet still follows the panel's own size: it is fitted to whatever its cell of the grid is.
+       * ⚠ THE SHEET TAKES THE WHOLE HEIGHT (the operator, 2026-11-03), and the arrangement is the Print tab's
+       * (#245, `StudioWorkspace`): the sheet's groups on the left, the selection's on the right, Output under it.
+       * Hidden below @2xl, where the note above says why: there is no room to place cells by hand.
        */}
-      <div
-        // The two side columns are as wide as they were dragged (`PanelEdgeHandle`), read by the grid as variables.
-        style={
-          { '--editor-palette': `${paletteWidth}px`, '--editor-inspector': `${inspectorWidth}px` } as CSSProperties
-        }
-        className="hidden min-h-0 flex-1 gap-3 @2xl:grid @2xl:grid-cols-[var(--editor-palette)_minmax(0,1fr)] @2xl:grid-rows-[minmax(0,1fr)] @5xl:grid-cols-[var(--editor-palette)_minmax(0,1fr)_var(--editor-inspector)]"
-      >
-        {/* ── the palette ── */}
-        {/* ⚠ The handle sits on this wrapper, not the scrolling palette inside it, or it would scroll away. */}
-        <div className="relative flex min-h-0 @2xl:col-start-1 @2xl:row-start-1">
-          <PanelEdgeHandle
-            panelId={paletteId}
-            label="Resize the sizes and tools"
-            width={paletteWidth}
-            rules={STUDIO_PANELS.editor_palette}
-            shownClass="@2xl:flex"
-            onResize={setPaletteWidth}
-          />
-          <div id={paletteId} className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto pr-1">
-            <SizePalette
-              unit={unit}
-              area={area}
-              cellCount={spec.cells.length}
-              onAdd={addCells}
-              onFill={fillWith}
-              onSplit={(rows, columns, gap) => {
-                const grid = splitIntoGrid(area, rows, columns, { gap });
-                if (!grid) return setNote('Those cells would be too small.');
-                setCells(
-                  grid,
-                  `Divided the sheet into ${columns} across and ${rows} down: ${plural(grid.length, 'equal cell')}.`,
-                  'divide the sheet',
-                );
-                setSelected([]);
-              }}
-            />
-            <TextTools count={texts.length} onAdd={addText} />
-            <PageSetup
-              spec={spec}
-              unit={unit}
-              onUnit={setUnit}
-              onChange={changePage}
-              onSizing={(sizing) => change({ sizing }, 'sizing')}
-            />
-            <MoreTools
-              hasCells={spec.cells.length > 0}
-              guides={spec.guides}
-              border={borderOf(spec)}
-              onGuides={(guides) => change({ guides }, 'guides')}
-              // A width slider or a colour being picked sends a change per movement: one step while it moves.
-              onBorder={(border) => change({ border }, 'border', 'border')}
-              onClear={() => {
-                setCells([], 'Removed every cell.', 'remove every cell');
-                setSelected([]);
-              }}
-            />
-          </div>
-        </div>
+      <div className="hidden min-h-0 flex-1 flex-col @2xl:flex">
+        <StudioWorkspace
+          leftPanel="editor_palette"
+          rightPanel="editor_inspector"
+          left={
+            <>
+              {/* ── 1 Paper: the whole sheet ── */}
+              <GroupCard group="paper" summary={groupSummary([paperName(spec, unit), `margins ${marginText} ${unit}`])}>
+                <PaperFields spec={spec} unit={unit} onUnit={setUnit} onChange={changePage} />
+              </GroupCard>
 
-        {/* ── the sheet ── */}
-        {/* Around the whole view, so a selection rectangle can start in the grey beside the paper (`useMarquee`). */}
-        <div
-          ref={marquee.container}
-          className="relative flex min-h-0 min-w-0 overflow-hidden rounded-xl border border-border bg-muted/30 @2xl:col-start-2 @2xl:row-start-1"
-          {...marquee.handlers}
-        >
-          <SheetFrame
-            zoom={viewZoom}
-            onZoom={setViewZoom}
-            dock={
-              <UndoButtons
-                undoLabel={work.undoLabel}
-                redoLabel={work.redoLabel}
-                undoKey={state.keymap.undoLayout}
-                redoKey={state.keymap.redoLayout}
-                onUndo={() => stepHistory('undo')}
-                onRedo={() => stepHistory('redo')}
+              {/* ── 2 Layout: every cell on the sheet ── */}
+              <GroupCard group="layout" summary={layoutSummary}>
+                <SizePalette
+                  unit={unit}
+                  area={area}
+                  cellCount={spec.cells.length}
+                  onAdd={addCells}
+                  onFill={fillWith}
+                  onSplit={(rows, columns, gap) => {
+                    const grid = splitIntoGrid(area, rows, columns, { gap });
+                    if (!grid) return setNote('Those cells would be too small.');
+                    setCells(
+                      grid,
+                      `Divided the sheet into ${columns} across and ${rows} down: ${plural(grid.length, 'equal cell')}.`,
+                      'divide the sheet',
+                    );
+                    setSelected([]);
+                  }}
+                />
+                <SizingFields spec={spec} onSizing={(sizing) => change({ sizing }, 'sizing')} />
+                <TextTools count={texts.length} onAdd={addText} />
+                <FoldRow label="Cut lines and border" value={borderSummary(spec.guides, borderOf(spec))}>
+                  <BorderControls
+                    on={spec.guides}
+                    border={borderOf(spec)}
+                    onOn={(guides) => change({ guides }, 'guides')}
+                    // A width slider or a colour being picked sends a change per movement: one step while it moves.
+                    onBorder={(border) => change({ border }, 'border', 'border')}
+                  />
+                  {spec.cells.length > 0 ? (
+                    <button
+                      type="button"
+                      className={cn(buttonClass('ghost', 'sm'), 'self-start text-destructive')}
+                      onClick={() => {
+                        setCells([], 'Removed every cell.', 'remove every cell');
+                        setSelected([]);
+                      }}
+                    >
+                      <Trash2 aria-hidden="true" className="size-3.5" />
+                      Remove every cell
+                    </button>
+                  ) : null}
+                </FoldRow>
+              </GroupCard>
+            </>
+          }
+          right={
+            <>
+              <SelectionHeader
+                count={selection.length + textSelection.length}
+                title={grouped ? groupName(group) : chosenText ? '1 text selected' : undefined}
+                onDone={() => pickCell(null)}
+                idleHint="Press a cell or a text on the sheet to see its size, position and tools here. Drag across the paper to select several."
               />
-            }
-          >
-            <SheetView
-              fit
-              zoom={viewZoom}
-              spec={spec}
-              label={`${name || 'New layout'}: ${plural(spec.cells.length, 'cell')}`}
-              selected={selection}
-              onSelect={pickCell}
-              marquee={marquee.rect}
-              selectedTexts={textSelection}
-              onSelectText={pickText}
-              onGrab={() => {
-                drags.current += 1;
-              }}
-              onMoveText={(id, to) => moveText(id, to, dragGesture())}
-              onMove={dragCell}
-              onResize={(index, size) =>
-                tryCells(resizeCells(area, spec.cells, [index], size), 'resize cell', true, dragGesture())
-              }
-              accepts={(event) => event.dataTransfer.types.includes(SIZE_DRAG_TYPE)}
-              onDropAt={(event, point) => {
-                const dropped = readDraggedSize(event);
-                if (!dropped) return;
-                event.preventDefault();
-                addCells(dropped.size, dropped.label, dropped.many, point);
-              }}
-            />
-          </SheetFrame>
-          {spec.cells.length === 0 && texts.length === 0 ? (
-            <div className="pointer-events-none absolute inset-x-0 top-1/3 flex justify-center px-6">
-              <p className="max-w-xs rounded-xl border border-dashed border-border bg-card/95 px-4 py-3 text-center text-sm text-muted-foreground shadow-sm">
-                <span className="block font-semibold text-foreground">This sheet is empty</span>
-                Press a size on the left to add it, or drag it onto the sheet.
-              </p>
-            </div>
-          ) : null}
-        </div>
-
-        {/* ── the inspector: what is selected, what the last action did, and the keys that work now ── */}
-        <div
-          id={inspectorId}
-          className={cn(
-            'relative flex min-h-0 min-w-0 flex-col gap-2',
-            /*
-             * Floating, narrower than @5xl: over the sheet's top right corner, in front of it (z-30, as the sheet's
-             * own controls), clear of the zoom bar along its foot, and never wider than the sheet less a margin.
-             */
-            '@2xl:z-30 @2xl:col-start-2 @2xl:row-start-1 @2xl:m-2 @2xl:w-[var(--editor-inspector)] @2xl:max-w-[calc(100%-1rem)] @2xl:max-h-[calc(100%-4.5rem)] @2xl:self-start @2xl:justify-self-end',
-            '@2xl:rounded-xl @2xl:border @2xl:border-border @2xl:bg-card/95 @2xl:p-2 @2xl:shadow-lg @2xl:backdrop-blur-sm',
-            // A column of its own from @5xl: the full height beside the sheet, as before.
-            '@5xl:col-start-3 @5xl:m-0 @5xl:w-auto @5xl:max-w-none @5xl:max-h-none @5xl:self-stretch @5xl:justify-self-stretch',
-            '@5xl:rounded-none @5xl:border-0 @5xl:bg-transparent @5xl:p-0 @5xl:shadow-none @5xl:backdrop-blur-none',
-          )}
-        >
-          {/* Its left edge, column or card alike: the card is resized from the side that faces the sheet. */}
-          <PanelEdgeHandle
-            panelId={inspectorId}
-            label="Resize the selection panel"
-            width={inspectorWidth}
-            rules={STUDIO_PANELS.editor_inspector}
-            shownClass="@2xl:flex"
-            onResize={setInspectorWidth}
-          />
-          <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
-            {!grouped && !chosenText && !(selectedCell && selectionBox && textSelection.length === 0) ? (
-              <p className="rounded-xl border border-dashed border-border px-3 py-4 text-center text-sm text-muted-foreground">
-                Select a cell or a text to see its size, position and tools here. Drag across the paper to select
-                several.
-              </p>
-            ) : null}
-            {grouped ? (
-              <SelectedGroup
-                name={groupName(group)}
-                onRotate={
-                  selection.length > 0 ? () => tryCells(rotateCells(area, spec.cells, selection), 'turn') : null
-                }
-                onDuplicate={copySelectedGroup}
-                onRemove={removeSelectedGroup}
-              />
-            ) : null}
-            {selectedCell && selectionBox && textSelection.length === 0 ? (
-              <SelectedCell
-                // Several: the group's place (its bounding box) and the size of the cell pressed last.
-                cell={selection.length === 1 ? selectedCell : { ...selectedCell, x: selectionBox.x, y: selectionBox.y }}
-                count={selection.length}
-                unit={unit}
-                percentOf={sizingOf(spec) === 'percent' ? area : null}
-                onMove={(position) => tryCells(moveCells(area, spec.cells, selection, position), 'move cell')}
-                onResize={(size) => tryCells(resizeCells(area, spec.cells, selection, size), 'resize cell')}
-                onRotate={() => tryCells(rotateCells(area, spec.cells, selection), 'turn')}
-                onDuplicate={copySelected}
-                onRemove={removeSelected}
-                copyOffset={copyOffset}
-                onCopyOffset={setCopyOffset}
-              />
-            ) : null}
-            {chosenText ? (
-              <SelectedText
-                key={chosenText.id}
-                text={chosenText}
-                unit={unit}
-                onChange={(patch) => changeText(chosenText.id, patch)}
-                onMove={(position) => moveText(chosenText.id, position)}
-                onDuplicate={() => copyText(chosenText.id)}
-                onRemove={() => removeText(chosenText.id)}
-                copyOffset={textCopyOffset}
-                onCopyOffset={setTextCopyOffset}
-              />
-            ) : null}
-          </div>
-          <div className="mt-auto flex shrink-0 flex-col gap-2">
-            <div className="flex flex-col gap-0.5 text-xs">
-              <p className="text-muted-foreground">
-                {groups.length === 0
-                  ? paperName(spec, unit)
-                  : `${paperName(spec, unit)} · ${groups.map((group) => `${group.count} of ${group.label}`).join(', ')}`}
-                {texts.length > 0 ? ` · ${plural(texts.length, 'text')}` : null}
-              </p>
+              {grouped ? (
+                <GroupCard group="cell" appliesTo={`The ${groupName(group)}`}>
+                  <SelectedGroup
+                    onRotate={
+                      selection.length > 0 ? () => tryCells(rotateCells(area, spec.cells, selection), 'turn') : null
+                    }
+                    onDuplicate={copySelectedGroup}
+                    onRemove={removeSelectedGroup}
+                  />
+                </GroupCard>
+              ) : null}
+              {selectedCell && selectionBox && textSelection.length === 0 ? (
+                <GroupCard group="cell" appliesTo={selectedCellsLabel(selection.length)}>
+                  <SelectedCell
+                    // Several: the group's place (its bounding box) and the size of the cell pressed last.
+                    cell={
+                      selection.length === 1 ? selectedCell : { ...selectedCell, x: selectionBox.x, y: selectionBox.y }
+                    }
+                    count={selection.length}
+                    unit={unit}
+                    percentOf={sizingOf(spec) === 'percent' ? area : null}
+                    onMove={(position) => tryCells(moveCells(area, spec.cells, selection, position), 'move cell')}
+                    onResize={(size) => tryCells(resizeCells(area, spec.cells, selection, size), 'resize cell')}
+                    onRotate={() => tryCells(rotateCells(area, spec.cells, selection), 'turn')}
+                    onDuplicate={copySelected}
+                    onRemove={removeSelected}
+                    copyOffset={copyOffset}
+                    onCopyOffset={setCopyOffset}
+                  />
+                </GroupCard>
+              ) : null}
+              {chosenText ? (
+                // A text has no photo: its style takes the Image group's place, in the Cell group's colour.
+                <GroupCard group="cell" title="Text" appliesTo="The selected text">
+                  <SelectedText
+                    key={chosenText.id}
+                    text={chosenText}
+                    unit={unit}
+                    onChange={(patch) => changeText(chosenText.id, patch)}
+                    onMove={(position) => moveText(chosenText.id, position)}
+                    onDuplicate={() => copyText(chosenText.id)}
+                    onRemove={() => removeText(chosenText.id)}
+                    copyOffset={textCopyOffset}
+                    onCopyOffset={setTextCopyOffset}
+                  />
+                </GroupCard>
+              ) : null}
+              {selection.length > 0 && !chosenText ? (
+                <GroupCard group="image" unavailable="Photos go in on the Print tab." />
+              ) : null}
+            </>
+          }
+          output={
+            <GroupCard group="output" appliesTo={purpose.kind === 'once' ? 'This print only' : 'Save this layout'}>
+              {purpose.kind === 'once' ? null : (
+                <div className="flex flex-col gap-1">
+                  <p aria-hidden="true" className="text-xs font-medium text-muted-foreground">
+                    Who can use it
+                  </p>
+                  <Segmented
+                    label="Who can use this layout"
+                    value={visibility}
+                    onChange={setVisibility}
+                    options={[
+                      { value: 'private', label: 'Only me' },
+                      { value: 'workspace', label: 'Everyone here' },
+                    ]}
+                  />
+                </div>
+              )}
               {problem ? (
-                <p role="alert" className="text-destructive">
+                <p role="alert" className="text-xs text-destructive">
                   {PROBLEMS[problem] ?? 'This layout cannot be saved yet.'}
                 </p>
+              ) : null}
+              {purpose.kind === 'once' ? (
+                <button
+                  type="button"
+                  className={buttonClass('primary')}
+                  // ⚠ No cells is nothing to print on: a saved layout may wait for its cells, a print cannot.
+                  disabled={problem !== null || spec.cells.length === 0}
+                  onClick={() => purpose.onUse(spec)}
+                >
+                  Use for this print
+                </button>
               ) : (
-                <p role="status" className="text-muted-foreground">
-                  {note ??
-                    'Drag a cell or a text to move it, or a cell’s corner to resize it. Drag across empty paper to select several cells.'}
-                </p>
+                <button
+                  type="button"
+                  className={buttonClass('primary')}
+                  disabled={save.busy || problem !== null}
+                  onClick={() => void submit()}
+                >
+                  {save.busy ? 'Saving…' : 'Save layout'}
+                </button>
               )}
+            </GroupCard>
+          }
+          footer={
+            <div className="flex flex-col gap-1.5">
+              <p role="status" className="px-1 text-xs text-muted-foreground">
+                {groups.length === 0
+                  ? paperName(spec, unit)
+                  : `${paperName(spec, unit)} · ${groups.map((one) => `${one.count} of ${one.label}`).join(', ')}`}
+                {texts.length > 0 ? ` · ${plural(texts.length, 'text')}` : null}
+                {' — '}
+                {note ??
+                  'Drag a cell or a text to move it, or a cell’s corner to resize it. Drag across empty paper to select several cells.'}
+              </p>
+              <ShortcutBar
+                entries={editorShortcutBar(anySelected, state.keymap, undoable).filter(
+                  // A text is not turned, so with no cell selected the bar does not offer it.
+                  (entry) => selection.length > 0 || entry.press !== state.keymap.turnCell,
+                )}
+                onPress={(key) => void performKey(key)}
+              />
             </div>
-            <ShortcutBar
-              entries={editorShortcutBar(anySelected, state.keymap, undoable).filter(
-                // A text is not turned, so with no cell selected the bar does not offer it.
-                (entry) => selection.length > 0 || entry.press !== state.keymap.turnCell,
-              )}
-              onPress={(key) => void performKey(key)}
-            />
+          }
+        >
+          {/* ── the sheet ── */}
+          {/* Around the whole view, so a selection rectangle can start in the grey beside the paper (`useMarquee`). */}
+          <div
+            ref={marquee.container}
+            className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-xl border border-border bg-muted/30 shadow-xs"
+            {...marquee.handlers}
+          >
+            <SheetFrame
+              toolbarOnTop
+              zoom={viewZoom}
+              onZoom={setViewZoom}
+              dock={
+                <UndoButtons
+                  undoLabel={work.undoLabel}
+                  redoLabel={work.redoLabel}
+                  undoKey={state.keymap.undoLayout}
+                  redoKey={state.keymap.redoLayout}
+                  onUndo={() => stepHistory('undo')}
+                  onRedo={() => stepHistory('redo')}
+                />
+              }
+            >
+              <SheetView
+                fit
+                zoom={viewZoom}
+                spec={spec}
+                label={`${name || 'New layout'}: ${plural(spec.cells.length, 'cell')}`}
+                selected={selection}
+                onSelect={pickCell}
+                marquee={marquee.rect}
+                selectedTexts={textSelection}
+                onSelectText={pickText}
+                onGrab={() => {
+                  drags.current += 1;
+                }}
+                onMoveText={(id, to) => moveText(id, to, dragGesture())}
+                onMove={dragCell}
+                onResize={(index, size) =>
+                  tryCells(resizeCells(area, spec.cells, [index], size), 'resize cell', true, dragGesture())
+                }
+                accepts={(event) => event.dataTransfer.types.includes(SIZE_DRAG_TYPE)}
+                onDropAt={(event, point) => {
+                  const dropped = readDraggedSize(event);
+                  if (!dropped) return;
+                  event.preventDefault();
+                  addCells(dropped.size, dropped.label, dropped.many, point);
+                }}
+              />
+            </SheetFrame>
+            {spec.cells.length === 0 && texts.length === 0 ? (
+              <div className="pointer-events-none absolute inset-x-0 top-1/3 flex justify-center px-6">
+                <p className="max-w-xs rounded-xl border border-dashed border-border bg-card/95 px-4 py-3 text-center text-sm text-muted-foreground shadow-sm">
+                  <span className="block font-semibold text-foreground">This sheet is empty</span>
+                  Press a size on the left to add it, or drag it onto the sheet.
+                </p>
+              </div>
+            ) : null}
           </div>
-        </div>
+        </StudioWorkspace>
       </div>
     </div>
   );
@@ -1124,45 +1117,18 @@ function readDraggedSize(event: DragEvent): { size: StudioSize; label: string; m
 
 // ── shared pieces ────────────────────────────────────────────────────────────
 
+/**
+ * A part of a group (#245): its title and its controls, set off from the part above by a rule. Was a card of its
+ * own before the options were grouped.
+ */
 function Card({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-2.5 rounded-xl border border-border bg-card p-3">
+    <section className="flex flex-col gap-2.5 border-t border-border pt-3 first:border-t-0 first:pt-0">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold">{title}</h3>
+        <h3 className="text-xs font-medium text-muted-foreground">{title}</h3>
         {action}
       </div>
       {children}
-    </section>
-  );
-}
-
-/** A card that is one line until opened — for what most layouts never change. */
-function Foldable({ title, summary, children }: { title: string; summary: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const bodyId = useId();
-  return (
-    <section className="rounded-xl border border-border bg-card">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={bodyId}
-        className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        onClick={() => setOpen(!open)}
-      >
-        <span className="min-w-0">
-          <span className="block text-sm font-semibold">{title}</span>
-          {open ? null : <span className="block truncate text-xs text-muted-foreground">{summary}</span>}
-        </span>
-        <ChevronDown
-          aria-hidden="true"
-          className={cn('size-4 shrink-0 text-muted-foreground transition-transform', open ? 'rotate-180' : null)}
-        />
-      </button>
-      {open ? (
-        <div id={bodyId} className="flex flex-col gap-2.5 border-t border-border p-3">
-          {children}
-        </div>
-      ) : null}
     </section>
   );
 }
@@ -1705,24 +1671,18 @@ function SizeRow({
  * The numbers belong to one cell's or one text's panel; a group of both has none of its own.
  */
 function SelectedGroup({
-  name,
   onRotate,
   onDuplicate,
   onRemove,
 }: {
-  /** What is selected, in words: "2 cells and 1 text". */
-  name: string;
   /** Turns the selected cells; null when none is selected, as a text is never turned. */
   onRotate: (() => void) | null;
   onDuplicate: () => void;
   onRemove: () => void;
 }) {
   return (
-    <section
-      aria-label="Selected cells and texts"
-      className="flex flex-col gap-2 rounded-xl border border-primary/50 bg-accent/40 p-3"
-    >
-      <p className="text-sm font-semibold">{name}</p>
+    // Inside the Cell group (#245), which names what is selected: "2 cells and 1 text".
+    <section aria-label="Selected cells and texts" className="flex flex-col gap-2">
       <p className="text-xs text-muted-foreground">
         Drag any of them, or use the arrow keys, to move them all together.
       </p>
@@ -1783,11 +1743,8 @@ function SelectedCell({
 }) {
   return (
     // In the inspector beside the sheet: what is selected, its exact numbers, and what can be done to it.
-    <section
-      aria-label={count === 1 ? 'Selected cell' : 'Selected cells'}
-      className="flex flex-col gap-3 rounded-xl border border-primary/50 bg-accent/40 p-3"
-    >
-      <p className="text-sm font-semibold">{count === 1 ? (cell.label ?? 'Cell') : `${count} cells`}</p>
+    <section aria-label={count === 1 ? 'Selected cell' : 'Selected cells'} className="flex flex-col gap-3">
+      {count === 1 && cell.label ? <p className="text-sm font-medium">{cell.label}</p> : null}
       <div className="grid grid-cols-2 gap-2">
         <LengthField
           label="Width"
@@ -1924,8 +1881,8 @@ function SelectedText({
   return (
     <aside
       aria-label="Selected text"
-      // The inspector scrolls, not the panel: one scroll for whatever is selected.
-      className="flex flex-col gap-3 rounded-xl border border-primary/50 bg-accent/40 p-3"
+      // Inside the Text card (#245); the right panel scrolls, not this: one scroll for whatever is selected.
+      className="flex flex-col gap-3"
     >
       <div className="flex flex-col gap-1">
         <label htmlFor={wordsId} className="text-sm font-semibold">
@@ -2195,24 +2152,21 @@ const CUSTOM = 'custom';
 const SIDES = ['top', 'right', 'bottom', 'left'] as const satisfies readonly (keyof StudioMargins)[];
 const SIDE_LABELS: Record<keyof StudioMargins, string> = { top: 'Top', right: 'Right', bottom: 'Bottom', left: 'Left' };
 
-function PageSetup({
+/** The Paper group's fields (#245): the paper, which way round, the units and the margins. */
+function PaperFields({
   spec,
   unit,
   onUnit,
   onChange,
-  onSizing,
 }: {
   spec: StudioLayoutSpec;
   unit: StudioUnit;
   onUnit: (unit: StudioUnit) => void;
   onChange: (patch: StudioPagePatch) => void;
-  onSizing: (sizing: StudioSizing) => void;
 }) {
   const id = useId();
-  const sizing = sizingOf(spec);
   const known = findStudioPaper(spec.paper.key);
   const { margins } = spec;
-  const marginText = SIDES.map((side) => lengthText(margins[side], unit)).join(' / ');
 
   /** A typed size is stored portrait, whichever way round it was typed. */
   function custom(width: number, height: number) {
@@ -2220,7 +2174,7 @@ function PageSetup({
   }
 
   return (
-    <Foldable title="Paper and margins" summary={`${paperName(spec, unit)} · margins ${marginText} ${unit}`}>
+    <>
       <div className="flex flex-col gap-1">
         <label htmlFor={id} className="text-xs font-medium text-muted-foreground">
           Paper
@@ -2288,7 +2242,28 @@ function PageSetup({
         />
       </div>
 
-      <p className="border-t border-border pt-2.5 text-xs font-semibold">How the cells are measured</p>
+      <p className="border-t border-border pt-2.5 text-xs font-semibold">Margins — what the printer cannot reach</p>
+      <div className="grid grid-cols-2 gap-2">
+        {SIDES.map((side) => (
+          <LengthField
+            key={side}
+            label={SIDE_LABELS[side]}
+            unit={unit}
+            value={margins[side]}
+            onCommit={(value) => onChange({ margins: { ...margins, [side]: value } })}
+          />
+        ))}
+      </div>
+      <p className="text-xs text-muted-foreground">The grey border on the sheet is the margin. Cells stay inside it.</p>
+    </>
+  );
+}
+
+/** How the cells are measured, a part of the Layout group (#245): it is about the cells, not the paper. */
+function SizingFields({ spec, onSizing }: { spec: StudioLayoutSpec; onSizing: (sizing: StudioSizing) => void }) {
+  const sizing = sizingOf(spec);
+  return (
+    <Card title="How the cells are measured">
       <Segmented<StudioSizing>
         label="How the cells are measured"
         value={sizing}
@@ -2303,60 +2278,11 @@ function PageSetup({
           ? 'Each cell keeps its share of the printable area. Change the paper, here or when printing, and the cells are resized to match.'
           : 'Each cell keeps its exact size on any paper. A paper too small for the cells cannot be printed on.'}
       </p>
-
-      <p className="border-t border-border pt-2.5 text-xs font-semibold">Margins — what the printer cannot reach</p>
-      <div className="grid grid-cols-2 gap-2">
-        {SIDES.map((side) => (
-          <LengthField
-            key={side}
-            label={SIDE_LABELS[side]}
-            unit={unit}
-            value={margins[side]}
-            onCommit={(value) => onChange({ margins: { ...margins, [side]: value } })}
-          />
-        ))}
-      </div>
-      <p className="text-xs text-muted-foreground">The grey border on the sheet is the margin. Cells stay inside it.</p>
-    </Foldable>
+    </Card>
   );
 }
 
 function paperOption(paper: { label: string; alias?: string; width: number; height: number; unit: StudioUnit }) {
   const name = paper.alias ? `${paper.label} / ${paper.alias}` : paper.label;
   return `${name} — ${formatSize(paper.width, paper.height, paper.unit)}`;
-}
-
-// ── the rest: the cut guides, starting over ──────────────────────────
-
-function MoreTools({
-  hasCells,
-  guides,
-  border,
-  onGuides,
-  onBorder,
-  onClear,
-}: {
-  hasCells: boolean;
-  guides: boolean;
-  border: StudioBorder;
-  onGuides: (guides: boolean) => void;
-  onBorder: (border: StudioBorder) => void;
-  onClear: () => void;
-}) {
-  return (
-    <Foldable title="Border and more" summary={`${borderSummary(guides, border)} · start over`}>
-      <BorderControls on={guides} border={border} onOn={onGuides} onBorder={onBorder} />
-
-      {hasCells ? (
-        <button
-          type="button"
-          className={cn(buttonClass('ghost', 'sm'), 'self-start text-destructive')}
-          onClick={onClear}
-        >
-          <Trash2 aria-hidden="true" className="size-3.5" />
-          Remove every cell
-        </button>
-      ) : null}
-    </Foldable>
-  );
 }
