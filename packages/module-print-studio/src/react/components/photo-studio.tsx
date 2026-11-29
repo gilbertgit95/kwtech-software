@@ -3,7 +3,6 @@
 import { cn } from '@kwtech/web-ui/react';
 import {
   ArrowDownToLine,
-  ChevronDown,
   GripVertical,
   ImagePlus,
   Images,
@@ -44,7 +43,6 @@ import {
   cellOnSheet,
   layoutOnPage,
   printableArea,
-  type StudioBorder,
   type StudioLayoutSpec,
   type StudioOrientation,
   sheetSize,
@@ -74,6 +72,7 @@ import { useMarquee } from '../use-marquee.js';
 import { useStudioData } from '../use-studio-data.js';
 import { useStudioKeys } from '../use-studio-keys.js';
 import { useUndo } from '../use-undo.js';
+import { groupSummary, STUDIO_GROUP_INK } from '../view/groups.js';
 import { type PrintKeyContext, printKeyAction, printShortcutBar } from '../view/keys.js';
 import { marqueeSelection } from '../view/marquee.js';
 import {
@@ -124,13 +123,14 @@ import {
 import { BackgroundCard, BackgroundMover } from './background-controls.js';
 import { BorderControls, borderSummary } from './border-controls.js';
 import { buttonClass, INPUT_CLASS } from './controls.js';
-import { Alert, StudioSplit } from './layout.js';
+import { FoldRow, GroupCard, GroupPart } from './group-card.js';
+import { Alert, StudioWorkspace } from './layout.js';
 import { LayoutEditor, onceEditorTarget } from './layout-editor.js';
 import type { ChosenLayout } from './layouts-section.js';
 import { OutputBar, type StudioOutputCommands } from './output-bar.js';
 import { Pager } from './pager.js';
-import { isEdited, PhotoPanel } from './photo-tools.js';
-import { SelectionBar } from './selection-bar.js';
+import { isEdited, PhotoAdjustments } from './photo-tools.js';
+import { CellGroup, ImageGroup, SelectionHeader } from './selection-panel.js';
 import { RulerMenu, useRulerUnit } from './sheet-rulers.js';
 import { fitWidth, SheetFrame } from './sheet-view.js';
 import { ShortcutBar } from './shortcut-bar.js';
@@ -149,10 +149,14 @@ const BATCH_DRAG_TYPE = 'application/x-kwtech-studio-batch';
 const DRAG_START = 4;
 
 /**
- * The selection's outline on the sheet. ⚠ LITERAL, like the paper under it: the
- * theme's own primary is nearly white on a dark theme and vanishes on a photo.
+ * The selection's outline on the sheet: the Cell group's colour (#245), so the
+ * outline and the group that acts on it match. ⚠ LITERAL, like the paper under
+ * it: the theme's own primary is nearly white on a dark theme and vanishes on a
+ * photo.
  */
-const SELECTED = '#2563eb';
+const SELECTED = STUDIO_GROUP_INK.cell;
+/** An empty cell's dashed outline and label, drawn on the white paper. */
+const EMPTY = '#2563eb';
 
 /**
  * Putting photos into a layout, and getting the result out
@@ -299,7 +303,11 @@ export function PhotoStudio({
   const primary = selection[selection.length - 1] ?? null;
   const cellPhotoId = primary ? (pages[primary.page]?.[primary.cell] ?? null) : null;
   // The photo the adjustments act on: the selected cell's, else the one picked in the tray.
-  const toolPhoto = photoMap.get(cellPhotoId ?? pickedId ?? '') ?? null;
+  /*
+   * The photo the Image group's "every cell with this photo" adjusts: the pressed cell's when cells are selected
+   * (none when that cell is empty), and the tray's picked one when nothing is (#245).
+   */
+  const toolPhoto = photoMap.get((selection.length > 0 ? cellPhotoId : pickedId) ?? '') ?? null;
   const filled = filledCellCount(pages);
   const filledSelection = filledCells(pages, selection);
 
@@ -1026,59 +1034,141 @@ export function PhotoStudio({
       <div ref={root} className={adjusting ? 'hidden' : 'flex min-h-0 flex-1 flex-col gap-3'}>
         <Alert message={error} onDismiss={() => setError(null)} />
 
-        <StudioSplit
-          side={
+        <StudioWorkspace
+          leftPanel="print_settings"
+          rightPanel="print_selection"
+          left={
             <>
-              {/* ── photos, and how they go in ── */}
               {modeSwitch}
-              <section className="flex flex-col gap-2 rounded-xl border border-border bg-card px-3 py-2.5">
+              {/* ── 1 Paper: the whole sheet ── */}
+              <GroupCard
+                group="paper"
+                folded
+                summary={groupSummary([paperName(spec, 'mm'), background ? 'a background picture' : 'no background'])}
+              >
+                <PaperChoice
+                  page={printOn}
+                  onPaper={(value) => change('paper', (current) => ({ ...current, paperValue: value }))}
+                  onOrientation={(value) =>
+                    change('orientation', (current) => ({ ...current, orientationValue: value }))
+                  }
+                  otherPaperNote={otherPaperNote(chosen)}
+                />
+                {layout.foreign ? (
+                  <p className="text-xs text-muted-foreground">
+                    Somebody else made this layout. Its margins were set for their printer and may not suit yours.
+                  </p>
+                ) : null}
+                <FoldRow
+                  label="Background picture"
+                  value={background ? background.photo.name : 'None'}
+                  // Open while it is being moved, so Done is in reach.
+                  folded={!movingBackground}
+                >
+                  <BackgroundCard
+                    bare
+                    photo={background?.photo ?? null}
+                    placement={background?.placement ?? null}
+                    area={printableArea(spec)}
+                    sheet={sheet}
+                    moving={movingBackground}
+                    loading={loadingBackground}
+                    onChoose={(file) => void chooseBackground(file)}
+                    onRemove={removeBackground}
+                    onChange={placeBackground}
+                    onMoving={setMovingBackground}
+                  />
+                </FoldRow>
+              </GroupCard>
+
+              {/* ── 2 Layout: every cell on the sheet ── */}
+              <GroupCard group="layout" summary={`${layoutName} · ${plural(cells.length, 'cell')}`}>
                 <div className="min-w-0">
-                  <h3 className="truncate text-sm font-semibold">{layoutName}</h3>
+                  <p className="truncate text-sm font-medium">{layoutName}</p>
                   <p className="truncate text-xs text-muted-foreground">
                     {paperName(spec, 'mm')} · {plural(cells.length, 'cell')}
                   </p>
                 </div>
-                {/* Two acts that are easy to take for one another, so each says what it is: this layout's cells, or another layout. */}
+                {/*
+                 * Two acts that are easy to take for one another. Short labels, one line each at half the panel's
+                 * width; the full meaning is in each tooltip (the operator, #245).
+                 */}
                 <div className="grid grid-cols-2 gap-1.5">
                   <button
                     type="button"
                     title="Move, resize, add or remove cells for this print only. Your photos stay."
-                    className={buttonClass('secondary', 'sm')}
+                    className={cn(buttonClass('secondary', 'sm'), 'min-w-0')}
                     onClick={() => setAdjusting(true)}
                   >
                     <PencilRuler aria-hidden="true" className="size-3.5" />
-                    Adjust
+                    Edit cells
                   </button>
                   <button
                     type="button"
                     title="Choose another layout. This starts over."
-                    className={buttonClass('secondary', 'sm')}
+                    className={cn(buttonClass('secondary', 'sm'), 'min-w-0')}
                     onClick={onChangeLayout}
                   >
                     <LayoutTemplate aria-hidden="true" className="size-3.5" />
-                    Change
+                    Change layout
                   </button>
                 </div>
                 {layout.once || adjusted ? (
                   <p className="text-xs text-muted-foreground">
                     {layout.once
                       ? 'For this print only. It is not saved.'
-                      : 'Adjusted for this print only. The saved layout is as it was.'}
+                      : 'Edited for this print only. The saved layout is as it was.'}
                   </p>
                 ) : null}
-              </section>
-              <PaperChoice
-                page={printOn}
-                onPaper={(value) => change('paper', (current) => ({ ...current, paperValue: value }))}
-                onOrientation={(value) => change('orientation', (current) => ({ ...current, orientationValue: value }))}
-                otherPaperNote={otherPaperNote(chosen)}
-              />
-              {layout.foreign ? (
-                <p className="-mt-1.5 px-1 text-xs text-muted-foreground">
-                  Somebody else made this layout. Its margins were set for their printer and may not suit yours.
-                </p>
-              ) : null}
+                {photos.length > 0 ? (
+                  <GroupPart title="How photos fill the cells">
+                    <div className="grid grid-cols-3 gap-1.5">
+                      <FillTile
+                        icon={Rows3}
+                        label="One each"
+                        hint="One photo per cell, in order"
+                        onClick={() => fill('sequence')}
+                      />
+                      <FillTile
+                        icon={Square}
+                        label="Same photo"
+                        hint="The picked photo in every cell"
+                        onClick={() => fill('same')}
+                      />
+                      <FillTile
+                        icon={Images}
+                        label="Per page"
+                        hint="Each photo fills a page of its own"
+                        onClick={() => fill('per_page')}
+                      />
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Or drag a photo onto any cell. Press a photo below to pick which one “Same photo” uses.
+                    </p>
+                    {filled > 0 ? (
+                      <button
+                        type="button"
+                        className={cn(buttonClass('ghost', 'sm'), 'self-start text-muted-foreground')}
+                        onClick={() => fill('manual')}
+                      >
+                        <X aria-hidden="true" className="size-3.5" />
+                        Empty every cell
+                      </button>
+                    ) : null}
+                  </GroupPart>
+                ) : null}
+                <FoldRow label="Cut lines and border" value={borderSummary(guides, border)}>
+                  <BorderControls
+                    on={guides}
+                    border={border}
+                    onOn={(on) => change('guides', (current) => ({ ...current, guides: on }))}
+                    // A width slider or a colour being picked sends a change per movement: one step while it moves.
+                    onBorder={(next) => change('border', (current) => ({ ...current, border: next }), 'border')}
+                  />
+                </FoldRow>
+              </GroupCard>
 
+              {/* ── the photos: the content, not an option, so below the groups ── */}
               <PhotoTray
                 photos={photos}
                 tags={photoTags}
@@ -1090,72 +1180,62 @@ export function PhotoStudio({
                 onAdd={(files) => void addFiles(files)}
                 onRemove={removePhoto}
               />
-
-              {photos.length > 0 ? (
-                <section className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3">
-                  <h3 className="text-sm font-semibold">Arrange them</h3>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    <FillTile
-                      icon={Square}
-                      label="Same photo"
-                      hint="The picked photo in every cell"
-                      onClick={() => fill('same')}
-                    />
-                    <FillTile
-                      icon={Rows3}
-                      label="One each"
-                      hint="One photo per cell, in order"
-                      onClick={() => fill('sequence')}
-                    />
-                    <FillTile
-                      icon={Images}
-                      label="Per page"
-                      hint="Each photo fills a page of its own"
-                      onClick={() => fill('per_page')}
-                    />
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    Or drag a photo onto any cell. Press a photo above to pick which one “Same photo” uses.
-                  </p>
-                  {filled > 0 ? (
-                    <button
-                      type="button"
-                      className={cn(buttonClass('ghost', 'sm'), 'self-start text-muted-foreground')}
-                      onClick={() => fill('manual')}
-                    >
-                      <X aria-hidden="true" className="size-3.5" />
-                      Empty every cell
-                    </button>
-                  ) : null}
-                </section>
+            </>
+          }
+          right={
+            <>
+              <SelectionHeader
+                count={selection.length}
+                onDone={() => setSelection([])}
+                idleHint={
+                  filled > 0
+                    ? 'Press a photo on the sheet to zoom, turn or straighten it: its options appear here. Drag it to move it. Drag across the paper to select several.'
+                    : 'Add photos on the left and they are placed for you. Then press one on the sheet to work on it here.'
+                }
+              />
+              {selection.length > 0 ? (
+                <CellGroup
+                  count={selection.length}
+                  filled={filledSelection.length}
+                  frame={selectedPhoto ? selectedFrame : null}
+                  pickedPhoto={photoMap.get(pickedId ?? '')?.name ?? null}
+                  onMirror={(axis, on) => reframe('mirror', (frame) => mirrorFrame(frame, axis, on))}
+                  onFree={setFree}
+                  onSelectSamePhoto={
+                    selectedPhoto && primary ? () => setSelection(cellsLike(pages, 'photo', primary)) : null
+                  }
+                  onSelectAll={() => {
+                    // From the pressed cell when it has a photo; from any filled cell otherwise.
+                    const from = selectedPhoto && primary ? primary : firstFilled(pages);
+                    if (from) setSelection(cellsLike(pages, 'all', from));
+                  }}
+                  onPut={() => placeInSelection(pickedId)}
+                  onClear={() => placeInSelection(null)}
+                />
               ) : null}
-
-              <BorderCard
-                guides={guides}
-                border={border}
-                onGuides={(on) => change('guides', (current) => ({ ...current, guides: on }))}
-                // A width slider or a colour being picked sends a change per movement: one step while it moves.
-                onBorder={(next) => change('border', (current) => ({ ...current, border: next }), 'border')}
-              />
-
-              <BackgroundCard
-                photo={background?.photo ?? null}
-                placement={background?.placement ?? null}
-                area={printableArea(spec)}
-                sheet={sheet}
-                moving={movingBackground}
-                loading={loadingBackground}
-                onChoose={(file) => void chooseBackground(file)}
-                onRemove={removeBackground}
-                onChange={placeBackground}
-                onMoving={setMovingBackground}
-              />
-
-              {toolPhoto ? (
-                <PhotoPanel
-                  name={toolPhoto.name}
-                  edit={edits.get(toolPhoto.id) ?? NO_PHOTO_EDIT}
-                  onChange={(edit) => editPhoto(toolPhoto.id, edit)}
+              {selection.length > 0 || toolPhoto ? (
+                <ImageGroup
+                  appliesTo={selection.length > 0 ? undefined : 'The photo picked on the left'}
+                  frame={selectedPhoto ? selectedFrame : null}
+                  warning={warning}
+                  tilt={tilt}
+                  // The slider and a held − / + send a zoom per movement: one step while they move.
+                  onZoom={(zoom) => reframe('zoom', (frame) => ({ ...frame, zoom }), 'zoom')}
+                  onTurn={turnSelection}
+                  // The slider and its arrow keys send an angle per movement: one step while they move.
+                  onTilt={(degrees, live) => tiltSelection('straighten', degrees, live ? 'tilt' : undefined)}
+                  onResetTilt={() => tiltSelection('reset angle', 0)}
+                  onReset={() => reframe('reset', resetFrame)}
+                  unavailable="Put a photo in this cell to frame and adjust it."
+                  photo={
+                    toolPhoto ? (
+                      <PhotoAdjustments
+                        name={toolPhoto.name}
+                        edit={edits.get(toolPhoto.id) ?? NO_PHOTO_EDIT}
+                        onChange={(edit) => editPhoto(toolPhoto.id, edit)}
+                      />
+                    ) : null
+                  }
                 />
               ) : null}
             </>
@@ -1204,45 +1284,12 @@ export function PhotoStudio({
             <ShortcutBar entries={printShortcutBar(keyContext, state.keymap)} onPress={(key) => void performKey(key)} />
           }
         >
-          {/* ── the sheet: one card, its toolbar a rail down the left edge and everything else of it the paper ── */}
+          {/* ── the sheet: one card, its toolbar on top (the same on both tabs) and everything else the paper ── */}
           <div className="flex min-h-0 flex-1 overflow-hidden rounded-xl border border-border bg-card shadow-xs">
-            <SelectionBar
-              count={selection.length}
-              filled={filledSelection.length}
-              frame={selectedPhoto ? selectedFrame : null}
-              warning={warning}
-              pickedPhoto={photoMap.get(pickedId ?? '')?.name ?? null}
-              // The slider and a held − / + send a zoom per movement: one step while they move.
-              onZoom={(zoom) => reframe('zoom', (frame) => ({ ...frame, zoom }), 'zoom')}
-              onTurn={turnSelection}
-              tilt={tilt}
-              // The slider and its arrow keys send an angle per movement: one step while they move.
-              onTilt={(degrees, live) => tiltSelection('straighten', degrees, live ? 'tilt' : undefined)}
-              onResetTilt={() => tiltSelection('reset angle', 0)}
-              onMirror={(axis, on) => reframe('mirror', (frame) => mirrorFrame(frame, axis, on))}
-              onReset={() => reframe('reset', resetFrame)}
-              onFree={setFree}
-              onSelectSamePhoto={
-                selectedPhoto && primary ? () => setSelection(cellsLike(pages, 'photo', primary)) : null
-              }
-              onSelectAll={() => {
-                // From the pressed cell when it has a photo; from any filled cell otherwise.
-                const from = selectedPhoto && primary ? primary : firstFilled(pages);
-                if (from) setSelection(cellsLike(pages, 'all', from));
-              }}
-              onPut={() => placeInSelection(pickedId)}
-              onClear={() => placeInSelection(null)}
-              onDone={() => setSelection([])}
-              idleHint={
-                filled > 0
-                  ? 'Press a photo on the sheet to zoom, turn or place it freely: its tools appear here. Drag it to move it.'
-                  : 'Add photos on the left and they are placed for you.'
-              }
-            />
-
             {/* Around the whole view, so a rectangle can start in the grey beside the paper (`useMarquee`). */}
             <div ref={marquee.container} className="flex min-h-0 min-w-0 flex-1 bg-muted/30" {...marquee.handlers}>
               <SheetFrame
+                toolbarOnTop
                 zoom={viewZoom}
                 onZoom={setViewZoom}
                 tools={<RulerMenu unit={rulerUnit} onUnit={setRulerUnit} />}
@@ -1264,9 +1311,15 @@ export function PhotoStudio({
                         {/* The selection is kept across pages: it may span them ("every cell with this photo"). */}
                         <Pager count={pages.length} current={pageIndex} noun="Page" onChange={setPageIndex} />
                         <span aria-hidden="true" className="mx-0.5 h-5 w-px bg-border" />
-                        <button type="button" className={buttonClass('ghost', 'sm')} onClick={addOnePage}>
+                        <button
+                          type="button"
+                          aria-label="Add a page"
+                          title="Add a page"
+                          className={buttonClass('ghost', 'sm')}
+                          onClick={addOnePage}
+                        >
                           <Plus aria-hidden="true" className="size-3.5" />
-                          Add a page
+                          Page
                         </button>
                         {pages.length > 1 ? (
                           <button
@@ -1360,8 +1413,8 @@ export function PhotoStudio({
                                 // ⚠ `overflow-hidden`: a long label is cut at the cell's edge, never written across the next cell.
                                 className="flex size-full items-center justify-center overflow-hidden whitespace-nowrap border border-dashed"
                                 style={{
-                                  borderColor: SELECTED,
-                                  color: SELECTED,
+                                  borderColor: EMPTY,
+                                  color: EMPTY,
                                   backgroundColor: 'rgba(37, 99, 235, 0.06)',
                                 }}
                               >
@@ -1374,7 +1427,7 @@ export function PhotoStudio({
                     })}
                   </ul>
                   {marquee.rect ? (
-                    // The rectangle being drawn, in the selection's own blue: on white paper whatever the theme.
+                    // The rectangle being drawn, in the selection's own violet: on white paper whatever the theme.
                     <div
                       aria-hidden="true"
                       className="pointer-events-none absolute z-20"
@@ -1384,7 +1437,7 @@ export function PhotoStudio({
                         width: `${(marquee.rect.width / sheet.width) * 100}%`,
                         height: `${(marquee.rect.height / sheet.height) * 100}%`,
                         border: `1px solid ${SELECTED}`,
-                        backgroundColor: 'rgba(37, 99, 235, 0.12)',
+                        backgroundColor: 'rgba(124, 58, 237, 0.12)',
                       }}
                     />
                   ) : null}
@@ -1401,7 +1454,7 @@ export function PhotoStudio({
               </SheetFrame>
             </div>
           </div>
-        </StudioSplit>
+        </StudioWorkspace>
       </div>
     </>
   );
@@ -1447,7 +1500,8 @@ function PaperChoice({
     (warning) => warning !== null,
   );
   return (
-    <section className="flex flex-col gap-1.5 rounded-xl border border-border bg-card px-3 py-2.5">
+    // Inside the Paper group (#245): no card of its own.
+    <div className="flex flex-col gap-1.5">
       <label htmlFor={inputId} className="text-xs font-medium text-muted-foreground">
         Paper for this print
       </label>
@@ -1495,48 +1549,7 @@ function PaperChoice({
           </p>
         ))}
       </div>
-    </section>
-  );
-}
-
-/** The border for this print, folded to one line until wanted. */
-function BorderCard({
-  guides,
-  border,
-  onGuides,
-  onBorder,
-}: {
-  guides: boolean;
-  border: StudioBorder;
-  onGuides: (guides: boolean) => void;
-  onBorder: (border: StudioBorder) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const bodyId = useId();
-  return (
-    <section className="rounded-xl border border-border bg-card">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={bodyId}
-        className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        onClick={() => setOpen(!open)}
-      >
-        <span className="min-w-0">
-          <span className="block text-sm font-semibold">Border to cut along</span>
-          <span className="block truncate text-xs text-muted-foreground">{borderSummary(guides, border)}</span>
-        </span>
-        <ChevronDown
-          aria-hidden="true"
-          className={cn('size-4 shrink-0 text-muted-foreground transition-transform', open ? 'rotate-180' : null)}
-        />
-      </button>
-      {open ? (
-        <div id={bodyId} className="border-t border-border p-3">
-          <BorderControls on={guides} border={border} onOn={onGuides} onBorder={onBorder} />
-        </div>
-      ) : null}
-    </section>
+    </div>
   );
 }
 

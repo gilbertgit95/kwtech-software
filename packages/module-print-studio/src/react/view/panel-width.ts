@@ -64,7 +64,7 @@ export function studioPanelRules(bounds: StudioPanelBounds, edge: StudioPanelEdg
 }
 
 /** The panels, by name: what `usePanelWidth` keys each width by. */
-export type StudioPanelKey = 'print_settings' | 'editor_palette' | 'editor_inspector';
+export type StudioPanelKey = 'print_settings' | 'print_selection' | 'editor_palette' | 'editor_inspector';
 
 /**
  * Each panel's rules. The defaults are the 18rem every one of them had before
@@ -73,6 +73,9 @@ export type StudioPanelKey = 'print_settings' | 'editor_palette' | 'editor_inspe
  */
 export const STUDIO_PANELS: Readonly<Record<StudioPanelKey, StudioPanelRules>> = {
   print_settings: studioPanelRules({ min: 240, default: 288, max: 520 }, 'right'),
+  // The Print tab's right panel, the selection's Cell and Image groups and Output (#245): resized by its left edge.
+  // 20rem: two labelled buttons a row ("Mirror sideways", "Mirror upside down") fit on one line each.
+  print_selection: studioPanelRules({ min: 240, default: 320, max: 480 }, 'left'),
   editor_palette: studioPanelRules({ min: 240, default: 288, max: 480 }, 'right'),
   editor_inspector: studioPanelRules({ min: 240, default: 288, max: 480 }, 'left'),
 };

@@ -24,8 +24,11 @@ describe('the side panels’ widths', () => {
     expect(right.afterKey(288, 'Enter', false)).toBeNull();
   });
 
-  it('starts every panel at the 18rem it had before it could be resized', () => {
-    for (const rules of Object.values(STUDIO_PANELS)) expect(rules.bounds.default).toBe(288);
+  it('starts every panel at the 18rem it had before it could be resized; the Print tab’s right panel, new, at 20rem', () => {
+    const { print_selection, ...older } = STUDIO_PANELS;
+    for (const rules of Object.values(older)) expect(rules.bounds.default).toBe(288);
+    expect(print_selection.bounds.default).toBe(320);
+    expect(print_selection.edge).toBe('left');
     expect([STUDIO_PANELS.editor_inspector.edge, STUDIO_PANELS.editor_palette.edge]).toEqual(['left', 'right']);
   });
 });

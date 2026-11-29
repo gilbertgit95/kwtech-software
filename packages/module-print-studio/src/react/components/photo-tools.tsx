@@ -2,11 +2,12 @@
 
 import { cn } from '@kwtech/web-ui/react';
 import { ChevronDown, FlipHorizontal2, FlipVertical2, RotateCcw } from 'lucide-react';
-import { type ReactNode, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { isNeutralLighting, type StudioLighting } from '../../domain/adjust.js';
 import { FULL_CROP, type StudioCrop } from '../../domain/slot-fit.js';
 import { NO_PHOTO_EDIT, type StudioPhotoEdit } from '../view/work.js';
 import { buttonClass } from './controls.js';
+import { groupTextClass } from './group-card.js';
 
 /*
  * The basic image tools (PRINT-STUDIO-PLAN decision 9): framing a photo in its
@@ -16,54 +17,6 @@ import { buttonClass } from './controls.js';
  * software, by the operator's decision — these are what a counter needs to fix
  * a photo that is slightly dark or slightly off-centre.
  */
-
-/**
- * A card that is one line until opened. The photo's adjustments are for the
- * photo that needs them — most do not — so they stay out of the way.
- */
-function Panel({
-  title,
-  summary,
-  action,
-  children,
-}: {
-  title: string;
-  /** What is inside, said in a line while it is closed. */
-  summary: string;
-  action?: ReactNode;
-  children: ReactNode;
-}) {
-  const [open, setOpen] = useState(false);
-  const bodyId = useId();
-  return (
-    <section className="rounded-xl border border-border bg-card">
-      <div className="flex items-center gap-1 pr-2">
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={bodyId}
-          className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          onClick={() => setOpen(!open)}
-        >
-          <span className="min-w-0">
-            <span className="block text-sm font-semibold">{title}</span>
-            <span className="block truncate text-xs text-muted-foreground">{summary}</span>
-          </span>
-          <ChevronDown
-            aria-hidden="true"
-            className={cn('size-4 shrink-0 text-muted-foreground transition-transform', open ? 'rotate-180' : null)}
-          />
-        </button>
-        {action}
-      </div>
-      {open ? (
-        <div id={bodyId} className="flex flex-col gap-2.5 border-t border-border p-3">
-          {children}
-        </div>
-      ) : null}
-    </section>
-  );
-}
 
 function Slider({
   label,
@@ -109,13 +62,17 @@ const signed = (value: number) => (value > 0 ? `+${value}` : String(value));
 const percent = (value: number) => `${Math.round(value * 100)}%`;
 
 /**
- * What was done to THE PHOTO: its crop, flips and lighting. Every cell holding
- * this photo follows — fixing a dark photo once fixes all eight copies of it.
+ * What was done to THE PHOTO: its crop, flips and lighting — the Image
+ * group's "Every cell with this photo" (#245). Every cell holding this photo
+ * follows: fixing a dark photo once fixes all eight copies of it.
  *
  * ⚠ THE ORIGINAL FILE IS NEVER CHANGED. These are settings, applied when the
  * sheet is drawn.
+ *
+ * The lighting most photos need (brightness, contrast, warmth) is open; the
+ * colour and the trim, needed less, are each a press away, as before.
  */
-export function PhotoPanel({
+export function PhotoAdjustments({
   name,
   edit,
   onChange,
@@ -125,48 +82,31 @@ export function PhotoPanel({
   onChange: (edit: StudioPhotoEdit) => void;
 }) {
   const light = (patch: Partial<StudioLighting>) => onChange({ ...edit, lighting: { ...edit.lighting, ...patch } });
-  const changed = !isNeutralLighting(edit.lighting) || edit.flipH || edit.flipV || !isFullCrop(edit.crop);
+  const changed = isEdited(edit);
+  const [open, setOpen] = useState<'colour' | 'trim' | null>(null);
+  const partId = useId();
+  const toggle = (which: 'colour' | 'trim') => setOpen(open === which ? null : which);
 
   return (
-    <Panel
-      title="Adjust this photo"
-      summary={changed ? `Edited — ${name}` : 'Brightness, colour, crop and flip'}
-      action={
-        changed ? (
+    <fieldset
+      aria-labelledby={partId}
+      className="m-0 flex min-w-0 flex-col gap-2.5 border-0 border-t border-border p-0 pt-3"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <p id={partId} className={cn('min-w-0 truncate text-xs font-medium', groupTextClass('image'))} title={name}>
+          Every cell with this photo
+        </p>
+        {changed ? (
           <button
             type="button"
             className={cn(buttonClass('ghost', 'sm'), 'h-7')}
+            title={`Undo every change to ${name}`}
             onClick={() => onChange(NO_PHOTO_EDIT)}
           >
             <RotateCcw aria-hidden="true" className="size-3.5" />
-            Reset
+            Reset photo
           </button>
-        ) : null
-      }
-    >
-      <p className="truncate text-xs text-muted-foreground" title={name}>
-        {name} — changes apply wherever this photo is used.
-      </p>
-
-      <div className="flex flex-wrap gap-1.5">
-        <button
-          type="button"
-          aria-pressed={edit.flipH}
-          className={buttonClass(edit.flipH ? 'primary' : 'secondary', 'sm')}
-          onClick={() => onChange({ ...edit, flipH: !edit.flipH })}
-        >
-          <FlipHorizontal2 aria-hidden="true" className="size-3.5" />
-          Flip sideways
-        </button>
-        <button
-          type="button"
-          aria-pressed={edit.flipV}
-          className={buttonClass(edit.flipV ? 'primary' : 'secondary', 'sm')}
-          onClick={() => onChange({ ...edit, flipV: !edit.flipV })}
-        >
-          <FlipVertical2 aria-hidden="true" className="size-3.5" />
-          Flip upside down
-        </button>
+        ) : null}
       </div>
 
       <Slider
@@ -186,14 +126,6 @@ export function PhotoPanel({
         onChange={(contrast) => light({ contrast })}
       />
       <Slider
-        label="Colour"
-        min={-100}
-        max={100}
-        value={edit.lighting.saturation}
-        format={signed}
-        onChange={(saturation) => light({ saturation })}
-      />
-      <Slider
         label="Warmth"
         min={-100}
         max={100}
@@ -201,18 +133,76 @@ export function PhotoPanel({
         format={signed}
         onChange={(warmth) => light({ warmth })}
       />
-      <label className="flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          className="size-4 accent-primary"
-          checked={edit.lighting.grayscale}
-          onChange={(event) => light({ grayscale: event.target.checked })}
-        />
-        Black and white
-      </label>
 
-      <CropSliders crop={edit.crop} onChange={(crop) => onChange({ ...edit, crop })} />
-    </Panel>
+      <div className="grid grid-cols-2 gap-1.5">
+        <button
+          type="button"
+          aria-expanded={open === 'colour'}
+          className={buttonClass(open === 'colour' ? 'primary' : 'secondary', 'sm')}
+          onClick={() => toggle('colour')}
+        >
+          Colour
+          <ChevronDown aria-hidden="true" className={cn('size-3.5', open === 'colour' ? 'rotate-180' : null)} />
+        </button>
+        <button
+          type="button"
+          aria-expanded={open === 'trim'}
+          className={buttonClass(open === 'trim' ? 'primary' : 'secondary', 'sm')}
+          onClick={() => toggle('trim')}
+        >
+          Trim
+          <ChevronDown aria-hidden="true" className={cn('size-3.5', open === 'trim' ? 'rotate-180' : null)} />
+        </button>
+      </div>
+      {open === 'colour' ? (
+        <div className="flex flex-col gap-2.5 rounded-lg bg-muted/40 p-2.5">
+          <Slider
+            label="Colour"
+            min={-100}
+            max={100}
+            value={edit.lighting.saturation}
+            format={signed}
+            onChange={(saturation) => light({ saturation })}
+          />
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="size-4 accent-primary"
+              checked={edit.lighting.grayscale}
+              onChange={(event) => light({ grayscale: event.target.checked })}
+            />
+            Black and white
+          </label>
+        </div>
+      ) : null}
+      {open === 'trim' ? (
+        <div className="rounded-lg bg-muted/40 p-2.5">
+          <CropSliders crop={edit.crop} onChange={(crop) => onChange({ ...edit, crop })} />
+        </div>
+      ) : null}
+
+      {/* The photo's own flips, in every cell: the Cell group's mirror is this cell's alone. */}
+      <div className="grid grid-cols-2 gap-1.5">
+        <button
+          type="button"
+          aria-pressed={edit.flipH}
+          className={cn(buttonClass(edit.flipH ? 'primary' : 'secondary', 'sm'), 'min-w-0 px-2')}
+          onClick={() => onChange({ ...edit, flipH: !edit.flipH })}
+        >
+          <FlipHorizontal2 aria-hidden="true" className="size-3.5" />
+          <span className="truncate">Flip sideways</span>
+        </button>
+        <button
+          type="button"
+          aria-pressed={edit.flipV}
+          className={cn(buttonClass(edit.flipV ? 'primary' : 'secondary', 'sm'), 'min-w-0 px-2')}
+          onClick={() => onChange({ ...edit, flipV: !edit.flipV })}
+        >
+          <FlipVertical2 aria-hidden="true" className="size-3.5" />
+          <span className="truncate">Flip upside down</span>
+        </button>
+      </div>
+    </fieldset>
   );
 }
 

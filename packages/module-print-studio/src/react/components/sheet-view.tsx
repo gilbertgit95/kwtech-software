@@ -454,6 +454,7 @@ export function SheetFrame({
   tools,
   dock,
   rulers,
+  toolbarOnTop = false,
 }: {
   children: ReactNode;
   className?: string;
@@ -473,6 +474,11 @@ export function SheetFrame({
    * `data-studio-paper`. A null unit is no rulers.
    */
   rulers?: { unit: StudioRulerUnit | null; sheet: StudioSize; highlight?: StudioRect | null };
+  /**
+   * The Layout and Print tabs (#245): `dock` and the zoom in ONE toolbar above the sheet, the same on both tabs,
+   * instead of floating over its foot. Left out (the document studio), they float as before.
+   */
+  toolbarOnTop?: boolean;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const unit = rulers?.unit ?? null;
@@ -555,7 +561,7 @@ export function SheetFrame({
    * sheet in the tree instead would make React build a NEW canvas, blank,
    * because nothing it draws has changed.
    */
-  return (
+  const frame = (
     <div
       className={cn('relative grid min-h-0 min-w-0 flex-1', className)}
       style={
@@ -606,7 +612,7 @@ export function SheetFrame({
           <div className="mx-auto w-fit">{children}</div>
         </div>
       </div>
-      {dock || onZoom ? (
+      {(dock || onZoom) && !toolbarOnTop ? (
         /*
          * ⚠ z-30, over everything in the view: the controls must stay pressable whatever is drawn under them.
          * The row itself takes no presses (`pointer-events-none`) — between its two ends is the sheet, and a photo
@@ -623,6 +629,24 @@ export function SheetFrame({
       ) : null}
     </div>
   );
+  if (!toolbarOnTop) return frame;
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      {/*
+       * The sheet's own toolbar (#245): what is done to the view and the history, never to the layout. A row of
+       * its own, so nothing floats over the paper; it wraps on a narrow panel rather than running off it.
+       */}
+      <div
+        role="toolbar"
+        aria-label="Sheet"
+        className="flex shrink-0 flex-wrap items-center gap-1 border-b border-border bg-card px-2 py-1.5"
+      >
+        {dock ? <div className="flex min-w-0 flex-wrap items-center gap-0.5">{dock}</div> : null}
+        {onZoom ? <ZoomControl zoom={zoom} onZoom={onZoom} tools={tools} flat /> : null}
+      </div>
+      {frame}
+    </div>
+  );
 }
 
 function sameGeometry(a: StudioPaperGeometry, b: StudioPaperGeometry): boolean {
@@ -635,7 +659,18 @@ function sameGeometry(a: StudioPaperGeometry, b: StudioPaperGeometry): boolean {
   );
 }
 
-function ZoomControl({ zoom, onZoom, tools }: { zoom: number; onZoom: (zoom: number) => void; tools?: ReactNode }) {
+function ZoomControl({
+  zoom,
+  onZoom,
+  tools,
+  flat = false,
+}: {
+  zoom: number;
+  onZoom: (zoom: number) => void;
+  tools?: ReactNode;
+  /** In the toolbar above the sheet: no card of its own. */
+  flat?: boolean;
+}) {
   const first = STUDIO_VIEW_ZOOMS[0];
   const last = STUDIO_VIEW_ZOOMS[STUDIO_VIEW_ZOOMS.length - 1] ?? first;
   const button =
@@ -643,7 +678,10 @@ function ZoomControl({ zoom, onZoom, tools }: { zoom: number; onZoom: (zoom: num
   return (
     <fieldset
       // ml-auto: at the right end whether or not anything shares the row.
-      className="pointer-events-auto ml-auto flex items-center gap-0.5 rounded-lg border border-border bg-card/95 p-0.5 shadow-md"
+      className={cn(
+        'pointer-events-auto ml-auto flex items-center gap-0.5',
+        flat ? null : 'rounded-lg border border-border bg-card/95 p-0.5 shadow-md',
+      )}
       title="Hold Ctrl (⌘ on a Mac) and turn the mouse wheel to zoom"
     >
       <legend className="sr-only">Zoom the view</legend>

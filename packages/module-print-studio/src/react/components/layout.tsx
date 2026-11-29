@@ -4,7 +4,7 @@ import { cn, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTr
 import { Check, ChevronDown, type LucideIcon } from 'lucide-react';
 import { type CSSProperties, type ReactNode, useId } from 'react';
 import { usePanelWidth } from '../use-panel-widths.js';
-import { STUDIO_PANELS } from '../view/panel-width.js';
+import { STUDIO_PANELS, type StudioPanelKey } from '../view/panel-width.js';
 import { buttonClass } from './controls.js';
 import { PanelEdgeHandle } from './panel-edge-handle.js';
 
@@ -218,6 +218,119 @@ export function StudioSplit({
       {/* pr-1, as the settings above it (their scrollbar's room): the two are one column and end on one line. */}
       <div className="min-w-0 @3xl:col-start-1 @3xl:row-start-2 @3xl:pr-1">{output}</div>
       {footer ? <div className="min-w-0 @3xl:col-span-2 @3xl:row-start-3">{footer}</div> : null}
+    </div>
+  );
+}
+
+/**
+ * The Layout and Print tabs' working layout (issue #245): the SHEET'S options
+ * on the left, the sheet in the middle, WHAT YOU CLICKED on the right with the
+ * way out under it. The same on both tabs, so a person learns it once.
+ *
+ *   wide (@5xl)    left | sheet | right, Output at the right's foot; each the full height
+ *   middle (@3xl)  left, Output at its foot | sheet, the right panel FLOATING over the
+ *                  sheet's top right corner, a card as wide as its grip makes it
+ *   narrow         one column, scrolled as a page: sheet, right, Output, left
+ *
+ * ⚠ ONE ELEMENT EACH, PLACED BY THE GRID, never one copy per arrangement: the
+ * output holds what has been downloaded, the sheet holds a canvas, and the
+ * right panel's fields hold what is being typed. Narrow, `order` puts them in
+ * the issue's order (what you work on first, the sheet's options last).
+ */
+export function StudioWorkspace({
+  left,
+  right,
+  output,
+  footer,
+  leftPanel,
+  rightPanel,
+  children,
+}: {
+  /** The sheet's groups: Paper, Layout, and (Print) the photos. Scrolls by itself. */
+  left: ReactNode;
+  /** The selection's groups: Cell, then Image or Text. Scrolls by itself. */
+  right: ReactNode;
+  /** The Output group: always in view. */
+  output: ReactNode;
+  /** One quiet line under everything (the shortcut keys). */
+  footer?: ReactNode;
+  /** Which remembered widths the two side panels use. */
+  leftPanel: StudioPanelKey;
+  rightPanel: StudioPanelKey;
+  /** The sheet's card, its toolbar on top (`SheetToolbar`). */
+  children: ReactNode;
+}) {
+  const [leftWidth, setLeftWidth] = usePanelWidth(leftPanel);
+  const [rightWidth, setRightWidth] = usePanelWidth(rightPanel);
+  const leftId = useId();
+  const rightId = useId();
+  return (
+    <div
+      style={{ '--studio-left': `${leftWidth}px`, '--studio-right': `${rightWidth}px` } as CSSProperties}
+      className={cn(
+        'grid shrink-0 grid-cols-1 gap-3',
+        '@3xl:min-h-0 @3xl:flex-1 @3xl:grid-cols-[var(--studio-left)_minmax(0,1fr)] @3xl:grid-rows-[minmax(0,1fr)_auto]',
+        '@5xl:grid-cols-[var(--studio-left)_minmax(0,1fr)_var(--studio-right)]',
+      )}
+    >
+      {/* ⚠ Each handle sits on its panel's wrapper, not the scrolling column inside it, or it would scroll away. */}
+      <div className="relative order-4 flex min-w-0 flex-col @3xl:order-none @3xl:col-start-1 @3xl:row-start-1 @3xl:min-h-0 @5xl:row-span-2">
+        <div
+          id={leftId}
+          className="flex min-w-0 flex-col gap-3 @3xl:min-h-0 @3xl:flex-1 @3xl:overflow-y-auto @3xl:pr-1"
+        >
+          {left}
+        </div>
+        <PanelEdgeHandle
+          panelId={leftId}
+          label="Resize the sheet’s options"
+          width={leftWidth}
+          rules={STUDIO_PANELS[leftPanel]}
+          shownClass="@3xl:flex"
+          onResize={setLeftWidth}
+        />
+      </div>
+      {/* min-h: a grid item is otherwise as tall as its content at least, and a canvas has no height of its own to give. */}
+      <div className="order-1 flex min-h-112 min-w-0 flex-col @3xl:order-none @3xl:col-start-2 @3xl:row-span-2 @3xl:row-start-1 @3xl:min-h-64">
+        {children}
+      </div>
+      <div
+        className={cn(
+          'relative order-2 flex min-w-0 flex-col @3xl:order-none',
+          /*
+           * Floating, narrower than @5xl: over the sheet's top right corner, under its toolbar (mt-14), in front
+           * of it (z-30, as the sheet's own controls), and never wider than the sheet less a margin.
+           */
+          '@3xl:z-30 @3xl:col-start-2 @3xl:row-start-1 @3xl:mx-2 @3xl:mt-14 @3xl:w-[var(--studio-right)] @3xl:max-w-[calc(100%-1rem)] @3xl:max-h-[calc(100%-4.5rem)] @3xl:min-h-0 @3xl:self-start @3xl:justify-self-end',
+          '@3xl:rounded-xl @3xl:bg-background/95 @3xl:p-1.5 @3xl:shadow-lg @3xl:backdrop-blur-sm',
+          // A column of its own from @5xl: the full height beside the sheet.
+          '@5xl:col-start-3 @5xl:m-0 @5xl:w-auto @5xl:max-w-none @5xl:max-h-none @5xl:self-stretch @5xl:justify-self-stretch',
+          '@5xl:rounded-none @5xl:bg-transparent @5xl:p-0 @5xl:shadow-none @5xl:backdrop-blur-none',
+        )}
+      >
+        <div
+          id={rightId}
+          className="flex min-w-0 flex-col gap-3 @3xl:min-h-0 @3xl:flex-1 @3xl:overflow-y-auto @5xl:pl-1"
+        >
+          {right}
+        </div>
+        {/* Its left edge, column or card alike: the card is resized from the side that faces the sheet. */}
+        <PanelEdgeHandle
+          panelId={rightId}
+          label="Resize the selection’s options"
+          width={rightWidth}
+          rules={STUDIO_PANELS[rightPanel]}
+          shownClass="@3xl:flex"
+          onResize={setRightWidth}
+        />
+      </div>
+      {/* Output: under the left panel in the middle arrangement, under the right one when wide; always in view. */}
+      <div className="order-3 min-w-0 @3xl:order-none @3xl:col-start-1 @3xl:row-start-2 @3xl:pr-1 @5xl:col-start-3 @5xl:pl-1 @5xl:pr-0">
+        {output}
+      </div>
+      {footer ? (
+        <div className="order-5 min-w-0 @3xl:order-none @3xl:col-span-2 @3xl:row-start-3 @5xl:col-span-3">{footer}</div>
+      ) : null}
     </div>
   );
 }
