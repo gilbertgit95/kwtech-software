@@ -2,6 +2,14 @@
 
 kwtech, one version for the API, the web app, the print agent and every module (#204).
 
+## 0.4.0 (2026-11-29)
+
+### New
+
+- Print studio: a photo placed freely can now be straightened by a few degrees, with a slider or a typed angle, and every change can be undone.
+- Print studio: the Layout tab uses the same five groups as the Print tab, so paper, cells, the selected cell or text, and saving are each in one place on both tabs.
+- Print studio: the Print tab's options are now in five labelled groups — Paper and Layout on the left, the selected cells and their photo on the right, and printing always in view at the bottom right.
+
 ## 0.3.2 (2026-11-28)
 
 ### Fixed
