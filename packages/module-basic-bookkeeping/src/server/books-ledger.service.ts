@@ -1,6 +1,7 @@
+import { contactLabel } from '@kwtech/module-kit';
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { investorBalance, investorBalances, loanBalances, moneyOnHand, profitShares } from '../domain/balances.js';
-import { BOOKS_OVERVIEW_LOANS, borrowerTotals } from '../domain/borrowers.js';
+import { BOOKS_OVERVIEW_LOANS, type BooksBorrowerLoan, borrowerTotals } from '../domain/borrowers.js';
 import {
   booksDayToDate,
   isBooksMonth,
@@ -27,6 +28,7 @@ import type { BooksEntryRow, BooksEntryWhere, BooksWriteClient, InScope } from '
 import { BOOKS_PRISMA_WRITE, BOOKS_SALES_SOURCE } from './books.tokens.js';
 import {
   type BooksEntriesView,
+  type BooksLoanView,
   type BooksOverviewView,
   type BooksPosStatusView,
   renderEntry,
@@ -34,6 +36,7 @@ import {
   renderLoan,
   renderProfitShare,
 } from './books.views.js';
+import { BooksContactService, booksContactRef } from './books-contact.service.js';
 import { BooksDirectoryService } from './books-directory.service.js';
 import { BooksTimeZoneService } from './books-time-zone.service.js';
 import type { BooksSalesSource } from './ports.js';
@@ -59,6 +62,7 @@ export class BooksLedgerService {
     @Inject(BOOKS_PRISMA_WRITE) private readonly prisma: BooksWriteClient,
     private readonly zones: BooksTimeZoneService,
     private readonly directory: BooksDirectoryService,
+    private readonly contacts: BooksContactService,
     /** Unbound: there is no point of sale, and the overview says so. */
     @Optional() @Inject(BOOKS_SALES_SOURCE) private readonly sales?: BooksSalesSource,
   ) {}
@@ -90,17 +94,20 @@ export class BooksLedgerService {
       balances,
       settings.shareMode,
     );
+    // Today's names for every investor and loan on the page, in ONE call to the CRM (#253).
+    const lookup = await this.contacts.lookup(scope, [...investorRows, ...loanRows].map(booksContactRef));
     const investors = investorRows.map((row) =>
       renderInvestor(
         row,
         investorBalance(balances, row.id),
         'shares' in split ? (split.shares.get(row.id) ?? null) : null,
+        lookup,
       ),
     );
 
     const loanTallies = loanBalances(entries);
     const loans = loanRows.map((row) =>
-      renderLoan(row, loanTallies.get(row.id) ?? { lent: 0, repaid: 0, outstanding: 0, lastDay: null }),
+      renderLoan(row, loanTallies.get(row.id) ?? { lent: 0, repaid: 0, outstanding: 0, lastDay: null }, lookup),
     );
 
     const unsharedFrom = nextShareFrom(entries, settings.sharedThrough);
@@ -125,7 +132,7 @@ export class BooksLedgerService {
       investors,
       owedToInvestors: investors.reduce((sum, investor) => sum + investor.owed, 0),
       loans,
-      borrowers: borrowerTotals(loans),
+      borrowers: borrowerTotals(loans.map(borrowerLoanOf)),
       lentOutstanding: loans.reduce((sum, loan) => sum + loan.outstanding, 0),
       unsharedFrom,
       unshared,
@@ -209,4 +216,25 @@ export function nextPosDay(settings: Pick<BooksSettingsView, 'posImportFrom' | '
   if (settings.posRecordedThrough === null) return settings.posImportFrom;
   const after = nextBooksDay(settings.posRecordedThrough);
   return after > settings.posImportFrom ? after : settings.posImportFrom;
+}
+
+/**
+ * A loan as the borrower grouping needs it (#253): its CONTACT when linked —
+ * so two different Marks are two borrowers, and one Mark renamed is still
+ * one — and the name shown today, else the one it was saved with.
+ */
+function borrowerLoanOf(loan: BooksLoanView): BooksBorrowerLoan {
+  return {
+    id: loan.id,
+    borrowerName: contactLabel(
+      loan.now?.name ?? loan.borrowerName,
+      loan.now ? loan.now.companyName : loan.borrowerCompanyName,
+    ),
+    contactKey: loan.crmContactId ? `${loan.crmContactId}\u0000${loan.crmCompanyId ?? ''}` : null,
+    lent: loan.lent,
+    repaid: loan.repaid,
+    outstanding: loan.outstanding,
+    lastDay: loan.lastDay,
+    createdAt: loan.createdAt,
+  };
 }

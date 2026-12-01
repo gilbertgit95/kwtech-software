@@ -57,13 +57,147 @@ export class BooksMonthProfitType extends BooksProfitType {
   month!: string;
 }
 
+// ── people: the CRM's contacts (#253) ───────────────────────────────────────
+
+/** What a linked investor or borrower reads as TODAY in the CRM. */
+@ObjectType('BooksPersonNow')
+export class BooksPersonNowType {
+  @Field()
+  name!: string;
+
+  @Field(() => String, { nullable: true })
+  companyName!: string | null;
+
+  /** The picked phone or e-mail, else the entry's primary one. */
+  @Field(() => String, { nullable: true })
+  contact!: string | null;
+
+  /** The contact, their company or the link was archived in the CRM since. */
+  @Field()
+  archived!: boolean;
+}
+
+@ObjectType('BooksContactDetail')
+export class BooksContactDetailType {
+  @Field()
+  id!: string;
+
+  @Field()
+  kind!: string;
+
+  @Field()
+  value!: string;
+
+  @Field()
+  label!: string;
+
+  @Field()
+  primary!: boolean;
+}
+
+/** One way to pick a contact: "Mark (Personal)", or "Mark (Company A)" with `companyId`. */
+@ObjectType('BooksContactEntry')
+export class BooksContactEntryType {
+  @Field()
+  contactId!: string;
+
+  @Field()
+  contactName!: string;
+
+  @Field(() => String, { nullable: true })
+  companyId!: string | null;
+
+  @Field(() => String, { nullable: true })
+  companyName!: string | null;
+
+  @Field()
+  title!: string;
+
+  @Field()
+  label!: string;
+
+  @Field(() => String, { nullable: true })
+  phone!: string | null;
+
+  @Field(() => String, { nullable: true })
+  email!: string | null;
+
+  @Field(() => [BooksContactDetailType])
+  details!: BooksContactDetailType[];
+}
+
+@ObjectType('BooksContactGroup')
+export class BooksContactGroupType {
+  @Field()
+  contactId!: string;
+
+  @Field()
+  name!: string;
+
+  @Field(() => [BooksContactEntryType])
+  entries!: BooksContactEntryType[];
+}
+
+@ObjectType('BooksContactDuplicate')
+export class BooksContactDuplicateType {
+  @Field()
+  contactId!: string;
+
+  @Field()
+  name!: string;
+
+  /** `same_name`, `similar_name`, `same_phone`, `same_email`, `same_detail`. */
+  @Field(() => [String])
+  reasons!: string[];
+
+  @Field(() => [BooksContactEntryType])
+  entries!: BooksContactEntryType[];
+}
+
+/** A quick add from the books' picker. Only the name is needed. */
+@InputType('AddBooksContactInput')
+export class AddBooksContactInputType {
+  @Field()
+  name!: string;
+
+  @Field(() => String, { nullable: true })
+  phone?: string | null;
+
+  @Field(() => String, { nullable: true })
+  email?: string | null;
+
+  /** "Mark (Company A)": an existing company by name, or a new one. Blank: personal. */
+  @Field(() => String, { nullable: true })
+  companyName?: string | null;
+}
+
 @ObjectType('BooksInvestor')
 export class BooksInvestorType {
   @Field()
   id!: string;
 
+  /** The CRM contact (#253); null for a row from before it, not moved yet. */
+  @Field(() => String, { nullable: true })
+  crmContactId!: string | null;
+
+  /** The company, when picked as "Mark (Company A)". */
+  @Field(() => String, { nullable: true })
+  crmCompanyId!: string | null;
+
+  /** TODAY, from the CRM. Null for a row not linked, and when the CRM cannot be reached. */
+  @Field(() => BooksPersonNowType, { nullable: true })
+  now!: BooksPersonNowType | null;
+
+  /** A linked row the CRM could not be asked about: show the values at the time, saying so. */
+  @Field()
+  nowUnavailable!: boolean;
+
+  /** AT THE TIME they were linked: their name, company and number. */
   @Field()
   name!: string;
+
+  @Field(() => String, { nullable: true })
+  companyName!: string | null;
 
   @Field(() => String, { nullable: true })
   contact!: string | null;
@@ -111,8 +245,28 @@ export class BooksLoanType {
   @Field()
   id!: string;
 
+  /** The CRM contact (#253); null for a row from before it, not moved yet. */
+  @Field(() => String, { nullable: true })
+  crmContactId!: string | null;
+
+  /** The company, when picked as "Mark (Company A)". */
+  @Field(() => String, { nullable: true })
+  crmCompanyId!: string | null;
+
+  /** TODAY, from the CRM. Null for a row not linked, and when the CRM cannot be reached. */
+  @Field(() => BooksPersonNowType, { nullable: true })
+  now!: BooksPersonNowType | null;
+
+  /** A linked row the CRM could not be asked about: show the values at the time, saying so. */
+  @Field()
+  nowUnavailable!: boolean;
+
+  /** AT THE TIME the loan was made: the borrower's name, company and number. */
   @Field()
   borrowerName!: string;
+
+  @Field(() => String, { nullable: true })
+  borrowerCompanyName!: string | null;
 
   @Field(() => String, { nullable: true })
   contact!: string | null;
@@ -136,10 +290,10 @@ export class BooksLoanType {
   createdAt!: string;
 }
 
-/** One borrower's loans added up, grouped by name (`borrowerTotals`). */
+/** One borrower's loans added up, grouped by CRM contact, else by name (`borrowerTotals`). */
 @ObjectType('BooksBorrower')
 export class BooksBorrowerType {
-  /** The name normalised and lower-cased: what makes two loans the same borrower's. */
+  /** The contact (and company), or for a loan not linked the name lower-cased: what makes two loans the same borrower's. */
   @Field()
   key!: string;
 
@@ -578,11 +732,15 @@ export class LendBooksMoneyInputType {
   @Field(() => String, { nullable: true })
   loanId?: string | null;
 
+  /** WHO (#253): the CRM contact picked, with the company for "Mark (Company A)" and the number picked. */
   @Field(() => String, { nullable: true })
-  borrowerName?: string | null;
+  crmContactId?: string | null;
 
   @Field(() => String, { nullable: true })
-  contact?: string | null;
+  crmCompanyId?: string | null;
+
+  @Field(() => String, { nullable: true })
+  crmDetailId?: string | null;
 
   @Field(() => String, { nullable: true })
   note?: string | null;
@@ -612,11 +770,15 @@ export class SaveBooksInvestorInputType {
   @Field(() => String, { nullable: true })
   investorId?: string | null;
 
-  @Field()
-  name!: string;
+  /** WHO (#253): the CRM contact picked — needed for a new investor; on an edit, only to link or correct who, with the company for "Mark (Company A)" and the number picked. */
+  @Field(() => String, { nullable: true })
+  crmContactId?: string | null;
 
   @Field(() => String, { nullable: true })
-  contact?: string | null;
+  crmCompanyId?: string | null;
+
+  @Field(() => String, { nullable: true })
+  crmDetailId?: string | null;
 
   @Field(() => String, { nullable: true })
   note?: string | null;

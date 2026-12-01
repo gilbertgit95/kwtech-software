@@ -3,6 +3,7 @@ import { BooksEventPublisher } from './books.events.js';
 import type { BooksModuleOptions } from './books.options.js';
 import {
   BOOKS_ACCESS_CHECK,
+  BOOKS_CONTACT_DIRECTORY,
   BOOKS_MEMBER_DIRECTORY,
   BOOKS_OPTIONS,
   BOOKS_PUBSUB,
@@ -10,6 +11,7 @@ import {
   BOOKS_WORKSPACE_TIME_ZONE,
 } from './books.tokens.js';
 import { BooksAccessService } from './books-access.service.js';
+import { BooksContactService } from './books-contact.service.js';
 import { BooksDirectoryService } from './books-directory.service.js';
 import { BooksEntryService } from './books-entry.service.js';
 import { BooksInvestorService } from './books-investor.service.js';
@@ -21,6 +23,7 @@ import { BooksInvestorResolver } from './graphql/books-investor.resolver.js';
 
 const SERVICES = [
   BooksAccessService,
+  BooksContactService,
   BooksDirectoryService,
   BooksTimeZoneService,
   BooksEventPublisher,
@@ -52,6 +55,7 @@ export class BooksModule {
       [options.memberDirectoryProvider, BOOKS_MEMBER_DIRECTORY],
       [options.workspaceTimeZoneProvider, BOOKS_WORKSPACE_TIME_ZONE],
       [options.salesSourceProvider, BOOKS_SALES_SOURCE],
+      [options.contactDirectoryProvider, BOOKS_CONTACT_DIRECTORY],
       [options.pubsubProvider, BOOKS_PUBSUB],
     ];
     for (const [provider, token] of optional) {

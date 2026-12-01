@@ -64,7 +64,7 @@ export function booksRefusalMessage(reason: BooksRefusal): string {
     case 'invalid_name':
       return `A name needs some text, at most ${BOOKS_NAME_MAX} characters, with no invisible formatting`;
     case 'duplicate_name':
-      return 'There is already an investor with that name';
+      return 'That person is already an investor here — as themselves, or at that company. Open their row to change it';
     case 'invalid_text':
       return `A note, contact or reference is one line of at most ${BOOKS_TEXT_MAX} characters`;
     case 'invalid_category':
@@ -113,5 +113,11 @@ export function booksRefusalMessage(reason: BooksRefusal): string {
       return 'That is part of a profit share — void the whole share instead';
     case 'still_invested':
       return 'They still have capital in the business — return it first';
+    case 'contact_required':
+      return 'Pick the person from the CRM — search their name, company, phone or e-mail, or add them there and then';
+    case 'crm_unavailable':
+      return 'The CRM cannot be reached just now, so a person cannot be picked. Try again in a moment';
+    case 'contact_archived':
+      return 'That person was archived in the CRM, so they cannot be picked. Pick another entry, or ask somebody who manages the CRM to restore them';
   }
 }

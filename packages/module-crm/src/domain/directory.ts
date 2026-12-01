@@ -1,5 +1,5 @@
+import { CONTACT_LINE_KINDS, chosenContactDetail } from '@kwtech/module-kit';
 import type { CrmDetailKind } from '../types.js';
-import { CRM_PHONE_KINDS } from './details.js';
 import type { CrmPickEntry } from './entries.js';
 
 /**
@@ -88,44 +88,23 @@ export const CRM_DIRECTORY_RECENT_MAX = 8;
 export const CRM_DIRECTORY_LOOKUP_MAX = 500;
 
 /**
- * The kinds a record's ONE contact line may come from, in the order a counter
- * reaches for them: a phone, an e-mail, then a messaging account. An address
- * is never a contact line — nobody pays later "at 12 Rizal St."
+ * The kinds a record's ONE contact line may come from, and the detail a record
+ * uses — module-kit's, the contract every app that picks people shares, so
+ * the CRM and the till cannot disagree which number "Mark (Company A)" means.
  */
-export const CRM_CONTACT_LINE_KINDS: readonly CrmDetailKind[] = [
-  ...CRM_PHONE_KINDS,
-  'email',
-  'messenger',
-  'facebook',
-  'viber',
-  'whatsapp',
-  'telegram',
-  'instagram',
-];
+export const CRM_CONTACT_LINE_KINDS: readonly string[] = CONTACT_LINE_KINDS;
 
-/** Whether a detail can be an order's contact line (`CRM_CONTACT_LINE_KINDS`). */
+/** Whether a detail can be a record's contact line (`CRM_CONTACT_LINE_KINDS`). */
 export function isCrmContactLineKind(kind: CrmDetailKind): boolean {
-  return CRM_CONTACT_LINE_KINDS.includes(kind);
+  return CONTACT_LINE_KINDS.includes(kind);
 }
 
-/**
- * The detail a record uses: the one picked when it is still among the
- * entry's live details, else the entry's primary contact line. Null when the
- * entry has nothing to reach them by.
- */
+/** The one picked when still the entry's, else the primary contact line (module-kit's `chosenContactDetail`). */
 export function crmChosenDetail(
   details: readonly CrmDirectoryDetail[],
   detailId: string | null,
 ): CrmDirectoryDetail | null {
-  const usable = details.filter((detail) => isCrmContactLineKind(detail.kind));
-  const picked = detailId ? usable.find((detail) => detail.id === detailId) : undefined;
-  if (picked) return picked;
-  for (const kind of CRM_CONTACT_LINE_KINDS) {
-    const ofKind = usable.filter((detail) => detail.kind === kind);
-    const chosen = ofKind.find((detail) => detail.primary) ?? ofKind[0];
-    if (chosen) return chosen;
-  }
-  return null;
+  return chosenContactDetail(details, detailId);
 }
 
 /**

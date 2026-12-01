@@ -25,7 +25,7 @@ import { type CrmDetailDraft, CrmWriteService } from './crm-write.service.js';
  * what a reference reads as today, the possible duplicates of a quick add, and
  * the quick add itself.
  *
- * The app's adapters (`apps/web-server/src/pos/contact-directory.ts`, and the
+ * The app's adapters (`apps/web-server/src/crm/contact-directory.ts`, and the
  * books', booking's and stock's after it) call this, each behind its own
  * port and its own app's key: a cashier links a customer with `pos:sell`,
  * never a CRM key (#250, Permissions).

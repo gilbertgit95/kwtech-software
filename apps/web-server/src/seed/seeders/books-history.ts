@@ -92,8 +92,11 @@ export const booksHistorySeeder: Seeder = {
     for (const investor of history.investors) {
       const prepared = prepareBooksName(investor.name);
       if ('refused' in prepared) throw new Error(`books:history: investor "${investor.name}" (${prepared.refused})`);
-      const existing = await prisma.booksInvestor.findUnique({
-        where: { workspaceId_nameKey: { workspaceId: workspace.id, nameKey: prepared.nameKey } },
+      // By name, as the sheet names them. No longer unique (#253: the CRM contact is what makes two the same);
+      // an investor made here is moved into the CRM by the next sync (`crm:books-people`).
+      const existing = await prisma.booksInvestor.findFirst({
+        where: { workspaceId: workspace.id, nameKey: prepared.nameKey },
+        orderBy: { createdAt: 'asc' },
         select: { id: true },
       });
       const id =

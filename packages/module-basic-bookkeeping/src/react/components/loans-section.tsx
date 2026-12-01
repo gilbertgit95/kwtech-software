@@ -1,5 +1,6 @@
 'use client';
 
+import type { ContactPickerValue } from '@kwtech/web-ui/react';
 import { cn, LIST_KEYS, ListDrawer, listNeighbours } from '@kwtech/web-ui/react';
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { loanStatement } from '../../domain/statements.js';
@@ -18,10 +19,13 @@ import {
   parseLoansView,
 } from '../view/loans.js';
 import { formatPeso, formatSignedPeso } from '../view/money.js';
+import { borrowerShown, personLine, pickOf } from '../view/person.js';
 import { buttonClass, Modal } from './controls.js';
 import { LendDialog, RecordEntryDialog } from './dialogs.js';
 import { Figure, FormActions, TextField } from './form-fields.js';
 import { Alert, Empty, RowButton, StatusChip, Tabs } from './layout.js';
+import { PersonField } from './person-field.js';
+import { PersonText } from './person-text.js';
 
 function readLoansView(): BooksLoansView {
   try {
@@ -91,7 +95,7 @@ export function LoansSection({
       {overview.loans.map((loan) => (
         <RowButton key={loan.id} selected={loan.id === selectedId} onClick={() => setSelectedId(loan.id)}>
           <span className="flex min-w-0 flex-col">
-            <span className="truncate font-medium">{loan.borrowerName}</span>
+            <PersonText shown={borrowerShown(loan)} className="font-medium" />
             <span className="text-xs text-muted-foreground">Lent {formatPeso(loan.lent)}</span>
           </span>
           {loan.outstanding > 0 ? (
@@ -163,8 +167,6 @@ export function LoansSection({
         open={lending !== null}
         loan={lending === 'new' ? null : lending}
         books={books}
-        borrowers={overview.borrowers}
-        loans={overview.loans}
         today={overview.today}
         onClose={() => setLending(null)}
         onDone={(loanId) => {
@@ -308,12 +310,15 @@ function LoanDetail({
     void page.reload();
     onChanged();
   };
-  const about = [loan.contact, loan.note].filter(Boolean).join(' · ');
+  // The number in use TODAY (#253), from the CRM, else the one saved.
+  const about = [borrowerShown(loan).contact, loan.note].filter(Boolean).join(' · ');
 
   return (
     <div className="flex flex-col gap-3">
       <header>
-        <h2 className="text-lg font-semibold tracking-tight">{loan.borrowerName}</h2>
+        <h2 className="text-lg font-semibold tracking-tight">
+          <PersonText shown={borrowerShown(loan)} />
+        </h2>
         <p className="text-xs text-muted-foreground">{about === '' ? 'No contact or note.' : about}</p>
       </header>
       <div className="grid grid-cols-3 gap-3 rounded-lg border border-border p-3">
@@ -389,7 +394,11 @@ function LoanDetail({
   );
 }
 
-/** Correcting who a loan is with. The money is in the entries and never edited. */
+/**
+ * Correcting who a loan is with — another CRM entry, which takes that entry's
+ * values at the time (#253) — and its note. The money is in the entries and
+ * never edited. A loan from before the CRM is linked here.
+ */
 function BorrowerDialog({
   open,
   loan,
@@ -403,26 +412,19 @@ function BorrowerDialog({
   onClose: () => void;
   onDone: () => void;
 }) {
-  const [name, setName] = useState(loan.borrowerName);
-  const [contact, setContact] = useState(loan.contact ?? '');
+  const [who, setWho] = useState<ContactPickerValue | null>(null);
   const [note, setNote] = useState(loan.note ?? '');
   const action = useBooksAction();
   useEffect(() => {
     if (!open) return;
-    setName(loan.borrowerName);
-    setContact(loan.contact ?? '');
+    setWho(null);
     setNote(loan.note ?? '');
   }, [open, loan]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     const saved = await action.run(
-      () =>
-        books.client.saveLoan(books.scope, loan.id, {
-          borrowerName: name,
-          contact: contact.trim() === '' ? null : contact,
-          note: note.trim() === '' ? null : note,
-        }),
+      () => books.client.saveLoan(books.scope, loan.id, { pick: pickOf(who), note: note.trim() === '' ? null : note }),
       'Could not save the borrower.',
     );
     if (!saved) return;
@@ -430,11 +432,22 @@ function BorrowerDialog({
     onClose();
   }
 
+  const now = personLine(borrowerShown(loan));
   return (
     <Modal open={open} title="Edit borrower" onClose={onClose}>
       <form className="flex flex-col gap-3" onSubmit={submit} noValidate>
-        <TextField label="Borrower" value={name} onChange={setName} autoFocus />
-        <TextField label="Contact (optional)" value={contact} onChange={setContact} />
+        <PersonField
+          books={books}
+          label="Borrower"
+          value={who}
+          onChange={setWho}
+          clearable
+          hint={
+            loan.crmContactId
+              ? `Now: ${now}. Pick somebody only if the loan is with somebody else. Their name and numbers are edited in the CRM.`
+              : `Typed before the CRM as “${loan.borrowerName}”. Pick who it is to link it.`
+          }
+        />
         <TextField label="Note (optional)" value={note} onChange={setNote} />
         <FormActions
           busy={action.busy}

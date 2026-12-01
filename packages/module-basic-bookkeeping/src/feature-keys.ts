@@ -80,6 +80,14 @@ export const BOOKS_FEATURE_REGISTRY: readonly FeatureContribution[] = [
       op('Mutation.voidBooksEntry'),
       op('Query.booksPosSalesPreview'),
       op('Mutation.recordBooksPosSales'),
+      /*
+       * Investors and borrowers are the organization's CRM contacts (#253):
+       * picking and adding one is part of recording — this key, never a CRM
+       * one. The books owner, who adds investors, holds it too.
+       */
+      op('Query.booksContacts'),
+      op('Query.booksContactDuplicates'),
+      op('Mutation.addBooksContact'),
     ],
   },
   {

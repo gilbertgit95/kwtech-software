@@ -16,6 +16,7 @@ import {
 } from '@kwtech/module-backup/server';
 import {
   BOOKS_ACCESS_CHECK,
+  BOOKS_CONTACT_DIRECTORY,
   BOOKS_MEMBER_DIRECTORY,
   BOOKS_PUBSUB,
   BOOKS_SALES_SOURCE,
@@ -179,6 +180,7 @@ import { ChatUserDirectory } from './chat/user-directory.js';
 import { env } from './config/env.js';
 import { LOCAL_NETWORK_CERTIFICATE_PATH } from './config/local-network.js';
 import { CrmToAppsChangeListener } from './crm/change-listener.js';
+import { CrmContactDirectory } from './crm/contact-directory.js';
 import { CrmPeopleDirectoryAdapter } from './crm/people-directory.js';
 import { FileMemberDirectoryAdapter } from './file/member-directory.js';
 import { FileNotifierAdapter } from './file/notifier.js';
@@ -200,7 +202,6 @@ import { PlatformBillingPlansAdapter } from './platform-billing/plans.js';
 import { SubscriptionAuditToBilling } from './platform-billing/subscription-audit.js';
 import { PlatformBillingSubscriptionsAdapter } from './platform-billing/subscriptions.js';
 import { PosKeyAccess } from './pos/access-check.js';
-import { PosCrmContactDirectory } from './pos/contact-directory.js';
 import { PosMemberDirectoryAdapter } from './pos/member-directory.js';
 import { PosWorkspaceTimeZoneAdapter } from './pos/workspace-time-zone.js';
 import {
@@ -584,7 +585,7 @@ const POS_SERVER_MODULE: ServerModuleDescriptor = posServerModule({
 
   /*
    * The till's customers are the organization's CRM contacts (#252), read
-   * through the CRM's own directory (`pos/contact-directory.ts`). ⚠ The CRM's
+   * through the CRM's own directory (`crm/contact-directory.ts`). ⚠ The CRM's
    * module instance, imported: Nest dedupes by reference, so this is the one
    * CRM. Without it, walk-ins only.
    */
@@ -592,7 +593,7 @@ const POS_SERVER_MODULE: ServerModuleDescriptor = posServerModule({
   contactDirectoryProvider: {
     provide: POS_CONTACT_DIRECTORY,
     inject: [CrmDirectoryService],
-    useFactory: (crm: CrmDirectoryService) => new PosCrmContactDirectory(crm),
+    useFactory: (crm: CrmDirectoryService) => new CrmContactDirectory(crm),
   },
 
   resolveActorId: (request: unknown) => resolvePrincipal(request)?.userId,
@@ -1030,11 +1031,22 @@ const DECLARING_MODULES: readonly ServerModuleDescriptor[] = [
      * resolvers, and the schema would refuse the duplicate types at boot.
      * Without it, the books have no point of sale and sales are entered by hand.
      */
-    imports: [POS_SERVER_MODULE.nestModule],
+    imports: [POS_SERVER_MODULE.nestModule, CRM_SERVER_MODULE.nestModule],
     salesSourceProvider: {
       provide: BOOKS_SALES_SOURCE,
       inject: [PosReportService],
       useFactory: (reports: PosReportService) => new BooksPosSalesSource(reports),
+    },
+    /*
+     * Investors and borrowers are the organization's CRM contacts (#253),
+     * read through the CRM's own directory (`crm/contact-directory.ts`) from
+     * its one module instance, imported above. Without it, nobody new can be
+     * picked, and names show as they were saved.
+     */
+    contactDirectoryProvider: {
+      provide: BOOKS_CONTACT_DIRECTORY,
+      inject: [CrmDirectoryService],
+      useFactory: (crm: CrmDirectoryService) => new CrmContactDirectory(crm),
     },
 
     resolveActorId: (request: unknown) => resolvePrincipal(request)?.userId,

@@ -1,3 +1,4 @@
+import { type ContactLink, type ContactRef } from '@kwtech/module-kit';
 import { Inject, Injectable } from '@nestjs/common';
 import { checkAgreedShare, investorBalance, investorBalances, profitShares } from '../domain/balances.js';
 import { booksDayFromDate, booksDayToDate, isBooksDay } from '../domain/days.js';
@@ -28,13 +29,17 @@ import {
   renderInvestor,
   renderProfitShare,
 } from './books.views.js';
+import { BooksContactService, booksContactRef } from './books-contact.service.js';
 import { BooksTimeZoneService } from './books-time-zone.service.js';
 
 /** An investor as the form sends it. Omit `investorId` for a new one. */
 export interface SaveBooksInvestorInput {
   investorId?: string | null | undefined;
-  name: string;
-  contact?: string | null | undefined;
+  /**
+   * WHO (#253): the CRM entry picked — needed for a new investor; on an edit,
+   * given only to link one from before #253 or to correct who it is.
+   */
+  pick?: ContactRef | null | undefined;
   note?: string | null | undefined;
   /** Basis points, or null for "not agreed". */
   agreedShare?: number | null | undefined;
@@ -56,30 +61,35 @@ export class BooksInvestorService {
     @Inject(BOOKS_PRISMA_WRITE) private readonly prisma: BooksWriteClient,
     private readonly events: BooksEventPublisher,
     private readonly zones: BooksTimeZoneService,
+    private readonly contacts: BooksContactService,
   ) {}
 
   async save(scope: InScope, actorId: string, input: SaveBooksInvestorInput): Promise<BooksInvestorView> {
-    const { name, nameKey } = unwrap(prepareBooksName(input.name));
-    const { text: contact } = unwrap(prepareBooksText(input.contact));
     const { text: note } = unwrap(prepareBooksText(input.note));
     const agreedShare = input.agreedShare ?? null;
     const refused = checkAgreedShare(agreedShare);
     if (refused) throw refusalError(refused);
+    if (!input.investorId && !input.pick) throw refusalError('contact_required');
+    // Asked of the CRM BEFORE the books' lock: a slow CRM never holds the books.
+    const who = input.pick ? investorFieldsOf(await this.contacts.link(scope, input.pick)) : null;
 
     let investorId = input.investorId ?? '';
     try {
       investorId = await this.prisma.$transaction(async (tx) => {
         await lockBooks(tx, scope, actorId);
-        const fields = { name, nameKey, contact, note, agreedShare };
+        const fields = { ...(who ?? {}), note, agreedShare };
         if (!input.investorId) {
-          return (await tx.booksInvestor.create({ data: { ...scope, ...fields, createdById: actorId } })).id;
+          if (!who) throw refusalError('contact_required');
+          return (
+            await tx.booksInvestor.create({ data: { ...scope, ...who, note, agreedShare, createdById: actorId } })
+          ).id;
         }
         const updated = await tx.booksInvestor.updateMany({ where: { ...scope, id: input.investorId }, data: fields });
         if (updated.count === 0) throw refusalError('not_found');
         return input.investorId;
       });
     } catch (error) {
-      // `@@unique([workspaceId, nameKey])`: "Maria" and "maria" are one investor.
+      // `@@unique([workspaceId, crmContactId, crmCompanyKey])`: "Mark (Personal)" is one investor (#250).
       if (isUniqueViolation(error)) throw refusalError('duplicate_name');
       throw error;
     }
@@ -322,7 +332,8 @@ export class BooksInvestorService {
       settings.shareMode,
     );
     const share = 'shares' in split ? (split.shares.get(investor.id) ?? null) : null;
-    return renderInvestor(investor, investorBalance(balances, investor.id), share);
+    const lookup = await this.contacts.lookup(scope, [booksContactRef(investor)]);
+    return renderInvestor(investor, investorBalance(balances, investor.id), share, lookup);
   }
 
   private async shareView(scope: InScope, shareId: string): Promise<BooksProfitShareView> {
@@ -345,4 +356,28 @@ async function loadInvestor(
   const investor = await client.booksInvestor.findFirst({ where: { ...scope, id: investorId } });
   if (!investor) throw refusalError('not_found');
   return investor;
+}
+
+/**
+ * An investor's who, from a CRM link: the references, and the values AT THE
+ * TIME — the name (and its sort key), the company, the number picked.
+ * `crmCompanyKey` is "" for a personal pick, so the unique counts it once.
+ */
+export function investorFieldsOf(link: ContactLink) {
+  return {
+    crmContactId: link.contactId,
+    crmCompanyId: link.companyId,
+    crmDetailId: link.detailId,
+    crmCompanyKey: link.companyId ?? '',
+    name: link.name,
+    nameKey: booksNameKey(link.name),
+    companyName: link.companyName,
+    contact: link.contact,
+  };
+}
+
+/** The sort key of a name, as `prepareBooksName` makes it. Never refused: the CRM already checked the name. */
+function booksNameKey(name: string): string {
+  const prepared = prepareBooksName(name);
+  return 'refused' in prepared ? name.toLocaleLowerCase('en') : prepared.nameKey;
 }

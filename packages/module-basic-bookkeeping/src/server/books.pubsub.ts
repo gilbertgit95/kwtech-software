@@ -15,11 +15,15 @@ export const BOOKS_EVENT = {
 } as const;
 
 /**
- * What changed, so an open screen knows to read again. One kind is enough: the
- * overview's every balance is added up from every entry, so any entry changes
- * all of it.
+ * What changed, so an open screen knows to read again:
+ *
+ *   books    — anything in the books: the overview's every balance is added up
+ *              from every entry, so any entry changes all of it
+ *   contacts — an investor or borrower changed in the CRM (#253): their names
+ *              reload. Sent for the whole ORGANIZATION (`workspaceId` null),
+ *              because CRM contacts are the organization's.
  */
-export type BooksChange = 'books';
+export type BooksChange = 'books' | 'contacts';
 
 /**
  * One change, as it travels.
@@ -32,7 +36,8 @@ export type BooksChange = 'books';
  */
 export interface BooksEvent {
   organizationId: string;
-  workspaceId: string;
+  /** Null: every workspace of the organization — only ever for `contacts` (a CRM change). */
+  workspaceId: string | null;
   change: BooksChange;
   /** Who did it, so a screen can tell its own change coming back. */
   actorId: string;
@@ -40,7 +45,10 @@ export interface BooksEvent {
 
 /** Whether an event is for a subscriber in this workspace. The books are the workspace's, so that is the whole filter. */
 export function isBooksEventFor(event: BooksEvent, viewer: { organizationId: string; workspaceId: string }): boolean {
-  return event.organizationId === viewer.organizationId && event.workspaceId === viewer.workspaceId;
+  if (event.organizationId !== viewer.organizationId) return false;
+  // ⚠ Organization-wide ONLY for a CRM change: anything else with no workspace reaches nobody (fail closed).
+  if (event.workspaceId === null) return event.change === 'contacts';
+  return event.workspaceId === viewer.workspaceId;
 }
 
 /**

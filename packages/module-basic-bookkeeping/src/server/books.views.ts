@@ -1,3 +1,4 @@
+import { type ContactLookup, type ContactNow, contactNowOf } from '@kwtech/module-kit';
 import type { BooksInvestorBalance, BooksLoanBalance, BooksMoney } from '../domain/balances.js';
 import type { BooksBorrowerTotals } from '../domain/borrowers.js';
 import { booksDayFromDate } from '../domain/days.js';
@@ -5,12 +6,14 @@ import type { BooksProfit } from '../domain/profit.js';
 import type { BooksDay } from '../types.js';
 import { centavos } from './books.lookup.js';
 import type {
+  BooksCrmLink,
   BooksEntryRow,
   BooksInvestorRow,
   BooksLoanRow,
   BooksProfitShareRow,
   BooksSalesImportRow,
 } from './books.repository.js';
+import { booksContactRef } from './books-contact.service.js';
 
 /**
  * What the services answer with: plain data with the fields the GraphQL types
@@ -74,9 +77,27 @@ export function renderEntry(row: BooksEntryRow, names: BooksNames = new Map()): 
   };
 }
 
-export interface BooksInvestorView extends BooksInvestorBalance {
+/** Who a row is about TODAY in the CRM (#253), beside its values at the time. */
+export interface BooksPersonNow {
+  crmContactId: string | null;
+  crmCompanyId: string | null;
+  /** Today, from the CRM; null for a row from before #253, and when the CRM cannot be asked. */
+  now: ContactNow | null;
+  /** A linked row the CRM could not be asked about: show the values at the time, saying so. */
+  nowUnavailable: boolean;
+}
+
+/** Today's values for a row, from a batch lookup. */
+export function personNow(row: BooksCrmLink, lookup: ContactLookup): BooksPersonNow {
+  const { now, unavailable } = contactNowOf(booksContactRef(row), lookup);
+  return { crmContactId: row.crmContactId, crmCompanyId: row.crmCompanyId, now, nowUnavailable: unavailable };
+}
+
+export interface BooksInvestorView extends BooksInvestorBalance, BooksPersonNow {
   id: string;
+  /** At the time: the name, the company and the number when they were linked. */
   name: string;
+  companyName: string | null;
   contact: string | null;
   note: string | null;
   agreedShare: number | null;
@@ -89,10 +110,13 @@ export function renderInvestor(
   row: BooksInvestorRow,
   balance: BooksInvestorBalance,
   share: number | null,
+  lookup: ContactLookup,
 ): BooksInvestorView {
   return {
     id: row.id,
+    ...personNow(row, lookup),
     name: row.name,
+    companyName: row.companyName,
     contact: row.contact,
     note: row.note,
     agreedShare: row.agreedShare,
@@ -102,9 +126,11 @@ export function renderInvestor(
   };
 }
 
-export interface BooksLoanView extends Omit<BooksLoanBalance, 'lastDay'> {
+export interface BooksLoanView extends Omit<BooksLoanBalance, 'lastDay'>, BooksPersonNow {
   id: string;
+  /** At the time: the borrower's name, company and number when the loan was made. */
   borrowerName: string;
+  borrowerCompanyName: string | null;
   contact: string | null;
   note: string | null;
   lastDay: BooksDay | null;
@@ -114,10 +140,12 @@ export interface BooksLoanView extends Omit<BooksLoanBalance, 'lastDay'> {
 /** One borrower's loans added up (`borrowerTotals`), as the Loans tab's "By borrower" view shows it. */
 export type BooksBorrowerView = BooksBorrowerTotals;
 
-export function renderLoan(row: BooksLoanRow, balance: BooksLoanBalance): BooksLoanView {
+export function renderLoan(row: BooksLoanRow, balance: BooksLoanBalance, lookup: ContactLookup): BooksLoanView {
   return {
     id: row.id,
+    ...personNow(row, lookup),
     borrowerName: row.borrowerName,
+    borrowerCompanyName: row.borrowerCompanyName,
     contact: row.contact,
     note: row.note,
     lent: balance.lent,

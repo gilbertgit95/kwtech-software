@@ -2,6 +2,13 @@
 # THIS FILE WAS AUTOMATICALLY GENERATED (DO NOT MODIFY)
 # ------------------------------------------------------
 
+input AddBooksContactInput {
+  companyName: String
+  email: String
+  name: String!
+  phone: String
+}
+
 input AddCrmDetailInput {
   companyContactId: String
   companyId: String
@@ -348,6 +355,39 @@ type BooksBorrower {
   repaid: Float!
 }
 
+type BooksContactDetail {
+  id: String!
+  kind: String!
+  label: String!
+  primary: Boolean!
+  value: String!
+}
+
+type BooksContactDuplicate {
+  contactId: String!
+  entries: [BooksContactEntry!]!
+  name: String!
+  reasons: [String!]!
+}
+
+type BooksContactEntry {
+  companyId: String
+  companyName: String
+  contactId: String!
+  contactName: String!
+  details: [BooksContactDetail!]!
+  email: String
+  label: String!
+  phone: String
+  title: String!
+}
+
+type BooksContactGroup {
+  contactId: String!
+  entries: [BooksContactEntry!]!
+  name: String!
+}
+
 type BooksEntries {
   entries: [BooksEntry!]!
   opening: Float!
@@ -387,11 +427,16 @@ type BooksInvestor {
   agreedShare: Int
   capital: Float!
   capitalReturned: Float!
+  companyName: String
   contact: String
+  crmCompanyId: String
+  crmContactId: String
   formerAt: String
   id: String!
   name: String!
   note: String
+  now: BooksPersonNow
+  nowUnavailable: Boolean!
   owed: Float!
   paidOut: Float!
   profitShared: Float!
@@ -401,13 +446,18 @@ type BooksInvestor {
 }
 
 type BooksLoan {
+  borrowerCompanyName: String
   borrowerName: String!
   contact: String
   createdAt: String!
+  crmCompanyId: String
+  crmContactId: String
   id: String!
   lastDay: String
   lent: Float!
   note: String
+  now: BooksPersonNow
+  nowUnavailable: Boolean!
   outstanding: Float!
   repaid: Float!
 }
@@ -446,6 +496,13 @@ type BooksOverview {
   truncated: Boolean!
   unshared: BooksProfit
   unsharedFrom: String
+}
+
+type BooksPersonNow {
+  archived: Boolean!
+  companyName: String
+  contact: String
+  name: String!
 }
 
 type BooksPosSales {
@@ -1003,9 +1060,10 @@ input JobScheduleInput {
 
 input LendBooksMoneyInput {
   amount: Float!
-  borrowerName: String
   clientId: String!
-  contact: String
+  crmCompanyId: String
+  crmContactId: String
+  crmDetailId: String
   day: String!
   description: String
   loanId: String
@@ -1042,6 +1100,7 @@ type Mutation {
   abandonStockTake(organizationId: String!, takeId: String!, workspaceId: String!): StockTake!
   acceptInvitation(token: String!): PermissionWriteResult!
   addBookingException(input: BookingExceptionInput!, organizationId: String!, workspaceId: String!): BookingException!
+  addBooksContact(input: AddBooksContactInput!, organizationId: String!, workspaceId: String!): BooksContactEntry!
   addCrmDetail(input: AddCrmDetailInput!, organizationId: String!, workspaceId: String!): CrmDetail!
   addMember(organizationId: String!, userId: String!): PermissionWriteResult!
   addPosContact(input: AddPosContactInput!, organizationId: String!, workspaceId: String!): PosContactEntry!
@@ -1188,7 +1247,7 @@ type Mutation {
   saveBookingService(input: BookingServiceInput!, organizationId: String!, serviceId: String, workspaceId: String!): BookingService!
   saveBookingSettings(input: BookingSettingsInput!, organizationId: String!, workspaceId: String!): BookingSettings!
   saveBooksInvestor(input: SaveBooksInvestorInput!, organizationId: String!, workspaceId: String!): BooksInvestor!
-  saveBooksLoan(borrowerName: String!, contact: String, loanId: String!, note: String, organizationId: String!, workspaceId: String!): BooksLoan!
+  saveBooksLoan(crmCompanyId: String, crmContactId: String, crmDetailId: String, loanId: String!, note: String, organizationId: String!, workspaceId: String!): BooksLoan!
   saveBooksSettings(organizationId: String!, posImportFrom: String, shareMode: String!, workspaceId: String!): BooksSettings!
   saveMyAppHubLayout(layout: String!, organizationId: String!, workspaceId: String!): Boolean!
   savePosAlertTones(organizationId: String!, tones: String!, workspaceId: String!): PosSettings!
@@ -2739,6 +2798,8 @@ type Query {
   bookingRequests(organizationId: String!, workspaceId: String!): [BookingAppointment!]!
   bookingSettings(organizationId: String!, workspaceId: String!): BookingSettings!
   bookingSlots(day: String!, forAppointmentId: String, organizationId: String!, serviceId: String!, workspaceId: String!): [BookingResourceSlots!]!
+  booksContactDuplicates(input: AddBooksContactInput!, organizationId: String!, workspaceId: String!): [BooksContactDuplicate!]!
+  booksContacts(organizationId: String!, search: String, workspaceId: String!): [BooksContactGroup!]!
   booksEntries(fromDay: String, investorId: String, loanId: String, month: String, organizationId: String!, toDay: String, workspaceId: String!): BooksEntries!
   booksOverview(organizationId: String!, workspaceId: String!): BooksOverview!
   booksPosSalesPreview(organizationId: String!, toDay: String!, workspaceId: String!): BooksPosSales!
@@ -3076,9 +3137,10 @@ input RoleLimitInput {
 
 input SaveBooksInvestorInput {
   agreedShare: Int
-  contact: String
+  crmCompanyId: String
+  crmContactId: String
+  crmDetailId: String
   investorId: String
-  name: String!
   note: String
 }
 

@@ -37,7 +37,7 @@ export type FakeState = Record<TableName, Row[]>;
 
 /** Mirrors prisma/books.prisma. */
 const UNIQUES: Record<TableName, string[][]> = {
-  booksInvestor: [['id'], ['workspaceId', 'nameKey']],
+  booksInvestor: [['id'], ['workspaceId', 'crmContactId', 'crmCompanyKey']],
   booksLoan: [['id']],
   booksEntry: [['id'], ['workspaceId', 'clientId']],
   booksSalesImport: [['id'], ['workspaceId', 'clientId']],
@@ -60,6 +60,11 @@ const VOIDABLE = { voidedAt: null, voidedById: null, voidReason: null };
 const DEFAULTS: Record<TableName, (id: string, now: Date) => Row> = {
   booksInvestor: (id, now) => ({
     id,
+    crmContactId: null,
+    crmCompanyId: null,
+    crmDetailId: null,
+    crmCompanyKey: '',
+    companyName: null,
     contact: null,
     note: null,
     agreedShare: null,
@@ -67,7 +72,17 @@ const DEFAULTS: Record<TableName, (id: string, now: Date) => Row> = {
     createdAt: now,
     updatedAt: now,
   }),
-  booksLoan: (id, now) => ({ id, contact: null, note: null, createdAt: now, updatedAt: now }),
+  booksLoan: (id, now) => ({
+    id,
+    crmContactId: null,
+    crmCompanyId: null,
+    crmDetailId: null,
+    borrowerCompanyName: null,
+    contact: null,
+    note: null,
+    createdAt: now,
+    updatedAt: now,
+  }),
   booksEntry: (id, now) => ({ id, advance: false, clientId: null, createdAt: now, ...VOIDABLE }),
   booksSalesImport: (id, now) => ({ id, createdAt: now, ...VOIDABLE }),
   booksProfitShare: (id, now) => ({ id, createdAt: now, ...VOIDABLE }),

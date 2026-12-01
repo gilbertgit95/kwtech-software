@@ -20,6 +20,7 @@
 
 export * from './catch-up.js';
 export * from './compose.js';
+export * from './contacts.js';
 export * from './defaults.js';
 export * from './feature-metadata.js';
 export * from './limits.js';

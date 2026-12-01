@@ -16,6 +16,7 @@ export * from './books.repository.js';
 export * from './books.tokens.js';
 export * from './books.views.js';
 export * from './books-access.service.js';
+export * from './books-contact.service.js';
 export * from './books-directory.service.js';
 export * from './books-entry.service.js';
 export * from './books-investor.service.js';

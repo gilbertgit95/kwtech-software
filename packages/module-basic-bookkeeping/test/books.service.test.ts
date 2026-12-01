@@ -1,5 +1,18 @@
 import { BOOKS_FEATURE } from '../src/feature-keys.js';
-import { ANA, addInvestor, BEN, cid, harness, invest, NOW, OTHER, record, refusedWith, SCOPE } from './harness.js';
+import {
+  ANA,
+  addInvestor,
+  BEN,
+  cid,
+  harness,
+  invest,
+  NOW,
+  OTHER,
+  person,
+  record,
+  refusedWith,
+  SCOPE,
+} from './harness.js';
 
 /**
  * The books end to end, against the fake database: what the operator asked
@@ -123,10 +136,40 @@ describe('paying investors', () => {
     await refusedWith(invest(h, { kind: 'capital', investorId: maria.id, amount: 1 }), 'investor_former');
   });
 
-  it('refuses a second investor of the same name, whatever the case', async () => {
+  it('⚠ one investor per CRM contact and company (#250): "Mark (Personal)" once, "Mark (Company A)" apart', async () => {
     const h = harness();
-    await addInvestor(h, 'Maria');
-    await refusedWith(addInvestor(h, 'maria'), 'duplicate_name');
+    await addInvestor(h, 'Mark');
+    await refusedWith(addInvestor(h, 'Mark'), 'duplicate_name');
+    const atCompany = await h.investors.save(SCOPE, ANA, { pick: person(h, 'Mark', 'Company A'), agreedShare: null });
+    expect([atCompany.name, atCompany.companyName]).toEqual(['Mark', 'Company A']);
+    await refusedWith(
+      h.investors.save(SCOPE, ANA, { pick: person(h, 'Mark', 'Company A'), agreedShare: null }),
+      'duplicate_name',
+    );
+  });
+
+  it('needs somebody picked from the CRM, and keeps who it is on an edit', async () => {
+    const h = harness();
+    await refusedWith(h.investors.save(SCOPE, ANA, { agreedShare: null }), 'contact_required');
+    const maria = await addInvestor(h, 'Maria');
+    const edited = await h.investors.save(SCOPE, ANA, {
+      investorId: maria.id,
+      note: 'Silent partner',
+      agreedShare: 5000,
+    });
+    expect([edited.crmContactId, edited.name, edited.note]).toEqual(['crm-maria', 'Maria', 'Silent partner']);
+  });
+
+  it('shows today’s name from the CRM, and keeps the one at the time', async () => {
+    const h = harness();
+    const maria = await addInvestor(h, 'Maria');
+    h.crm?.rename('crm-maria', 'Maria Santos');
+    const overview = await h.ledger.overview(SCOPE, NOW);
+    const row = overview.investors.find((one) => one.id === maria.id);
+    expect([row?.name, row?.now?.name, row?.nowUnavailable]).toEqual(['Maria', 'Maria Santos', false]);
+    h.crm?.fail();
+    const offline = await h.ledger.overview(SCOPE, NOW);
+    expect(offline.investors.find((one) => one.id === maria.id)).toMatchObject({ now: null, nowUnavailable: true });
   });
 });
 
@@ -265,7 +308,7 @@ describe('loans', () => {
     const loan = await h.entries.lend(
       SCOPE,
       ANA,
-      { borrowerName: 'Jun', amount: 500_000, place: 'cash', day: '2026-09-10', clientId: cid() },
+      { pick: person(h, 'Jun'), amount: 500_000, place: 'cash', day: '2026-09-10', clientId: cid() },
       NOW,
     );
     expect([loan.lent, loan.outstanding]).toEqual([500_000, 500_000]);
@@ -286,46 +329,62 @@ describe('loans', () => {
     expect([overview.lentOutstanding, overview.money.cash]).toEqual([400_000, -400_000]);
   });
 
-  it('adds up loans with the same borrower name in the overview, whatever the case', async () => {
+  it('adds up loans to the same CRM contact in the overview (#253)', async () => {
     const h = harness();
     const first = await h.entries.lend(
       SCOPE,
       ANA,
-      { borrowerName: 'Jun', amount: 500_000, place: 'cash', day: '2026-09-10', clientId: cid() },
+      { pick: person(h, 'Jun'), amount: 500_000, place: 'cash', day: '2026-09-10', clientId: cid() },
       NOW,
     );
     await record(h, { kind: 'loan_repayment', amount: 500_000, loanId: first.id, day: '2026-09-20' });
     await h.entries.lend(
       SCOPE,
       ANA,
-      { borrowerName: 'jun', amount: 200_000, place: 'cash', day: '2026-09-25', clientId: cid() },
+      { pick: person(h, 'Jun'), amount: 200_000, place: 'cash', day: '2026-09-25', clientId: cid() },
       NOW,
     );
     await h.entries.lend(
       SCOPE,
       ANA,
-      { borrowerName: 'Ria', amount: 100_000, place: 'cash', day: '2026-09-26', clientId: cid() },
+      { pick: person(h, 'Ria'), amount: 100_000, place: 'cash', day: '2026-09-26', clientId: cid() },
       NOW,
     );
 
     const overview = await h.ledger.overview(SCOPE, NOW);
-    expect(overview.borrowers.map((b) => [b.key, b.lent, b.repaid, b.outstanding, b.loanCount, b.openCount])).toEqual([
-      ['jun', 700_000, 500_000, 200_000, 2, 1],
-      ['ria', 100_000, 0, 100_000, 1, 1],
+    expect(
+      overview.borrowers.map((b) => [b.borrowerName, b.lent, b.repaid, b.outstanding, b.loanCount, b.openCount]),
+    ).toEqual([
+      ['Jun', 700_000, 500_000, 200_000, 2, 1],
+      ['Ria', 100_000, 0, 100_000, 1, 1],
     ]);
     expect(overview.borrowers.reduce((sum, b) => sum + b.outstanding, 0)).toBe(overview.lentOutstanding);
   });
 
-  it('needs a borrower for a new loan', async () => {
+  it('relinks a loan to somebody else, taking their values at the time; a note alone keeps who it is', async () => {
+    const h = harness();
+    const loan = await h.entries.lend(
+      SCOPE,
+      ANA,
+      { pick: person(h, 'Jun'), amount: 1_000, place: 'cash', day: '2026-09-10', clientId: cid() },
+      NOW,
+    );
+    const noted = await h.entries.saveLoan(SCOPE, ANA, loan.id, { note: 'Pays Fridays' });
+    expect([noted.crmContactId, noted.note]).toEqual(['crm-jun', 'Pays Fridays']);
+    const moved = await h.entries.saveLoan(SCOPE, ANA, loan.id, { pick: person(h, 'Ria', 'Acme'), note: null });
+    expect([moved.crmContactId, moved.borrowerName, moved.borrowerCompanyName, moved.lent]).toEqual([
+      'crm-ria',
+      'Ria',
+      'Acme',
+      1_000,
+    ]);
+  });
+
+  it('needs a borrower picked from the CRM for a new loan', async () => {
     const h = harness();
     await refusedWith(
-      h.entries.lend(
-        SCOPE,
-        ANA,
-        { borrowerName: ' ', amount: 1, place: 'cash', day: '2026-10-01', clientId: cid() },
-        NOW,
-      ),
-      'invalid_name',
+      h.entries.lend(SCOPE, ANA, { amount: 1, place: 'cash', day: '2026-10-01', clientId: cid() }, NOW),
+      'contact_required',
     );
   });
 });

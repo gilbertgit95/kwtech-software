@@ -7,10 +7,11 @@ import { normalizeBooksLine } from './text.js';
  * hold several. Grouping them is how the Loans tab answers "what does Juan owe
  * in all". The rule lives here once (principle 5), used by the overview.
  *
- * Grouping is BY NAME, the way an investor's `nameKey` is made: normalised and
- * lower-cased, so "Juan Dela Cruz" and "juan  dela cruz" are one borrower. Two
- * different people with the same name are one group: there is no borrower
- * record to tell them apart (issue #48, out of scope).
+ * Grouping is BY CRM CONTACT (#253) when a loan is linked: "Mark (Personal)"
+ * and "Mark (Company A)" are two borrowers, two different Marks are two, and
+ * one Mark renamed is still one. A loan from before #253 not linked yet
+ * groups BY NAME as it always did: normalised and lower-cased, so "Juan Dela
+ * Cruz" and "juan  dela cruz" are one borrower.
  */
 
 /**
@@ -24,7 +25,10 @@ export const BOOKS_OVERVIEW_LOANS = 500;
 /** A loan, as grouping needs one. */
 export interface BooksBorrowerLoan {
   id: string;
+  /** The name to show: today's, from the CRM, else the one the loan was saved with. */
   borrowerName: string;
+  /** The CRM contact and company, as one key; null for a loan not linked. */
+  contactKey?: string | null;
   lent: number;
   repaid: number;
   outstanding: number;
@@ -64,7 +68,7 @@ export function borrowerTotals(loans: readonly BooksBorrowerLoan[]): BooksBorrow
   const newestFirst = [...loans].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const groups = new Map<string, BooksBorrowerTotals>();
   for (const loan of newestFirst) {
-    const key = borrowerKey(loan.borrowerName);
+    const key = loan.contactKey ? `contact:${loan.contactKey}` : borrowerKey(loan.borrowerName);
     const group = groups.get(key) ?? {
       key,
       borrowerName: normalizeBooksLine(loan.borrowerName),
@@ -89,6 +93,8 @@ export function borrowerTotals(loans: readonly BooksBorrowerLoan[]): BooksBorrow
     const owing = Number(b.outstanding > 0) - Number(a.outstanding > 0);
     if (owing !== 0) return owing;
     if (a.outstanding !== b.outstanding) return b.outstanding - a.outstanding;
-    return a.key.localeCompare(b.key, 'en');
+    // By the name shown — a linked group's key is an id — then the key, so the order is stable.
+    const byName = a.borrowerName.localeCompare(b.borrowerName, 'en', { sensitivity: 'base' });
+    return byName !== 0 ? byName : a.key.localeCompare(b.key, 'en');
   });
 }

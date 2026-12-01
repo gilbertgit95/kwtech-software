@@ -17,6 +17,11 @@ const TODAY = '2026-10-03';
 
 const INVESTOR: BooksInvestorView = {
   id: 'maria',
+  crmContactId: null,
+  crmCompanyId: null,
+  now: null,
+  nowUnavailable: false,
+  companyName: null,
   name: 'Maria',
   contact: null,
   note: null,
@@ -142,12 +147,19 @@ describe('the forms', () => {
   });
 
   it('takes an agreed share as a percentage, or none', () => {
-    expect(validateInvestorDraft({ name: 'Gil', contact: '', note: '', agreedShare: '60' }, null)).toEqual({
-      input: { name: 'Gil', contact: null, note: null, agreedShare: 6000 },
+    const who = { crmContactId: 'gil', crmCompanyId: null, crmDetailId: null };
+    expect(validateInvestorDraft({ who, note: '', agreedShare: '60' }, null)).toEqual({
+      input: { ...who, note: null, agreedShare: 6000 },
     });
-    expect('errors' in validateInvestorDraft({ name: 'Gil', contact: '', note: '', agreedShare: 'half' }, null)).toBe(
-      true,
-    );
+    expect('errors' in validateInvestorDraft({ who, note: '', agreedShare: 'half' }, null)).toBe(true);
+  });
+
+  it('needs somebody picked for a new investor, and keeps who it is on an edit (#253)', () => {
+    const missing = validateInvestorDraft({ who: null, note: '', agreedShare: '' }, null);
+    expect('errors' in missing ? Object.keys(missing.errors) : null).toEqual(['who']);
+    expect(validateInvestorDraft({ who: null, note: 'x', agreedShare: '' }, 'i1')).toEqual({
+      input: { investorId: 'i1', note: 'x', agreedShare: null },
+    });
   });
 });
 

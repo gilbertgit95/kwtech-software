@@ -1,19 +1,20 @@
-import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
-  POS_RECENT_CUSTOMER_ORDERS,
-  type PosCustomerRef,
-  posChosenDetail,
-  posCustomerRefKey,
-  posRecentContactIds,
-} from '../domain/customers.js';
-import type {
-  PosContactCurrent,
-  PosContactDirectory,
-  PosContactDraft,
-  PosContactDuplicate,
-  PosContactEntry,
-  PosContactGroup,
-} from './ports.js';
+  CONTACT_LOOKUP_EMPTY,
+  CONTACT_LOOKUP_UNAVAILABLE,
+  type ContactDraft,
+  type ContactDuplicate,
+  type ContactEntry,
+  type ContactGroup,
+  type ContactLookup,
+  type ContactRef,
+  contactLinkOf,
+  contactLookupOf,
+  contactRefKey,
+  recentContactIds,
+} from '@kwtech/module-kit';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { POS_RECENT_CUSTOMER_ORDERS } from '../domain/customers.js';
+import type { PosContactDirectory } from './ports.js';
 import { refusalError } from './pos.errors.js';
 import type { InScope, PosPrismaClient } from './pos.repository.js';
 import { POS_CONTACT_DIRECTORY, POS_PRISMA } from './pos.tokens.js';
@@ -27,19 +28,6 @@ export interface PosCustomerLink {
   customerCompanyName: string | null;
   customerContact: string | null;
 }
-
-/**
- * Today's values for a batch of orders' customers. `available` false: the CRM
- * could not be asked, and every linked order shows its values at the time
- * with "current name unavailable".
- */
-export interface PosCustomerLookup {
-  available: boolean;
-  get(ref: PosCustomerRef): PosContactCurrent | null;
-}
-
-const UNAVAILABLE: PosCustomerLookup = { available: false, get: () => null };
-const NOTHING_LINKED: PosCustomerLookup = { available: true, get: () => null };
 
 /**
  * The till's customers, which are the CRM's contacts (#252): searching,
@@ -64,7 +52,7 @@ export class PosContactService {
   ) {}
 
   /** Live contacts matching the term; blank, the ones this store used most recently. */
-  async search(scope: InScope, term: string): Promise<readonly PosContactGroup[]> {
+  async search(scope: InScope, term: string): Promise<readonly ContactGroup[]> {
     const directory = this.crm();
     if (term.trim() === '') return this.recent(scope);
     return this.ask(() => directory.search(scope.organizationId, term));
@@ -74,20 +62,20 @@ export class PosContactService {
    * The contacts on this store's latest linked orders, newest first — the
    * regulars, one tap away before anything is typed.
    */
-  async recent(scope: InScope): Promise<readonly PosContactGroup[]> {
+  async recent(scope: InScope): Promise<readonly ContactGroup[]> {
     const directory = this.crm();
     const orders = await this.prisma.posOrder.findMany({
       where: { ...scope, crmContactId: { not: null } },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: POS_RECENT_CUSTOMER_ORDERS,
     });
-    const ids = posRecentContactIds(orders.map((order) => order.crmContactId));
+    const ids = recentContactIds(orders.map((order) => order.crmContactId));
     if (ids.length === 0) return [];
     return this.ask(() => directory.groups(scope.organizationId, ids));
   }
 
   /** Possible duplicates of a quick add, as it is typed. Never a blocker (#250). */
-  async duplicates(scope: InScope, draft: PosContactDraft): Promise<readonly PosContactDuplicate[]> {
+  async duplicates(scope: InScope, draft: ContactDraft): Promise<readonly ContactDuplicate[]> {
     const directory = this.crm();
     if (draft.name.trim() === '' && !draft.phone?.trim() && !draft.email?.trim()) return [];
     return this.ask(() => directory.duplicates(scope.organizationId, draft));
@@ -97,7 +85,7 @@ export class PosContactService {
    * A new CRM contact from the till, in one step. The CRM's own refusals (the
    * plan's cap, the throttle, a bad phone) pass through with their sentence.
    */
-  async add(scope: InScope, actorId: string, draft: PosContactDraft): Promise<PosContactEntry> {
+  async add(scope: InScope, actorId: string, draft: ContactDraft): Promise<ContactEntry> {
     const directory = this.crm();
     return directory.add(scope, actorId, draft);
   }
@@ -107,18 +95,18 @@ export class PosContactService {
    * pickable (contact, company and link live); a detail that is not the
    * entry's falls back to its primary contact line.
    */
-  async link(scope: InScope, pick: PosCustomerRef): Promise<PosCustomerLink> {
+  async link(scope: InScope, pick: ContactRef): Promise<PosCustomerLink> {
     const directory = this.crm();
     const entry = await this.ask(() => directory.entry(scope.organizationId, pick.contactId, pick.companyId));
     if (!entry) throw refusalError('contact_archived');
-    const detail = posChosenDetail(entry.details, pick.detailId);
+    const link = contactLinkOf(entry, pick.detailId);
     return {
-      crmContactId: entry.contactId,
-      crmCompanyId: entry.companyId,
-      crmDetailId: detail?.id ?? null,
-      customerName: entry.contactName,
-      customerCompanyName: entry.companyName,
-      customerContact: detail?.value ?? null,
+      crmContactId: link.contactId,
+      crmCompanyId: link.companyId,
+      crmDetailId: link.detailId,
+      customerName: link.name,
+      customerCompanyName: link.companyName,
+      customerContact: link.contact,
     };
   }
 
@@ -127,18 +115,16 @@ export class PosContactService {
    * whatever the number of orders. Never throws: a CRM that cannot answer
    * makes the list show the values at the time, not fail.
    */
-  async lookup(scope: InScope, refs: readonly (PosCustomerRef | null)[]): Promise<PosCustomerLookup> {
-    const wanted = refs.filter((ref): ref is PosCustomerRef => ref !== null);
-    if (wanted.length === 0) return NOTHING_LINKED;
-    if (!this.directory) return UNAVAILABLE;
+  async lookup(scope: InScope, refs: readonly (ContactRef | null)[]): Promise<ContactLookup> {
+    const wanted = refs.filter((ref): ref is ContactRef => ref !== null);
+    if (wanted.length === 0) return CONTACT_LOOKUP_EMPTY;
+    if (!this.directory) return CONTACT_LOOKUP_UNAVAILABLE;
     try {
-      const unique = [...new Map(wanted.map((ref) => [posCustomerRefKey(ref), ref])).values()];
-      const found = await this.directory.current(scope.organizationId, unique);
-      const byKey = new Map(found.map((row) => [posCustomerRefKey(row), row]));
-      return { available: true, get: (ref) => byKey.get(posCustomerRefKey(ref)) ?? null };
+      const unique = [...new Map(wanted.map((ref) => [contactRefKey(ref), ref])).values()];
+      return contactLookupOf(await this.directory.current(scope.organizationId, unique));
     } catch (error) {
       this.logger.warn(`The CRM could not say who orders are for: ${(error as Error).message}`);
-      return UNAVAILABLE;
+      return CONTACT_LOOKUP_UNAVAILABLE;
     }
   }
 

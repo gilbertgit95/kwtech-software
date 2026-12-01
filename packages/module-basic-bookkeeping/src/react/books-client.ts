@@ -38,9 +38,73 @@ export interface BooksProfitView {
   purchases: number;
 }
 
-export interface BooksInvestorView {
-  id: string;
+/** What a linked investor or borrower reads as TODAY in the CRM (#253). */
+export interface BooksPersonNowView {
   name: string;
+  companyName: string | null;
+  contact: string | null;
+  archived: boolean;
+}
+
+/** Who a row is about: the CRM references, and today's values beside the row's own values at the time. */
+export interface BooksPersonFields {
+  crmContactId: string | null;
+  crmCompanyId: string | null;
+  now: BooksPersonNowView | null;
+  nowUnavailable: boolean;
+}
+
+/** One way a CRM contact can be reached. The same shape as web-ui's `ContactPickerDetail`. */
+export interface BooksContactDetailView {
+  id: string;
+  kind: string;
+  value: string;
+  label: string;
+  primary: boolean;
+}
+
+/** One way to pick a CRM contact. The same shape as web-ui's `ContactPickerEntry`. */
+export interface BooksContactEntryView {
+  contactId: string;
+  contactName: string;
+  companyId: string | null;
+  companyName: string | null;
+  title: string;
+  label: string;
+  phone: string | null;
+  email: string | null;
+  details: BooksContactDetailView[];
+}
+
+export interface BooksContactGroupView {
+  contactId: string;
+  name: string;
+  entries: BooksContactEntryView[];
+}
+
+export interface BooksContactDuplicateView extends BooksContactGroupView {
+  reasons: string[];
+}
+
+export interface BooksContactDraftView {
+  name: string;
+  phone?: string | null;
+  email?: string | null;
+  companyName?: string | null;
+}
+
+/** A person picked: the CRM entry, and the number chosen (null: its primary one). */
+export interface BooksPickInput {
+  crmContactId: string;
+  crmCompanyId: string | null;
+  crmDetailId: string | null;
+}
+
+export interface BooksInvestorView extends BooksPersonFields {
+  id: string;
+  /** At the time they were linked. */
+  name: string;
+  companyName: string | null;
   contact: string | null;
   note: string | null;
   agreedShare: number | null;
@@ -55,9 +119,11 @@ export interface BooksInvestorView {
   share: number | null;
 }
 
-export interface BooksLoanView {
+export interface BooksLoanView extends BooksPersonFields {
   id: string;
+  /** At the time the loan was made. */
   borrowerName: string;
+  borrowerCompanyName: string | null;
   contact: string | null;
   note: string | null;
   lent: number;
@@ -226,8 +292,10 @@ export interface RecordBooksInvestorEntryInput {
 
 export interface LendBooksMoneyInput {
   loanId?: string | null;
-  borrowerName?: string | null;
-  contact?: string | null;
+  /** Who borrows: needed for a new loan. */
+  crmContactId?: string | null;
+  crmCompanyId?: string | null;
+  crmDetailId?: string | null;
   note?: string | null;
   amount: number;
   place: string;
@@ -239,8 +307,10 @@ export interface LendBooksMoneyInput {
 
 export interface SaveBooksInvestorInput {
   investorId?: string | null;
-  name: string;
-  contact?: string | null;
+  /** Who: needed for a new investor; on an edit, only to link or correct who it is. */
+  crmContactId?: string | null;
+  crmCompanyId?: string | null;
+  crmDetailId?: string | null;
   note?: string | null;
   agreedShare?: number | null;
 }
@@ -262,8 +332,12 @@ export interface BooksClient {
   saveLoan(
     scope: BooksScopeView,
     loanId: string,
-    input: { borrowerName: string; contact: string | null; note: string | null },
+    input: { pick: BooksPickInput | null; note: string | null },
   ): Promise<BooksLoanView>;
+  /** CRM contacts for the investor and borrower picker (#253); '' answers the recently used. */
+  contacts(scope: BooksScopeView, search: string): Promise<BooksContactGroupView[]>;
+  contactDuplicates(scope: BooksScopeView, draft: BooksContactDraftView): Promise<BooksContactDuplicateView[]>;
+  addContact(scope: BooksScopeView, draft: BooksContactDraftView): Promise<BooksContactEntryView>;
   voidEntry(scope: BooksScopeView, entryId: string, reason: string): Promise<BooksEntryView>;
   posSalesPreview(scope: BooksScopeView, toDay: string): Promise<BooksPosSalesView>;
   recordPosSales(scope: BooksScopeView, toDay: string, clientId: string): Promise<BooksSalesImportView>;
@@ -322,7 +396,17 @@ export function createBooksClient(options: { graphqlPath?: string } = {}): Books
       }),
     record: (scope, input) => call('recordBooksEntry', scope, { input }),
     lend: (scope, input) => call('lendBooksMoney', scope, { input }),
-    saveLoan: (scope, loanId, input) => call('saveBooksLoan', scope, { loanId, ...input }),
+    saveLoan: (scope, loanId, input) =>
+      call('saveBooksLoan', scope, {
+        loanId,
+        crmContactId: input.pick?.crmContactId ?? null,
+        crmCompanyId: input.pick?.crmCompanyId ?? null,
+        crmDetailId: input.pick?.crmDetailId ?? null,
+        note: input.note,
+      }),
+    contacts: (scope, search) => call('booksContacts', scope, { search }),
+    contactDuplicates: (scope, draft) => call('booksContactDuplicates', scope, { input: contactInput(draft) }),
+    addContact: (scope, draft) => call('addBooksContact', scope, { input: contactInput(draft) }),
     voidEntry: (scope, entryId, reason) => call('voidBooksEntry', scope, { entryId, reason }),
     posSalesPreview: (scope, toDay) => call('booksPosSalesPreview', scope, { toDay }),
     recordPosSales: (scope, toDay, clientId) => call('recordBooksPosSales', scope, { toDay, clientId }),
@@ -333,5 +417,15 @@ export function createBooksClient(options: { graphqlPath?: string } = {}): Books
     sharePreview: (scope, toDay, kept) => call('booksProfitSharePreview', scope, { toDay, kept }),
     shareProfit: (scope, toDay, kept, clientId) => call('shareBooksProfit', scope, { toDay, kept, clientId }),
     voidShare: (scope, shareId, reason) => call('voidBooksProfitShare', scope, { shareId, reason }),
+  };
+}
+
+/** A draft as the server's input takes it: every field present. */
+function contactInput(draft: BooksContactDraftView) {
+  return {
+    name: draft.name,
+    phone: draft.phone ?? null,
+    email: draft.email ?? null,
+    companyName: draft.companyName ?? null,
   };
 }

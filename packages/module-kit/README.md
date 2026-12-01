@@ -600,6 +600,26 @@ The three members are optional on `RealtimeConnection`, so a hand-written
 connection (a test's fake) still fits; a consumer that finds none treats the
 connection as live.
 
+## People from the CRM: `ContactDirectory` (#250)
+
+Every app that picks people — the POS's customers, the books' investors and
+borrowers, booking's customers, stock's suppliers — declares ITS OWN port
+token typed with `ContactDirectory`, and the app binds each one to the CRM
+through one adapter (`apps/web-server/src/crm/contact-directory.ts`). No app
+imports the CRM. Here because the books were its second consumer.
+
+- **Shapes**: `ContactEntry` ("Mark (Personal)", "Mark (Company A)") with its
+  `details`, `ContactGroup`, `ContactDuplicate`, `ContactRef` (what a record
+  points at), `ContactCurrent` (what it reads as today), `ContactDraft`.
+- **Decisions**: `chosenContactDetail` (the number picked, else the primary
+  contact line, never an address — `CONTACT_LINE_KINDS`), `contactLinkOf`
+  (the references and the values at the time a record stores),
+  `contactLookupOf` / `contactNowOf` (today's values from one batch),
+  `recentContactIds`, and `contactShown` — how a linked person is shown
+  everywhere: today's values, "was … at the time" when they differ, "current
+  name unavailable" when the CRM cannot be asked.
+- The picker itself is web-ui's `ContactPicker`.
+
 ## A workspace's calendar
 
 "Today" in a workspace is the **workspace's** day, not the server's (UTC) and

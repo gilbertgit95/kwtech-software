@@ -29,10 +29,27 @@ export interface InScope {
   workspaceId: string;
 }
 
-export interface BooksInvestorRow extends InScope {
+/** The CRM references and the values at the time (#253), as an investor and a loan both carry them. */
+export interface BooksCrmLink {
+  crmContactId: string | null;
+  crmCompanyId: string | null;
+  crmDetailId: string | null;
+}
+
+/** Who a loan is to: the references, the values at the time, and the note. */
+export interface BooksLoanBorrower extends BooksCrmLink {
+  borrowerName: string;
+  borrowerCompanyName: string | null;
+  contact: string | null;
+  note: string | null;
+}
+
+export interface BooksInvestorRow extends InScope, BooksCrmLink {
   id: string;
   name: string;
   nameKey: string;
+  crmCompanyKey: string;
+  companyName: string | null;
   contact: string | null;
   note: string | null;
   agreedShare: number | null;
@@ -42,9 +59,10 @@ export interface BooksInvestorRow extends InScope {
   updatedAt: Date;
 }
 
-export interface BooksLoanRow extends InScope {
+export interface BooksLoanRow extends InScope, BooksCrmLink {
   id: string;
   borrowerName: string;
+  borrowerCompanyName: string | null;
   contact: string | null;
   note: string | null;
   createdById: string;
@@ -172,25 +190,30 @@ export interface BooksTransaction {
   booksInvestor: {
     findFirst(args: { where: InScope & ({ id: string } | { nameKey: string }) }): Promise<BooksInvestorRow | null>;
     findMany(args: {
-      where: InScope;
-      orderBy: Array<{ name: SortOrder } | { id: SortOrder }>;
+      where: InScope & { crmContactId?: { not: null } };
+      orderBy: Array<{ name: SortOrder } | { id: SortOrder } | { updatedAt: SortOrder }>;
       take: number;
     }): Promise<BooksInvestorRow[]>;
     create(args: {
-      data: InScope & {
-        name: string;
-        nameKey: string;
-        contact: string | null;
-        note: string | null;
-        agreedShare: number | null;
-        createdById: string;
-      };
+      data: InScope &
+        BooksCrmLink & {
+          name: string;
+          nameKey: string;
+          crmCompanyKey: string;
+          companyName: string | null;
+          contact: string | null;
+          note: string | null;
+          agreedShare: number | null;
+          createdById: string;
+        };
     }): Promise<BooksInvestorRow>;
     updateMany(args: {
       where: InScope & { id: string };
-      data: {
+      data: Partial<BooksCrmLink> & {
         name?: string;
         nameKey?: string;
+        crmCompanyKey?: string;
+        companyName?: string | null;
         contact?: string | null;
         note?: string | null;
         agreedShare?: number | null;
@@ -202,17 +225,12 @@ export interface BooksTransaction {
   booksLoan: {
     findFirst(args: { where: InScope & { id: string } }): Promise<BooksLoanRow | null>;
     findMany(args: {
-      where: InScope;
+      where: InScope & { crmContactId?: { not: null } };
       orderBy: Array<{ createdAt: SortOrder } | { id: SortOrder }>;
       take: number;
     }): Promise<BooksLoanRow[]>;
-    create(args: {
-      data: InScope & { borrowerName: string; contact: string | null; note: string | null; createdById: string };
-    }): Promise<BooksLoanRow>;
-    updateMany(args: {
-      where: InScope & { id: string };
-      data: { borrowerName: string; contact: string | null; note: string | null };
-    }): Promise<{ count: number }>;
+    create(args: { data: InScope & BooksLoanBorrower & { createdById: string } }): Promise<BooksLoanRow>;
+    updateMany(args: { where: InScope & { id: string }; data: Partial<BooksLoanBorrower> }): Promise<{ count: number }>;
   };
 
   booksEntry: {
