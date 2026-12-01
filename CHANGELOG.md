@@ -2,6 +2,22 @@
 
 kwtech, one version for the API, the web app, the print agent and every module (#204).
 
+## 0.5.0 (2026-12-01)
+
+### New
+
+- Staff can pick a booking's customer from the CRM, or link a request from the public page to the right person while confirming it (with matches by phone or e-mail suggested); the public page itself never sees the CRM, and a renamed customer shows the new name on the desk at once.
+- The books pick investors and borrowers from the CRM, personally or at their company: existing investors and borrowers are moved into the CRM on update, a renamed person shows the new name in the books at once, and a borrower's loans add up by person rather than by spelling.
+- People who manage the CRM can merge two contacts that are the same person: their phones, e-mails and companies come together, and every order, loan, investor, booking and delivery that named either one now names the one kept.
+- New CRM app: one list of the organization's contacts and companies, shared by every workspace — who works where, with their phones, e-mails, addresses and messaging accounts, possible duplicates shown as you type, and every rename kept in a name history.
+- The point of sale picks its customers from the CRM: search by name, company, phone or e-mail, or add someone without leaving the order; existing POS customers are moved into the CRM on update, and a renamed customer shows the new name on every order and receipt.
+- Recording a delivery can pick its supplier from the CRM, personally or at their company, or still type one in; the item's history shows the supplier's current name.
+
+### Fixed
+
+- The platform's billing pages are one Billing entry in the Administration menu, opening the queue, with Queue, Organizations, Reports and Settings as tabs across the top.
+- When existing customers, investors and borrowers are moved into the CRM, a person with the same name as one existing contact now joins that contact instead of becoming a duplicate.
+
 ## 0.4.0 (2026-11-29)
 
 ### New
