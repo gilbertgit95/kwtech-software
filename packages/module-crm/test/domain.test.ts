@@ -70,6 +70,8 @@ describe('details', () => {
     expect(crmAccountKey('https://www.facebook.com/Mark.Santos/')).toBe('facebook.com/mark.santos');
     expect(crmAccountKey('@MarkS')).toBe('marks');
     expect(crmAccountKey('+63 917 123 4567')).toBe('09171234567');
+    // ⚠ Many slashes that do not end the value: linear, not a regex that backtracks.
+    expect(crmAccountKey(`${'/'.repeat(50_000)}x`)).toHaveLength(50_001);
   });
 
   it('turns a typed phone into a detail key, and words into lower case', () => {

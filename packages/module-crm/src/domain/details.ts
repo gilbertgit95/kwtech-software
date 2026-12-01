@@ -137,12 +137,24 @@ export function crmPhoneKey(value: string): string {
  */
 export function crmAccountKey(value: string): string {
   if (isPhoneLike(value)) return crmPhoneKey(value);
-  return value
-    .toLowerCase()
-    .replace(/^https?:\/\//u, '')
-    .replace(/^www\./u, '')
-    .replace(/^@/u, '')
-    .replace(/\/+$/u, '');
+  return trimTrailingSlashes(
+    value
+      .toLowerCase()
+      .replace(/^https?:\/\//u, '')
+      .replace(/^www\./u, '')
+      .replace(/^@/u, ''),
+  );
+}
+
+/**
+ * Trailing slashes off, by a loop: `/\/+$/` backtracks on a value with many
+ * slashes that do not end it, and these values are typed by anybody adding a
+ * contact (CodeQL js/polynomial-redos).
+ */
+function trimTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 47) end -= 1;
+  return value.slice(0, end);
 }
 
 /**
