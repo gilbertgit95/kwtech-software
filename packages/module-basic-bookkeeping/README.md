@@ -128,7 +128,7 @@ organization's CRM with web-ui's `ContactPicker` — "Mark (Personal)" or
 - **An edit keeps who it is**; picking somebody else on an investor or a loan
   corrects it, and is how a row from before the CRM is linked.
 - **Moved on update** by the app's `crm:books-people` sync step (matched by
-  phone or e-mail only; same-name loans in one workspace, which the books
+  phone or e-mail, then by the same name when exactly one contact has it, #264; same-name loans in one workspace, which the books
   already counted as one borrower, become one contact).
 
 ## Realtime

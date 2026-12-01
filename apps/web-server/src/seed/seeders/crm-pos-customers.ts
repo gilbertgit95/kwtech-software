@@ -15,7 +15,7 @@ import { type CrmContactPlan, moveIntoCrm, planCrmContact, workspaceNames } from
  *
  * ## The rules (#250, "Migration") — `crm-moving.ts`
  *
- * Matched by phone or e-mail only, never by name; nothing lost; both notes
+ * Matched by phone or e-mail, then by the same name when exactly one contact has it (#264); nothing lost; both notes
  * kept, each marked with its store; logged; not counted against the cap. And
  * here:
  *
@@ -67,7 +67,7 @@ export const crmPosCustomersSeeder: Seeder = {
       orders += outcome.orders;
     }
     log(
-      `${pending.length} customers moved: ${created} new contacts, ${joined} joined a contact with the same phone or e-mail; ${orders} orders linked`,
+      `${pending.length} customers moved: ${created} new contacts, ${joined} joined a contact with the same phone, e-mail or name; ${orders} orders linked`,
     );
   },
 };

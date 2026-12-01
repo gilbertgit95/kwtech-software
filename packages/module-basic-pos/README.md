@@ -37,7 +37,8 @@ picked with web-ui's `ContactPicker` — "Mark (Personal)", "Mark (Company A)",
 or added on the spot — or a walk-in with whatever was typed, or nobody. The
 POS's own customer list (`pos_customer`, D5) is **legacy**: a sync step
 (`crm:pos-customers` in the app) moved its rows into the CRM, matched by
-phone or e-mail only, and linked their orders. Nothing writes it any more.
+phone or e-mail, then by the same name when exactly one contact has it
+(#264), and linked their orders. Nothing writes it any more.
 
 - **An order stores the references and the values at the time**:
   `crmContactId`, `crmCompanyId` (a company pick), `crmDetailId` (the number

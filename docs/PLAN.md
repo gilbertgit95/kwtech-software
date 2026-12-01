@@ -639,6 +639,10 @@ Decisions 1, 2, 3 and 5 gate the next step.
 
 ## 13. Decision log
 
+- **2026-12-01** — **The CRM import also joins people by the same name, when exactly one contact has it (#264).** Cause: testing the import on real data, most POS customers, investors and borrowers have no phone or e-mail, so one person reached from the till, the books and the loans became several contacts (dev data: "Gigi" ×3, "Aiai" ×2). The operator asked for no duplicates on the initial import.
+  - **Relaxes #250's "never by name alone" for the import only**: a person with no phone/e-mail match joins the one live contact with exactly the same name key. Two or more with that name already is the "two different Marks" case, and they stay apart for `crm:manage` to merge.
+  - Nothing added in the CRM afterwards is joined by name; the one-investor-per-contact rule still holds in the books.
+  - Dev database: the duplicates the first import made were merged with the CRM's merge (#256).
 - **2026-12-01** — **Merging duplicate contacts moves every app's links, recorded and safe to retry (#256); the CRM (#250) is complete.**
   - **Order of work:** the CRM's own part (details, company links, note, the merged contact archived with `mergedIntoId`) is one transaction with the `CrmMerge` row; then each app's `ContactRelinker` (module-kit) moves its links and is marked done in `CrmMergeStep`; then the merge is complete. Asking for the same pair again skips what is done, so a stopped merge is finished by retrying ("Finish merging").
   - **Nothing reads wrong in between:** the directory's `current()` follows `mergedIntoId`, so any reference not moved yet reads as the kept contact.

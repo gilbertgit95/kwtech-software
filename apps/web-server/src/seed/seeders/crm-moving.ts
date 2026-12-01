@@ -6,10 +6,16 @@ import type { Prisma } from '../../generated/client.js';
  * `crm:pos-customers` (#252) and `crm:books-people` (#253) sync steps share,
  * so the rules are written once:
  *
- * - **Matched by phone or e-mail only, never by name.** A person whose phone
- *   or e-mail is already on a contact of the same organization joins it; two
- *   "Mark"s with no number in common stay two contacts, for `crm:manage` to
- *   merge later.
+ * - **Matched by phone or e-mail first, then by the SAME name (#264).** A
+ *   person whose phone or e-mail is already on a contact of the same
+ *   organization joins it. Failing that, they join the ONE live contact with
+ *   exactly the same name (the same name key) — most of the people being
+ *   moved have no phone or e-mail at all, and one person reached from the
+ *   till, the books and the loans must not become three contacts. ⚠ Only when
+ *   exactly one has that name: two or more already is the "two different
+ *   Marks" case, and the person gets a contact of their own for `crm:manage`
+ *   to merge if they are the same. This is the import only: nothing added
+ *   in the CRM later is ever joined by name.
  * - **Nothing is lost.** A detail the CRM would refuse goes into the note as
  *   typed, and a note joining a contact is added to its note, marked with
  *   where it came from.
@@ -81,7 +87,7 @@ export async function moveIntoCrm(
   plan: CrmContactPlan,
   actorId: string,
   options: { archivedAt?: Date | null; mayJoin?: (contactId: string) => Promise<boolean> } = {},
-): Promise<{ contactId: string; joined: boolean }> {
+): Promise<{ contactId: string; joined: boolean; byName: boolean }> {
   const org = { organizationId };
   const keys = plan.details
     .filter((detail) => ['mobile', 'telephone', 'email'].includes(detail.kind))
@@ -97,9 +103,17 @@ export async function moveIntoCrm(
     (match?.companyContactId
       ? (await tx.crmCompanyContact.findFirst({ where: { ...org, id: match.companyContactId } }))?.contactId
       : undefined);
-  const candidate = matchedId
-    ? await tx.crmContact.findFirst({ where: { ...org, id: matchedId, archivedAt: null } })
+  const byDetail = matchedId
+    ? await tx.crmContact.findFirst({ where: { ...org, id: matchedId, archivedAt: null, mergedIntoId: null } })
     : null;
+  // No phone or e-mail in common: the ONE live contact with exactly this name, if there is exactly one (#264).
+  const sameName = byDetail
+    ? []
+    : await tx.crmContact.findMany({
+        where: { ...org, nameKey: plan.nameKey, archivedAt: null, mergedIntoId: null },
+        take: 2,
+      });
+  const candidate = byDetail ?? (sameName.length === 1 ? (sameName[0] ?? null) : null);
   const existing = candidate && (!options.mayJoin || (await options.mayJoin(candidate.id))) ? candidate : null;
 
   const contact =
@@ -175,7 +189,7 @@ export async function moveIntoCrm(
       data: changes.map((change) => ({ ...org, ...change, contactId: contact.id, companyId: null, actorId })),
     });
   }
-  return { contactId: contact.id, joined: existing !== null };
+  return { contactId: contact.id, joined: existing !== null, byName: existing !== null && byDetail === null };
 }
 
 /** Workspace names, for marking a moved note with where it came from. */
