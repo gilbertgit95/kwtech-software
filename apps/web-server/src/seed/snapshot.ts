@@ -165,6 +165,11 @@ const SCRUBBED_COLUMNS: Record<string, Record<string, string>> = {
     customerCompanyName: `CASE WHEN "customerCompanyName" IS NULL THEN NULL ELSE 'Company' END`,
     customerContact: `CASE WHEN "customerContact" IS NULL THEN NULL ELSE 'redacted' END`,
   },
+  // A delivery's supplier (#255): a business, or a person, typed or copied from the CRM at the time.
+  stock_move: {
+    supplier: `CASE WHEN "supplier" IS NULL THEN NULL ELSE 'Supplier ' || right(id, 6) END`,
+    supplierCompanyName: 'NULL',
+  },
   pos_customer: {
     name: `'Customer ' || right(id, 6)`,
     phone: 'NULL',

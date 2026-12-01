@@ -92,7 +92,10 @@ export interface ReceiveDraft {
   stockItemId: string;
   quantity: string;
   unitCost: string;
+  /** Typed, for a supplier not in the CRM; ignored when one is picked. */
   supplier: string;
+  /** Picked from the CRM (#255): the contact, the company, the number. */
+  pick: { crmContactId: string; crmCompanyId: string | null; crmDetailId: string | null } | null;
   reference: string;
   opening: boolean;
 }
@@ -116,7 +119,7 @@ export function validateReceiveDraft(
       stockItemId: draft.stockItemId,
       quantity: parsed.quantity,
       unitCost,
-      supplier: draft.supplier.trim() || null,
+      ...(draft.pick ? { ...draft.pick, supplier: null } : { supplier: draft.supplier.trim() || null }),
       reference: draft.reference.trim() || null,
       opening: draft.opening,
       clientId,

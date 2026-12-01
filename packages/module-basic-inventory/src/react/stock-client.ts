@@ -53,10 +53,45 @@ export interface StockReceiveInput {
   stockItemId: string;
   quantity: number;
   unitCost?: number | null;
+  /** Typed, for a supplier not in the CRM. */
   supplier?: string | null;
+  /** A supplier picked from the CRM (#255); wins over the typed one. */
+  crmContactId?: string | null;
+  crmCompanyId?: string | null;
+  crmDetailId?: string | null;
   reference?: string | null;
   opening?: boolean | null;
   clientId: string;
+}
+
+/** One way to pick a CRM contact. The same shape as web-ui's `ContactPickerEntry`. */
+export interface StockContactEntryView {
+  contactId: string;
+  contactName: string;
+  companyId: string | null;
+  companyName: string | null;
+  title: string;
+  label: string;
+  phone: string | null;
+  email: string | null;
+  details: { id: string; kind: string; value: string; label: string; primary: boolean }[];
+}
+
+export interface StockContactGroupView {
+  contactId: string;
+  name: string;
+  entries: StockContactEntryView[];
+}
+
+export interface StockContactDuplicateView extends StockContactGroupView {
+  reasons: string[];
+}
+
+export interface StockContactDraftView {
+  name: string;
+  phone?: string | null;
+  email?: string | null;
+  companyName?: string | null;
 }
 
 export interface StockAdjustInput {
@@ -84,6 +119,10 @@ export interface StockClient {
   takes(scope: StockScopeView): Promise<StockTakeView[]>;
   take(scope: StockScopeView, takeId: string): Promise<StockTakeView>;
   receive(scope: StockScopeView, input: StockReceiveInput): Promise<StockMoveView>;
+  /** CRM contacts for the supplier picker (#255); '' answers the recently used suppliers. */
+  suppliers(scope: StockScopeView, search: string): Promise<StockContactGroupView[]>;
+  supplierDuplicates(scope: StockScopeView, draft: StockContactDraftView): Promise<StockContactDuplicateView[]>;
+  addSupplier(scope: StockScopeView, draft: StockContactDraftView): Promise<StockContactEntryView>;
   adjust(scope: StockScopeView, input: StockAdjustInput): Promise<StockMoveView>;
   waste(scope: StockScopeView, input: StockWasteInput): Promise<StockMoveView[]>;
   saveItem(scope: StockScopeView, input: StockItemInput): Promise<StockItemView>;
@@ -153,6 +192,9 @@ export function createStockClient(options: { graphqlPath?: string } = {}): Stock
     takes: (scope) => call('stockTakes', scope),
     take: (scope, takeId) => call('stockTake', scope, { takeId }),
     receive: (scope, input) => call('receiveStock', scope, { input }),
+    suppliers: (scope, search) => call('stockSuppliers', scope, { search }),
+    supplierDuplicates: (scope, draft) => call('stockSupplierDuplicates', scope, { input: contactInput(draft) }),
+    addSupplier: (scope, draft) => call('addStockSupplier', scope, { input: contactInput(draft) }),
     adjust: (scope, input) => call('adjustStock', scope, { input }),
     waste: (scope, input) => call('recordStockWaste', scope, { input }),
     saveItem: (scope, input) => call('saveStockItem', scope, { input }),
@@ -166,5 +208,15 @@ export function createStockClient(options: { graphqlPath?: string } = {}): Stock
     saveTakeCounts: (scope, takeId, counts) => call('saveStockTakeCounts', scope, { takeId, counts }),
     confirmTake: (scope, takeId) => call('confirmStockTake', scope, { takeId }),
     abandonTake: (scope, takeId) => call('abandonStockTake', scope, { takeId }),
+  };
+}
+
+/** A draft as the server's input takes it: every field present. */
+function contactInput(draft: StockContactDraftView) {
+  return {
+    name: draft.name,
+    phone: draft.phone ?? null,
+    email: draft.email ?? null,
+    companyName: draft.companyName ?? null,
   };
 }

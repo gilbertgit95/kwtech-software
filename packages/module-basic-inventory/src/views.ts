@@ -63,7 +63,15 @@ export interface StockMoveView {
   unitCost: number | null;
   reason: string | null;
   note: string | null;
+  /** A receipt's supplier AT THE TIME: the CRM's name when one was picked (#255), or the text typed. */
   supplier: string | null;
+  supplierCompanyName: string | null;
+  /** The supplier as a CRM reference; null when typed or none. */
+  crmContactId: string | null;
+  crmCompanyId: string | null;
+  /** TODAY, from the CRM; null when not picked, and when the CRM cannot be reached. */
+  supplierNow: { name: string; companyName: string | null; contact: string | null; archived: boolean } | null;
+  supplierNowUnavailable: boolean;
   reference: string | null;
   /** What another module's event this was (`pos:line:…`), or null for one made here. */
   sourceKey: string | null;

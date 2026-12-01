@@ -45,10 +45,11 @@ stockServerModule({
   prismaProvider, prismaWriteProvider,          // STOCK_PRISMA, STOCK_PRISMA_WRITE
   limitCheckerProvider,                         // STOCK_LIMIT_CHECKER
   memberDirectoryProvider,                      // STOCK_MEMBER_DIRECTORY
-  imports: [POS_SERVER_MODULE.nestModule],      // for the three POS ports below
+  imports: [POS_SERVER_MODULE.nestModule, CRM_SERVER_MODULE.nestModule],
   sourceCatalogueProvider,                      // STOCK_SOURCE_CATALOGUE
   saleFeedProvider,                             // STOCK_SALE_FEED
   changeListenerProvider,                       // STOCK_CHANGE_LISTENER
+  supplierDirectoryProvider,                    // STOCK_SUPPLIER_DIRECTORY
   pubsubProvider,                               // STOCK_PUBSUB
   resolveActorId,
 })
@@ -65,6 +66,7 @@ bindings are the guard**, and an unsynced process never runs.
 | `StockSourceCatalogue` | the POS's items and variants, archived ones too | there is no POS: no list can be hung on a product, "Create from POS products" is refused |
 | `StockSaleFeed` | the POS's finalised, voided and refunded lines at or after a time | nothing is caught up: a lost push is found by the next stock take |
 | `StockChangeListener` | told after a commit that stock moved | the till re-reads its counts only on its own |
+| `StockSupplierDirectory` | the organization's CRM (module-kit's `ContactDirectory`), for a delivery's supplier | suppliers are typed in, as before; picking says why it cannot |
 | `StockPubSub` | the app's one engine | not live: screens see others' changes on reload |
 
 **The other direction.** The POS tells this module what left the store, and asks
@@ -78,11 +80,27 @@ the POS's would be a cycle Nest refuses.
 
 The web server's adapters are in `apps/web-server/src/stock/`.
 
+## Suppliers from the CRM (#255)
+
+Receiving picks the supplier with web-ui's `ContactPicker` — "Mark
+(Personal)", "Mark (Company A)", or added on the spot — through stock's own
+operations (`stockSuppliers`, `stockSupplierDuplicates`, `addStockSupplier`,
+all `stock:receive`). Free text is still accepted for a supplier who is not in
+the CRM. A pick stores `crmContactId`, `crmCompanyId`, `crmDetailId`, and its
+name and company at the time in `supplier` / `supplierCompanyName`; an item's
+history shows the CRM's name today, with "was … at the time" beside it.
+
+On update, the app's `crm:stock-suppliers` step links a typed supplier only
+where it clearly is somebody: typed as a phone number or an e-mail address
+that is a live detail of exactly one contact. Never by name: every other
+supplier keeps its text, unlinked.
+
 ## Realtime
 
 One trigger, `stock.changed`, carrying `{ organizationId, workspaceId, change,
 actorId }` with `change` one of `stock` (on hand moved), `setup` (items, lists,
-categories), `take`. No content. Published after the commit, never failing the
+categories), `take`, or `contacts` — a CRM change, with `workspaceId` null for
+every workspace of the organization (the only kind that may have none). No content. Published after the commit, never failing the
 write; a `stock` change also goes to the change listener, which the app relays
 as the POS's own `stock` event so open tills re-read "3 left". `stockEvents`
 sends `sync` first.

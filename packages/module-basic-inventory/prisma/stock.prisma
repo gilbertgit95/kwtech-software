@@ -185,8 +185,19 @@ model StockMove {
   /// An adjustment's or a waste's reason (`StockAdjustReason`, `StockWasteReason`), as text.
   reason    String?
   note      String?
+  /// A receipt's supplier: AT THE TIME the CRM's name when one was picked
+  /// (#255), or the free text typed for one who is not in the CRM.
   supplier  String?
   reference String?
+
+  /// THE SUPPLIER AS A CRM REFERENCE (#255): the contact, the company when
+  /// picked as "Mark (Company A)", the number picked. Bare ids, no foreign keys
+  /// — the CRM is another module. Screens show what these read as TODAY. Null:
+  /// a typed supplier, or no supplier.
+  crmContactId        String?
+  crmCompanyId        String?
+  crmDetailId         String?
+  supplierCompanyName String?
 
   /// The id the client sent with a move made by hand, so a double press records once.
   clientId    String?
@@ -204,6 +215,8 @@ model StockMove {
   /// On hand, and an item's history, newest first.
   @@index([workspaceId, stockItemId, createdAt])
   @@index([workspaceId, createdAt])
+  /// A supplier's deliveries, and the picker's recently used suppliers.
+  @@index([workspaceId, crmContactId])
   @@index([workspaceId, sourceLineId])
   @@index([takeId])
   @@index([organizationId])

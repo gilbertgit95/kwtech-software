@@ -7,6 +7,7 @@ import type { StockSourceEvent } from './ports.js';
 import { StockEventPublisher } from './stock.events.js';
 import { readOnHand, STOCK_READ_MAX } from './stock.lookup.js';
 import type { InScope, StockMoveFields, StockTransaction, StockWriteClient } from './stock.repository.js';
+import { NO_CRM_SUPPLIER } from './stock.repository.js';
 import { STOCK_PRISMA_WRITE } from './stock.tokens.js';
 
 /** What `apply` did, in counts: for the catch-up's run result, never names. */
@@ -153,6 +154,7 @@ export class StockIntakeService {
       reason: null,
       note: null,
       supplier: null,
+      ...NO_CRM_SUPPLIER,
       reference: null,
       clientId: null,
       createdById: null,

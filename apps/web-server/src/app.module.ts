@@ -30,6 +30,7 @@ import {
   STOCK_PUBSUB,
   STOCK_SALE_FEED,
   STOCK_SOURCE_CATALOGUE,
+  STOCK_SUPPLIER_DIRECTORY,
   stockServerModule,
 } from '@kwtech/module-basic-inventory/server';
 import {
@@ -1083,7 +1084,7 @@ const DECLARING_MODULES: readonly ServerModuleDescriptor[] = [
      * hung on a product; without the feed a lost push is never caught up;
      * without the listener the till re-reads its counts only on its own.
      */
-    imports: [POS_SERVER_MODULE.nestModule],
+    imports: [POS_SERVER_MODULE.nestModule, CRM_SERVER_MODULE.nestModule],
     sourceCatalogueProvider: {
       provide: STOCK_SOURCE_CATALOGUE,
       inject: [PosStockService],
@@ -1093,6 +1094,16 @@ const DECLARING_MODULES: readonly ServerModuleDescriptor[] = [
       provide: STOCK_SALE_FEED,
       inject: [PosStockService],
       useFactory: (pos: PosStockService) => new StockPosSource(pos),
+    },
+    /*
+     * A delivery's supplier is a CRM contact (#255), through the CRM's own
+     * directory from its one module instance (imported below). Without it,
+     * suppliers are typed in.
+     */
+    supplierDirectoryProvider: {
+      provide: STOCK_SUPPLIER_DIRECTORY,
+      inject: [CrmDirectoryService],
+      useFactory: (crm: CrmDirectoryService) => new CrmContactDirectory(crm),
     },
     changeListenerProvider: {
       provide: STOCK_CHANGE_LISTENER,

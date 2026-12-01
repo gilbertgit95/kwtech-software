@@ -1,3 +1,4 @@
+import type { ContactLink } from '@kwtech/module-kit';
 import { Inject, Injectable } from '@nestjs/common';
 import { isStockAdjustReason, isStockWasteReason } from '../domain/guards.js';
 import { checkReceive, costAfterReceipt, prepareAdjustment, prepareWaste } from '../domain/moves.js';
@@ -16,9 +17,11 @@ import type {
   StockTransaction,
   StockWriteClient,
 } from './stock.repository.js';
+import { NO_CRM_SUPPLIER } from './stock.repository.js';
 import { STOCK_PRISMA_WRITE } from './stock.tokens.js';
 import { renderMove } from './stock.views.js';
 import { StockDirectoryService } from './stock-directory.service.js';
+import { StockSupplierService, stockSupplierRef } from './stock-supplier.service.js';
 
 /** A history page: the newest first. */
 const MOVES_PAGE = 100;
@@ -49,6 +52,7 @@ export class StockMoveService {
     @Inject(STOCK_PRISMA_WRITE) private readonly prisma: StockWriteClient,
     private readonly events: StockEventPublisher,
     private readonly directory: StockDirectoryService,
+    private readonly suppliers: StockSupplierService,
   ) {}
 
   /** One item's movements, newest first, a page at a time. The cursor is a move's id. */
@@ -67,9 +71,13 @@ export class StockMoveService {
       take: MOVES_PAGE + 1,
     });
     const page = rows.slice(0, MOVES_PAGE);
-    const names = await this.directory.names(page.map((row) => row.createdById));
+    // Today's suppliers for the whole page in ONE call to the CRM (#255), beside the names of who recorded.
+    const [names, suppliers] = await Promise.all([
+      this.directory.names(page.map((row) => row.createdById)),
+      this.suppliers.lookup(scope, page.map(stockSupplierRef)),
+    ]);
     return {
-      moves: page.map((row) => renderMove(row, names)),
+      moves: page.map((row) => renderMove(row, names, suppliers)),
       nextCursor: rows.length > MOVES_PAGE ? (page.at(-1)?.id ?? null) : null,
     };
   }
@@ -85,14 +93,25 @@ export class StockMoveService {
       stockItemId: string;
       quantity: number;
       unitCost?: number | null | undefined;
+      /** Typed, for a supplier who is not in the CRM. A `link` wins over it. */
       supplier?: string | null | undefined;
       reference?: string | null | undefined;
       opening?: boolean | null | undefined;
       clientId: string;
     },
+    /** A supplier picked from the CRM (#255), prepared before this write by `StockSupplierService.link`. */
+    link: ContactLink | null = null,
   ): Promise<StockMoveView> {
     const unitCost = input.unitCost ?? null;
-    const supplier = unwrap(prepareStockText(input.supplier)).text;
+    const supplier = link ? link.name : unwrap(prepareStockText(input.supplier)).text;
+    const fromCrm = link
+      ? {
+          crmContactId: link.contactId,
+          crmCompanyId: link.companyId,
+          crmDetailId: link.detailId,
+          supplierCompanyName: link.companyName,
+        }
+      : NO_CRM_SUPPLIER;
     const reference = unwrap(prepareStockText(input.reference)).text;
     const moves = await this.record(scope, actorId, input.clientId, async (tx) => {
       const item = await this.liveItem(tx, scope, input.stockItemId);
@@ -116,6 +135,7 @@ export class StockMoveService {
           reason: null,
           note: null,
           supplier,
+          ...fromCrm,
           reference,
           clientId: input.clientId,
           createdById: actorId,
@@ -154,6 +174,7 @@ export class StockMoveService {
           reason: adjustment.reason,
           note: adjustment.note,
           supplier: null,
+          ...NO_CRM_SUPPLIER,
           reference: null,
           clientId: input.clientId,
           createdById: actorId,
@@ -204,6 +225,7 @@ export class StockMoveService {
         reason: waste.reason,
         note: waste.note,
         supplier: null,
+        ...NO_CRM_SUPPLIER,
         reference: null,
         clientId: input.clientId,
         createdById: actorId,
@@ -236,8 +258,11 @@ export class StockMoveService {
     const rows = await this.byClient(scope, clientId);
     if (rows.length === 0) throw refusalError('not_found');
     await this.events.changed(scope, 'stock', actorId);
-    const names = await this.directory.names(rows.map((row) => row.createdById));
-    return rows.map((row) => renderMove(row, names));
+    const [names, suppliers] = await Promise.all([
+      this.directory.names(rows.map((row) => row.createdById)),
+      this.suppliers.lookup(scope, rows.map(stockSupplierRef)),
+    ]);
+    return rows.map((row) => renderMove(row, names, suppliers));
   }
 
   private async byClient(scope: InScope, clientId: string): Promise<StockMoveRow[]> {

@@ -24,4 +24,5 @@ export * from './stock-catch-up.process.js';
 export * from './stock-directory.service.js';
 export * from './stock-intake.service.js';
 export * from './stock-move.service.js';
+export * from './stock-supplier.service.js';
 export * from './stock-take.service.js';

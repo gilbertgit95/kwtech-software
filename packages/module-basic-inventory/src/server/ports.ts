@@ -1,3 +1,4 @@
+import type { ContactDirectory } from '@kwtech/module-kit';
 /**
  * The questions this module needs answered and cannot answer itself.
  *
@@ -94,3 +95,14 @@ export interface StockSaleFeed {
 export interface StockChangeListener {
   stockChanged(organizationId: string, workspaceId: string): Promise<void>;
 }
+
+/**
+ * The organization's CRM (#255): who a delivery came from, picked as
+ * themselves or at a company. module-kit's `ContactDirectory`; the app binds
+ * this token to the CRM (`apps/web-server/src/crm/contact-directory.ts`).
+ * Reached with stock's own keys.
+ *
+ * UNBOUND MEANS NO CRM: the supplier is typed in, as before, and a picked one
+ * shows the name it was saved with.
+ */
+export type StockSupplierDirectory = ContactDirectory;

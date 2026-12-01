@@ -24,6 +24,8 @@ export interface StockModuleOptions {
    * another person's delivery only when it reads again. Bind the app's one engine.
    */
   pubsubProvider?: unknown;
+  /** A `StockSupplierDirectory`: the CRM, for suppliers. Unbound: suppliers are typed in. */
+  supplierDirectoryProvider?: unknown;
 
   /** Modules the host wants visible inside this one's injector (the POS, for the catalogue and feed). */
   imports?: unknown[];

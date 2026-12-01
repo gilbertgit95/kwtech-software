@@ -114,4 +114,8 @@ export type StockRefusal =
   | 'unit_in_use'
   | 'category_archived'
   | 'limit_reached'
-  | 'no_source';
+  | 'no_source'
+  /** The CRM cannot be reached, or is not part of this install (#255): type the supplier instead. */
+  | 'crm_unavailable'
+  /** The contact, their company or the link was archived in the CRM: it cannot be picked. */
+  | 'contact_archived';

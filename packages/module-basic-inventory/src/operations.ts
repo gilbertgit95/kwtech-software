@@ -14,8 +14,10 @@ const ITEM = 'id kind name code unit unitCost lowStockAt categoryId archivedAt o
 const CATEGORY = 'id name sortOrder archivedAt';
 const USE = 'id refKind refId refItemId refLabel stockItemId quantityPerUnit';
 const OVERVIEW = `items { ${ITEM} } categories { ${CATEGORY} } uses { ${USE} } totalValue unvalued hasSource`;
+const CONTACT_ENTRY =
+  'contactId contactName companyId companyName title label phone email details { id kind value label primary }';
 const MOVE =
-  'id stockItemId kind quantity unitCost reason note supplier reference sourceKey wasteRefLabel takeId createdById createdByName createdAt';
+  'id stockItemId kind quantity unitCost reason note supplier supplierCompanyName crmContactId crmCompanyId supplierNow { name companyName contact archived } supplierNowUnavailable reference sourceKey wasteRefLabel takeId createdById createdByName createdAt';
 const TAKE = `id status categoryIds note createdById createdByName createdAt closedAt lines { stockItemId counted onHand difference }`;
 const SOURCE_ITEM = 'itemId variantId itemName variantName kind code archived label';
 const SCOPE_VARS = '$organizationId: String!, $workspaceId: String!';
@@ -52,6 +54,19 @@ export const STOCK_OPERATIONS = {
   }`,
 
   // ── receiving, adjusting, waste ───────────────────────────────────────────
+
+  /** The supplier picker: CRM contacts (#255). Blank `search`: the recently used suppliers. */
+  stockSuppliers: `query StockSuppliers(${SCOPE_VARS}, $search: String) {
+    stockSuppliers(${SCOPE_ARGS}, search: $search) { contactId name entries { ${CONTACT_ENTRY} } }
+  }`,
+
+  stockSupplierDuplicates: `query StockSupplierDuplicates(${SCOPE_VARS}, $input: AddStockSupplierInput!) {
+    stockSupplierDuplicates(${SCOPE_ARGS}, input: $input) { contactId name reasons entries { ${CONTACT_ENTRY} } }
+  }`,
+
+  addStockSupplier: `mutation AddStockSupplier(${SCOPE_VARS}, $input: AddStockSupplierInput!) {
+    addStockSupplier(${SCOPE_ARGS}, input: $input) { ${CONTACT_ENTRY} }
+  }`,
 
   receiveStock: `mutation ReceiveStock(${SCOPE_VARS}, $input: ReceiveStockInput!) {
     receiveStock(${SCOPE_ARGS}, input: $input) { ${MOVE} }

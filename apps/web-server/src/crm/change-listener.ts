@@ -1,4 +1,5 @@
 import { BooksEventPublisher } from '@kwtech/module-basic-bookkeeping/server';
+import { StockEventPublisher } from '@kwtech/module-basic-inventory/server';
 import { PosEventPublisher } from '@kwtech/module-basic-pos/server';
 import { BookingEventPublisher } from '@kwtech/module-booking/server';
 import type { CrmChangeEvent } from '@kwtech/module-crm';
@@ -9,12 +10,12 @@ import type { ModuleRef } from '@nestjs/core';
  * A contact or company changed in the CRM, after its commit: every app that
  * shows CRM names re-reads them on its open screens (#252, "Live"). Relayed
  * as each app's OWN event, because each app's screens listen to their own
- * stream and nothing else — the POS's `customers`, the books' and booking's
- * `contacts`, for the whole organization.
+ * stream and nothing else — the POS's `customers`, the books', booking's and
+ * stock's `contacts`, for the whole organization.
  *
  * ## ⚠ WHY IT FINDS THE PUBLISHERS LATE, through `ModuleRef`
  *
- * The POS, the books and booking import the CRM's module (their pickers read the CRM's
+ * The POS, the books, booking and stock import the CRM's module (their pickers read the CRM's
  * directory, `crm/contact-directory.ts`). For the CRM to inject their
  * publishers it would have to import their modules too: a cycle Nest refuses
  * at boot. So this looks each publisher up the first time it is needed, as
@@ -36,6 +37,7 @@ export class CrmToAppsChangeListener implements CrmChangeListener {
       this.find(PosEventPublisher)?.customersChanged(organizationId, actorId),
       this.find(BooksEventPublisher)?.contactsChanged(organizationId, actorId),
       this.find(BookingEventPublisher)?.contactsChanged(organizationId, actorId),
+      this.find(StockEventPublisher)?.contactsChanged(organizationId, actorId),
     ]);
     const failed = told.find((outcome) => outcome.status === 'rejected');
     if (failed) throw (failed as PromiseRejectedResult).reason;

@@ -56,3 +56,6 @@ export const STOCK_CHANGE_LISTENER = 'kwtech:stock-change-listener';
  * not see each other's publishes.
  */
 export const STOCK_PUBSUB = 'kwtech:stock-pubsub';
+
+/** A `StockSupplierDirectory`: the CRM, for a delivery's supplier (#255). Unbound: suppliers are typed in. */
+export const STOCK_SUPPLIER_DIRECTORY = 'kwtech:stock-supplier-directory';

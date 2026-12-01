@@ -79,5 +79,9 @@ export function stockRefusalMessage(reason: StockRefusal): string {
       return 'This store has as many stock items as its plan allows — archive some first';
     case 'no_source':
       return 'This workspace has no point of sale to take products from';
+    case 'crm_unavailable':
+      return 'The CRM cannot be reached just now, so a supplier cannot be picked. Type the supplier’s name instead, or try again in a moment.';
+    case 'contact_archived':
+      return 'That supplier was archived in the CRM, so they cannot be picked. Pick another entry, or type the name.';
   }
 }

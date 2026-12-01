@@ -4,6 +4,7 @@ import { booksHistorySeeder } from './books-history.js';
 import { crmBooksPeopleSeeder } from './crm-books-people.js';
 import { crmPlansSeeder } from './crm-plans.js';
 import { crmPosCustomersSeeder } from './crm-pos-customers.js';
+import { crmStockSuppliersSeeder } from './crm-stock-suppliers.js';
 import { defaultsSeeder } from './defaults.js';
 import { demoUserSeeder } from './demo-user.js';
 import { firstUserSeeder } from './first-user.js';
@@ -72,6 +73,8 @@ export const SEEDERS: readonly Seeder[] = [
   crmPosCustomersSeeder,
   // The same, for the books' investors and borrowers (#253), once per row.
   crmBooksPeopleSeeder,
+  // Stock deliveries' typed suppliers, linked only by a phone or e-mail of one contact (#255).
+  crmStockSuppliersSeeder,
 
   // ── seed: once per environment, on request ──────────────────────────────
   /*
