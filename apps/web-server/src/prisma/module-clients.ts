@@ -31,6 +31,7 @@ import {
   type ChatTransaction,
   type ChatWriteClient,
 } from '@kwtech/module-chat/server';
+import { CRM_PRISMA, CRM_PRISMA_WRITE, type CrmTransaction, type CrmWriteClient } from '@kwtech/module-crm/server';
 import {
   FILE_PRISMA,
   FILE_PRISMA_WRITE,
@@ -248,6 +249,29 @@ export const queueWritePrismaProvider: Provider = {
       queueSequence: prisma.queueSequence,
       queueTicket: prisma.queueTicket,
       queueStaffNickname: prisma.queueStaffNickname,
+    }),
+};
+
+/** Reads need no adapter — the delegates fit outright. */
+export const crmPrismaProvider: Provider = {
+  provide: CRM_PRISMA,
+  useExisting: PrismaService,
+};
+
+export const crmWritePrismaProvider: Provider = {
+  provide: CRM_PRISMA_WRITE,
+  inject: [PrismaService],
+  useFactory: (prisma: PrismaService): CrmWriteClient =>
+    withTransaction<CrmTransaction, CrmWriteClient>(prisma, {
+      /*
+       * ⚠ Every CRM edit is a compare-and-set on `version`, and its change-log
+       * row is written in the same transaction `withTransaction` dispatches.
+       */
+      crmContact: prisma.crmContact,
+      crmCompany: prisma.crmCompany,
+      crmCompanyContact: prisma.crmCompanyContact,
+      crmDetail: prisma.crmDetail,
+      crmChange: prisma.crmChange,
     }),
 };
 

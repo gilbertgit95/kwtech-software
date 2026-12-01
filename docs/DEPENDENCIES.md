@@ -20,7 +20,7 @@ each other still work together. The rules come from PLAN §9 and `CLAUDE.md`;
    │  module-basic-bookkeeping   module-basic-inventory            │
    │  module-jobs   module-booking   module-print-studio           │
    │  module-backup   module-local-network                         │
-   │  module-platform-billing   module-file-manager                │
+   │  module-platform-billing   module-file-manager   module-crm   │
    │  Each depends on module-kit ONLY, with web-ui, React and      │
    │  Nest as OPTIONAL peers. None imports another module.         │
    └──────────────────────────────▲────────────────────────────────┘
@@ -43,6 +43,7 @@ Peers are listed as each `package.json` has them; "Nest" is `@nestjs/common`,
 | `module-notification` | module-kit | web-ui, Nest, React, react-dom | both apps |
 | `module-app-hub` | module-kit (and `@dnd-kit/*`) | web-ui, Nest, React | both apps |
 | `module-note` | module-kit | web-ui, Nest, React | both apps |
+| `module-crm` | module-kit | web-ui, Nest, React | both apps |
 | `module-task` | module-kit (and `@dnd-kit/*`) | web-ui, Nest, React | both apps |
 | `module-basic-pos` | module-kit (and `pdf-lib`, for the price list on a printer, browser only) | web-ui, Nest, React | both apps |
 | `module-basic-bookkeeping` | module-kit | web-ui, Nest, React | both apps |

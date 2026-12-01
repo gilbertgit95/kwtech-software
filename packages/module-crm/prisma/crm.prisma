@@ -1,0 +1,206 @@
+// The CRM module's slice of the data model (issue #250, stage #251).
+//
+// Composed into each consuming app's Prisma schema at generate time — this file
+// is the source. Models are prefixed `Crm` and mapped to `crm_*`.
+//
+//   contact ──▶ company contact ◀── company      (a person AT a company)
+//      │              │                 │
+//      └──────────▶ detail ◀────────────┘         (exactly one owner each)
+//
+//   change (append only: who changed what, from what, to what)
+//
+// ⚠ ORGANIZATION LEVEL, unlike every other sub-app's rows (PLAN §13,
+// 2026-12-01). A contact belongs to the organization and is the same person in
+// every workspace of it, so rows carry `organizationId` and NO `workspaceId`.
+// Access still goes through a workspace: the resolvers declare workspace
+// scope, the guard checks the CRM key there, and every lookup then names the
+// organization (`InOrganization`).
+//
+// ⚠ NOTHING HERE IS DELETED, and nothing is erased (#250, decided
+// 2026-12-01): rows are archived. Other apps hold bare ids of these rows, and
+// an id that stopped resolving would turn an old receipt into "unknown".
+//
+// ⚠ `createdById` / `updatedById` / `actorId` are BARE user ids: `auth_user`
+// belongs to module-auth (PLAN §9).
+
+/// What a detail is. A new kind is a code change (`CRM_DETAIL_KINDS`) and a migration.
+enum CrmDetailKind {
+  mobile
+  telephone
+  email
+  address
+  facebook
+  messenger
+  instagram
+  whatsapp
+  viber
+  telegram
+}
+
+/// What a change-log row is about.
+enum CrmSubject {
+  contact
+  company
+  company_contact
+  detail
+}
+
+/// A person. Belongs to the organization, not to a workspace.
+model CrmContact {
+  id             String @id @default(cuid())
+  organizationId String
+
+  /// The only required field. NOT unique: two different people can both be "Mark".
+  name    String
+  /// `crmNameKey(name)`: lower-case, accents and extra spaces gone. For search
+  /// and duplicate hints only — never to decide who somebody is.
+  nameKey String
+  note    String @default("")
+
+  /// ⚠ OPTIMISTIC CONCURRENCY: every edit names the version it was made from.
+  version    Int       @default(1)
+  archivedAt DateTime?
+
+  createdById String
+  updatedById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  companies CrmCompanyContact[]
+  details   CrmDetail[]
+
+  /// The list, alphabetical, and the search by name.
+  @@index([organizationId, archivedAt, nameKey])
+  /// The adding throttle: what this person added in the last minute.
+  @@index([organizationId, createdById, createdAt])
+  @@map("crm_contact")
+}
+
+/// A company. Belongs to the organization, not to a workspace.
+model CrmCompany {
+  id             String @id @default(cuid())
+  organizationId String
+
+  /// NOT unique: two companies can share a name.
+  name    String
+  nameKey String
+  note    String @default("")
+
+  version    Int       @default(1)
+  archivedAt DateTime?
+
+  createdById String
+  updatedById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  contacts CrmCompanyContact[]
+  details  CrmDetail[]
+
+  @@index([organizationId, archivedAt, nameKey])
+  @@index([organizationId, createdById, createdAt])
+  @@map("crm_company")
+}
+
+/// A contact AT a company: "Mark (Company A)". Unlinking archives it; linking
+/// the same two again brings it back, with its details.
+model CrmCompanyContact {
+  id             String @id @default(cuid())
+  organizationId String
+  contactId      String
+  companyId      String
+
+  /// Their title or role there ("Purchasing"). Optional.
+  title String @default("")
+
+  version    Int       @default(1)
+  archivedAt DateTime?
+
+  createdById String
+  updatedById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  /// ⚠ Restrict: nothing here is deleted, and a link must never vanish under an
+  /// id another app holds.
+  contact CrmContact  @relation(fields: [contactId], references: [id], onDelete: Restrict)
+  company CrmCompany  @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  details CrmDetail[]
+
+  /// One link per pair, archived or not: a second link would be a second "Mark (Company A)".
+  @@unique([contactId, companyId])
+  @@index([companyId])
+  @@index([organizationId, archivedAt])
+  @@map("crm_company_contact")
+}
+
+/// A phone, e-mail, address or messaging account, belonging to EXACTLY ONE of:
+/// the contact as themselves (personal), the contact at a company, or a company.
+///
+/// ⚠ "Exactly one owner" is a CHECK constraint in the migration
+/// (`crm_detail_one_owner`), not a comment: the wrong state cannot be stored.
+model CrmDetail {
+  id             String @id @default(cuid())
+  organizationId String
+
+  kind  CrmDetailKind
+  /// As typed, tidied (`prepareCrmDetail`).
+  value String
+  /// `crmDetailKey(kind, value)`: digits for a phone, lower case otherwise. What
+  /// search and the duplicate hints compare.
+  valueKey String
+  /// "Home", "Office". Optional.
+  label   String  @default("")
+  /// One primary per kind per owner, kept by the service (`planPrimary`).
+  primary Boolean @default(false)
+
+  contactId        String?
+  companyContactId String?
+  companyId        String?
+
+  version    Int       @default(1)
+  archivedAt DateTime?
+
+  createdById String
+  updatedById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  contact        CrmContact?        @relation(fields: [contactId], references: [id], onDelete: Restrict)
+  companyContact CrmCompanyContact? @relation(fields: [companyContactId], references: [id], onDelete: Restrict)
+  company        CrmCompany?        @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  /// Search and duplicate hints by phone or e-mail.
+  @@index([organizationId, valueKey])
+  @@index([contactId])
+  @@index([companyContactId])
+  @@index([companyId])
+  @@map("crm_detail")
+}
+
+/// One change, never edited and never deleted: the name history on a contact's
+/// page, and the full log for `crm:manage`. A rename cannot quietly erase the
+/// old name (#250, decided 2026-12-01).
+model CrmChange {
+  id             String     @id @default(cuid())
+  organizationId String
+  subject        CrmSubject
+  subjectId      String
+  /// The contact and company it concerns, so each page lists its own history
+  /// with one indexed read. A company contact's change carries both.
+  contactId      String?
+  companyId      String?
+
+  /// `created`, `name`, `note`, `title`, `value`, `label`, `primary`,
+  /// `archived`, `restored` (`CrmChangeField`).
+  field     String
+  fromValue String?
+  toValue   String?
+
+  actorId   String
+  createdAt DateTime @default(now())
+
+  @@index([organizationId, contactId, createdAt])
+  @@index([organizationId, companyId, createdAt])
+  @@map("crm_change")
+}

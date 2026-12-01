@@ -1,0 +1,25 @@
+/**
+ * What the host supplies, and what it may leave out. Every seam is a named
+ * port with a documented meaning when absent (`crm.tokens.ts`).
+ */
+export interface CrmModuleOptions {
+  /** The read client. Structural, host-injected — this module opens nothing. */
+  prismaProvider?: unknown;
+  /** The write client, which must expose `$transaction`. */
+  prismaWriteProvider?: unknown;
+  /** The module-kit `LimitChecker`. ⚠ Omitted: the declared default caps, not unlimited. */
+  limitCheckerProvider?: unknown;
+  /** A `CrmPeopleDirectory`. Omitted: no names in the change log. */
+  peopleDirectoryProvider?: unknown;
+  /** A `CrmPubSub`. ⚠ Omitted: not live. Bind the app's one engine. */
+  pubsubProvider?: unknown;
+
+  /** Modules the host wants visible inside this one's injector. */
+  imports?: unknown[];
+
+  /** Which transports to publish. GraphQL only. */
+  expose?: { graphql?: boolean };
+
+  /** Principal → `userId`. The module never learns what a session is. */
+  resolveActorId?: (request: unknown) => string | undefined;
+}

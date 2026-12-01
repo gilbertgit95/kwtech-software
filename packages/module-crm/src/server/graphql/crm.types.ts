@@ -1,0 +1,271 @@
+import { Field, InputType, Int, ObjectType } from '@nestjs/graphql';
+
+/**
+ * The CRM's GraphQL shapes. Enums cross as documented `String`s and dates as
+ * ISO strings (backend rules: no `registerEnumType`, no custom scalars).
+ */
+
+@ObjectType('CrmDetail')
+export class CrmDetailType {
+  @Field() id!: string;
+  /** `mobile`, `telephone`, `email`, `address`, `facebook`, `messenger`, `instagram`, `whatsapp`, `viber`, `telegram`. */
+  @Field() kind!: string;
+  @Field() value!: string;
+  @Field() label!: string;
+  @Field() primary!: boolean;
+  @Field(() => Int) version!: number;
+  @Field(() => String, { nullable: true }) archivedAt!: string | null;
+}
+
+/** One way to pick a contact: "Mark (Personal)", "Mark (Company A)". */
+@ObjectType('CrmPickEntry')
+export class CrmPickEntryType {
+  @Field() contactId!: string;
+  @Field() contactName!: string;
+  @Field(() => String, { nullable: true }) companyId!: string | null;
+  @Field(() => String, { nullable: true }) companyName!: string | null;
+  @Field(() => String, { nullable: true }) companyContactId!: string | null;
+  @Field() title!: string;
+  @Field() label!: string;
+  @Field(() => String, { nullable: true }) phone!: string | null;
+  @Field(() => String, { nullable: true }) email!: string | null;
+}
+
+@ObjectType('CrmNamePeriod')
+export class CrmNamePeriodType {
+  @Field() name!: string;
+  @Field(() => String, { nullable: true }) since!: string | null;
+  @Field(() => String, { nullable: true }) until!: string | null;
+}
+
+@ObjectType('CrmContactDuplicate')
+export class CrmContactDuplicateType {
+  @Field() contactId!: string;
+  @Field() name!: string;
+  /** `same_name`, `similar_name`, `same_phone`, `same_email`, `same_detail`. */
+  @Field(() => [String]) reasons!: string[];
+  @Field() archived!: boolean;
+  @Field(() => [CrmPickEntryType]) entries!: CrmPickEntryType[];
+}
+
+@ObjectType('CrmCompanyDuplicate')
+export class CrmCompanyDuplicateType {
+  @Field() companyId!: string;
+  @Field() name!: string;
+  @Field(() => [String]) reasons!: string[];
+  @Field() archived!: boolean;
+  @Field(() => String, { nullable: true }) phone!: string | null;
+  @Field(() => String, { nullable: true }) email!: string | null;
+}
+
+@ObjectType('CrmDuplicates')
+export class CrmDuplicatesType {
+  @Field(() => [CrmContactDuplicateType]) contacts!: CrmContactDuplicateType[];
+  @Field(() => [CrmCompanyDuplicateType]) companies!: CrmCompanyDuplicateType[];
+}
+
+@ObjectType('CrmContactSummary')
+export class CrmContactSummaryType {
+  @Field() id!: string;
+  @Field() name!: string;
+  @Field(() => String, { nullable: true }) archivedAt!: string | null;
+  @Field(() => [String]) companies!: string[];
+  @Field(() => String, { nullable: true }) phone!: string | null;
+  @Field(() => String, { nullable: true }) email!: string | null;
+}
+
+@ObjectType('CrmContactPage')
+export class CrmContactPageType {
+  @Field(() => [CrmContactSummaryType]) items!: CrmContactSummaryType[];
+  @Field(() => String, { nullable: true }) nextCursor!: string | null;
+}
+
+@ObjectType('CrmCompanySummary')
+export class CrmCompanySummaryType {
+  @Field() id!: string;
+  @Field() name!: string;
+  @Field(() => String, { nullable: true }) archivedAt!: string | null;
+  @Field(() => Int) contactCount!: number;
+  @Field(() => String, { nullable: true }) phone!: string | null;
+  @Field(() => String, { nullable: true }) email!: string | null;
+}
+
+@ObjectType('CrmCompanyPage')
+export class CrmCompanyPageType {
+  @Field(() => [CrmCompanySummaryType]) items!: CrmCompanySummaryType[];
+  @Field(() => String, { nullable: true }) nextCursor!: string | null;
+}
+
+/** A contact at a company, as the Company contacts tab lists it. */
+@ObjectType('CrmCompanyContactRow')
+export class CrmCompanyContactRowType {
+  @Field() id!: string;
+  @Field() title!: string;
+  @Field(() => Int) version!: number;
+  @Field(() => String, { nullable: true }) archivedAt!: string | null;
+  @Field() contactId!: string;
+  @Field() contactName!: string;
+  @Field() contactArchived!: boolean;
+  @Field() companyId!: string;
+  @Field() companyName!: string;
+  @Field() companyArchived!: boolean;
+  @Field(() => String, { nullable: true }) phone!: string | null;
+  @Field(() => String, { nullable: true }) email!: string | null;
+}
+
+@ObjectType('CrmCompanyContactPage')
+export class CrmCompanyContactPageType {
+  @Field(() => [CrmCompanyContactRowType]) items!: CrmCompanyContactRowType[];
+  @Field(() => String, { nullable: true }) nextCursor!: string | null;
+}
+
+/** A contact's link to a company, as the contact's page shows it. */
+@ObjectType('CrmContactCompany')
+export class CrmContactCompanyType {
+  @Field() id!: string;
+  @Field() title!: string;
+  @Field(() => Int) version!: number;
+  @Field(() => String, { nullable: true }) archivedAt!: string | null;
+  @Field() companyId!: string;
+  @Field() companyName!: string;
+  @Field() companyArchived!: boolean;
+  @Field(() => [CrmDetailType]) details!: CrmDetailType[];
+}
+
+@ObjectType('CrmContact')
+export class CrmContactType {
+  @Field() id!: string;
+  @Field() name!: string;
+  @Field() note!: string;
+  @Field(() => Int) version!: number;
+  @Field(() => String, { nullable: true }) archivedAt!: string | null;
+  @Field() createdAt!: string;
+  @Field() updatedAt!: string;
+  /** Their personal details. */
+  @Field(() => [CrmDetailType]) details!: CrmDetailType[];
+  @Field(() => [CrmContactCompanyType]) companies!: CrmContactCompanyType[];
+  @Field(() => [CrmPickEntryType]) entries!: CrmPickEntryType[];
+  @Field(() => [CrmNamePeriodType]) nameHistory!: CrmNamePeriodType[];
+  @Field(() => [CrmContactDuplicateType]) duplicates!: CrmContactDuplicateType[];
+}
+
+/** A company's link to a contact, as the company's page shows it. */
+@ObjectType('CrmCompanyMember')
+export class CrmCompanyMemberType {
+  @Field() id!: string;
+  @Field() title!: string;
+  @Field(() => Int) version!: number;
+  @Field(() => String, { nullable: true }) archivedAt!: string | null;
+  @Field() contactId!: string;
+  @Field() contactName!: string;
+  @Field() contactArchived!: boolean;
+  @Field(() => [CrmDetailType]) details!: CrmDetailType[];
+}
+
+@ObjectType('CrmCompany')
+export class CrmCompanyType {
+  @Field() id!: string;
+  @Field() name!: string;
+  @Field() note!: string;
+  @Field(() => Int) version!: number;
+  @Field(() => String, { nullable: true }) archivedAt!: string | null;
+  @Field() createdAt!: string;
+  @Field() updatedAt!: string;
+  @Field(() => [CrmDetailType]) details!: CrmDetailType[];
+  @Field(() => [CrmCompanyMemberType]) contacts!: CrmCompanyMemberType[];
+  @Field(() => [CrmNamePeriodType]) nameHistory!: CrmNamePeriodType[];
+  @Field(() => [CrmCompanyDuplicateType]) duplicates!: CrmCompanyDuplicateType[];
+}
+
+@ObjectType('CrmChange')
+export class CrmChangeType {
+  @Field() id!: string;
+  @Field() subject!: string;
+  @Field() subjectId!: string;
+  @Field() field!: string;
+  @Field(() => String, { nullable: true }) fromValue!: string | null;
+  @Field(() => String, { nullable: true }) toValue!: string | null;
+  @Field() actorId!: string;
+  @Field(() => String, { nullable: true }) actorName!: string | null;
+  @Field() createdAt!: string;
+}
+
+@ObjectType('CrmEvent')
+export class CrmEventType {
+  /** `sync` on every (re)subscribe, then `changed`. */
+  @Field() kind!: string;
+  @Field(() => String, { nullable: true }) subject!: string | null;
+  @Field(() => String, { nullable: true }) id!: string | null;
+  @Field(() => String, { nullable: true }) contactId!: string | null;
+  @Field(() => String, { nullable: true }) companyId!: string | null;
+  @Field(() => String, { nullable: true }) actorId!: string | null;
+}
+
+// ── inputs ──────────────────────────────────────────────────────────────────
+
+@InputType('CrmDetailInput')
+export class CrmDetailInputType {
+  @Field() kind!: string;
+  @Field() value!: string;
+  @Field(() => String, { nullable: true }) label?: string | null;
+  @Field(() => Boolean, { nullable: true }) primary?: boolean | null;
+}
+
+@InputType('CreateCrmContactInput')
+export class CreateCrmContactInputType {
+  @Field() name!: string;
+  @Field(() => String, { nullable: true }) note?: string | null;
+  @Field(() => [CrmDetailInputType], { nullable: true }) details?: CrmDetailInputType[] | null;
+  /** Add them at this company, their details going on that link. */
+  @Field(() => String, { nullable: true }) companyId?: string | null;
+  @Field(() => String, { nullable: true }) title?: string | null;
+}
+
+@InputType('CreateCrmCompanyInput')
+export class CreateCrmCompanyInputType {
+  @Field() name!: string;
+  @Field(() => String, { nullable: true }) note?: string | null;
+  @Field(() => [CrmDetailInputType], { nullable: true }) details?: CrmDetailInputType[] | null;
+}
+
+/** Exactly one owner: the contact (personal), the contact at a company, or the company. */
+@InputType('AddCrmDetailInput')
+export class AddCrmDetailInputType {
+  @Field(() => String, { nullable: true }) contactId?: string | null;
+  @Field(() => String, { nullable: true }) companyContactId?: string | null;
+  @Field(() => String, { nullable: true }) companyId?: string | null;
+  @Field() kind!: string;
+  @Field() value!: string;
+  @Field(() => String, { nullable: true }) label?: string | null;
+  @Field(() => Boolean, { nullable: true }) primary?: boolean | null;
+}
+
+@InputType('UpdateCrmRecordInput')
+export class UpdateCrmRecordInputType {
+  @Field(() => String, { nullable: true }) name?: string | null;
+  @Field(() => String, { nullable: true }) note?: string | null;
+}
+
+@InputType('UpdateCrmDetailInput')
+export class UpdateCrmDetailInputType {
+  @Field(() => String, { nullable: true }) value?: string | null;
+  @Field(() => String, { nullable: true }) label?: string | null;
+  @Field(() => Boolean, { nullable: true }) primary?: boolean | null;
+}
+
+@InputType('CrmDetailProbeInput')
+export class CrmDetailProbeInputType {
+  @Field() kind!: string;
+  @Field() value!: string;
+}
+
+/** What the adding form has typed so far. */
+@InputType('CrmDuplicateProbeInput')
+export class CrmDuplicateProbeInputType {
+  /** `contact` or `company`. */
+  @Field() kind!: string;
+  @Field() name!: string;
+  @Field(() => [CrmDetailProbeInputType], { nullable: true }) details?: CrmDetailProbeInputType[] | null;
+  /** The record being viewed, left out of its own list. */
+  @Field(() => String, { nullable: true }) excludeId?: string | null;
+}

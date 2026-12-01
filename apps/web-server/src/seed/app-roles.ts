@@ -6,6 +6,7 @@ import { STOCK_ROLE_PRESETS, type StockRolePreset } from '@kwtech/module-basic-i
 import { POS_ROLE_PRESETS, type PosRolePreset } from '@kwtech/module-basic-pos';
 import { BOOKING_ROLE_PRESETS, type BookingRolePreset } from '@kwtech/module-booking';
 import { CHAT_FEATURE, CHAT_ROLE_PRESETS } from '@kwtech/module-chat';
+import { CRM_ROLE_PRESETS, type CrmRolePreset } from '@kwtech/module-crm';
 import { FILE_ROLE_PRESETS, type FileRolePreset } from '@kwtech/module-file-manager';
 import { JOBS_FEATURE } from '@kwtech/module-jobs';
 import { LOCAL_NETWORK_FEATURE } from '@kwtech/module-local-network';
@@ -431,6 +432,19 @@ function notePreset(key: string): NoteRolePreset {
 }
 
 /**
+ * The CRM's presets (#250), granted to EVERY workspace role: reading and
+ * adding contacts is part of every job that sells, books or lends
+ * (`crm-user`), while editing and archiving what the whole organization relies
+ * on is the trusted roles' (`crm-manager`: admin and supervisor). THROWS if a
+ * preset is gone.
+ */
+function crmPreset(key: string): CrmRolePreset {
+  const preset = CRM_ROLE_PRESETS.find((one) => one.key === key);
+  if (!preset) throw new Error(`module-crm no longer ships a '${key}' preset; app-roles.ts must be updated.`);
+  return preset;
+}
+
+/**
  * Tasks' own presets, read as `notePreset` reads notes' (TASK-PLAN §3): every
  * member works with tasks, owns boards and assigns others (`task-user`), and a
  * workspace admin can also delete other people's tasks and comments and take
@@ -604,6 +618,8 @@ const WORKSPACE_ADMIN: SystemRoleDefinition = {
     APP_HUB_FEATURE.layoutManage,
     // Notes, and binning anybody's shared note.
     ...notePreset('note-admin').features,
+    // The organization's contacts and companies: adding, and editing and archiving them.
+    ...crmPreset('crm-manager').features,
     // Task boards, and deleting anybody's tasks or taking over an orphaned board.
     ...taskPreset('task-admin').features,
     // The point of sale: selling, discounts, refunds, items, reports and settings.
@@ -672,6 +688,8 @@ const WORKSPACE_SUPERVISOR: SystemRoleDefinition = {
     APP_HUB_FEATURE.read,
     // Their own and shared notes; binning other people's is the admin's.
     ...notePreset('note-user').features,
+    // The organization's contacts and companies: adding, and fixing them when they are wrong.
+    ...crmPreset('crm-manager').features,
     // Task boards, and deleting anybody's tasks or taking over an orphaned board.
     ...taskPreset('task-admin').features,
     // Discounts, refunds, items and reports. Not the store settings every till shares.
@@ -723,6 +741,8 @@ const WORKSPACE_USER: SystemRoleDefinition = {
     ...queuePreset('queue-staff').features,
     APP_HUB_FEATURE.read,
     ...notePreset('note-user').features,
+    // Finding and adding contacts; changing them is a supervisor's.
+    ...crmPreset('crm-user').features,
     ...taskPreset('task-user').features,
     // Sells at the listed price and takes payment: no discounts, refunds, costs or reports.
     ...posPreset('pos-cashier').features,

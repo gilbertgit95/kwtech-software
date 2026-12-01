@@ -62,6 +62,7 @@ import {
   ChatPresenceService,
   chatServerModule,
 } from '@kwtech/module-chat/server';
+import { CRM_LIMIT_CHECKER, CRM_PEOPLE_DIRECTORY, CRM_PUBSUB, crmServerModule } from '@kwtech/module-crm/server';
 import {
   createFolderFileStore,
   FILE_LIMIT_CHECKER,
@@ -169,6 +170,7 @@ import { ChatPlatformAdmin } from './chat/platform-admin.js';
 import { ChatUserDirectory } from './chat/user-directory.js';
 import { env } from './config/env.js';
 import { LOCAL_NETWORK_CERTIFICATE_PATH } from './config/local-network.js';
+import { CrmPeopleDirectoryAdapter } from './crm/people-directory.js';
 import { FileMemberDirectoryAdapter } from './file/member-directory.js';
 import { FileNotifierAdapter } from './file/notifier.js';
 import { argsFromContext, GRAPHQL_DRIVER, graphqlOptions, requestFromContext } from './graphql/graphql.options.js';
@@ -200,6 +202,8 @@ import {
   booksWritePrismaProvider,
   chatPrismaProvider,
   chatWritePrismaProvider,
+  crmPrismaProvider,
+  crmWritePrismaProvider,
   filePrismaProvider,
   fileWritePrismaProvider,
   jobsPrismaProvider,
@@ -806,6 +810,31 @@ const DECLARING_MODULES: readonly ServerModuleDescriptor[] = [
 
     // ⚠ THE SAME ENGINE every module publishes into; a second one is a silent index.
     pubsubProvider: { provide: NOTE_PUBSUB, useValue: realtimePubSub() },
+  }),
+
+  /*
+   * The CRM — a workspace sub-app whose records are the ORGANIZATION's (#250,
+   * PLAN §13 2026-12-01): contacts, companies, who works where, and their
+   * phones, e-mails and addresses. Its one port that reads another module's
+   * table is names for the change log. The adapter is in ./crm/.
+   */
+  crmServerModule({
+    prismaProvider: crmPrismaProvider,
+    prismaWriteProvider: crmWritePrismaProvider,
+
+    // The organization's caps on contacts and companies, from the plan. Omitted, the declared defaults.
+    limitCheckerProvider: { provide: CRM_LIMIT_CHECKER, useExisting: PermissionsLimitChecker },
+
+    peopleDirectoryProvider: {
+      provide: CRM_PEOPLE_DIRECTORY,
+      inject: [PrismaService],
+      useFactory: (prisma: PrismaService) => new CrmPeopleDirectoryAdapter(prisma),
+    },
+
+    resolveActorId: (request: unknown) => resolvePrincipal(request)?.userId,
+
+    // ⚠ THE SAME ENGINE every module publishes into; a second one is a silent address book.
+    pubsubProvider: { provide: CRM_PUBSUB, useValue: realtimePubSub() },
   }),
 
   /*

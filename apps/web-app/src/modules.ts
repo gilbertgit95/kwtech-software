@@ -6,6 +6,7 @@ import { stockWebModule } from '@kwtech/module-basic-inventory/react';
 import { posWebModule } from '@kwtech/module-basic-pos/react';
 import { bookingWebModule } from '@kwtech/module-booking/react';
 import { chatWebModule } from '@kwtech/module-chat/react';
+import { crmWebModule } from '@kwtech/module-crm/react';
 import { fileWebModule } from '@kwtech/module-file-manager/react';
 import { jobsWebModule } from '@kwtech/module-jobs/react';
 import { composeApps, type WebModuleDescriptor } from '@kwtech/module-kit';
@@ -67,6 +68,8 @@ const FEATURE_MODULES: readonly WebModuleDescriptor[] = [
   queueWebModule({ wsUrl: process.env.NEXT_PUBLIC_WS_URL }),
   // Placeholder sub-apps: a key and a static screen each, so the Apps page runs more than one app.
   noteWebModule(),
+  // The CRM: the organization's contacts and companies, which the apps below pick people from (#250).
+  crmWebModule(),
   taskWebModule(),
   posWebModule(),
   // Stock: what is on the shelf, what each product uses up, deliveries, waste and stock takes — after the POS.

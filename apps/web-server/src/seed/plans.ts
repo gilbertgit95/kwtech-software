@@ -3,6 +3,7 @@ import { BOOKS_FEATURE } from '@kwtech/module-basic-bookkeeping';
 import { STOCK_FEATURE, STOCK_LIMIT } from '@kwtech/module-basic-inventory';
 import { POS_FEATURE, POS_LIMIT } from '@kwtech/module-basic-pos';
 import { BOOKING_FEATURE, BOOKING_LIMIT } from '@kwtech/module-booking';
+import { CRM_FEATURE, CRM_LIMIT } from '@kwtech/module-crm';
 import { FILE_FEATURE, FILE_LIMIT } from '@kwtech/module-file-manager';
 import { NOTE_FEATURE, NOTE_LIMIT } from '@kwtech/module-note';
 import { canPlanEntitle, FEATURE, LIMIT, type PlanDefinition } from '@kwtech/module-permissions';
@@ -161,6 +162,19 @@ const QUEUE = Object.values(QUEUE_FEATURE);
 const APPS_PAGE = Object.values(APP_HUB_FEATURE);
 
 /**
+ * The CRM, in EVERY tier including free (#250, decided 2026-12-01): the point
+ * of sale, the books, booking and stock pick every customer, borrower,
+ * investor and supplier from it, so a plan without it would break the apps it
+ * DID buy. Tiers differ only by how many contacts and companies they keep.
+ *
+ * ⚠ `createPlanIfAbsent` NEVER REWRITES A PLAN THAT EXISTS: an environment
+ * seeded before the CRM shipped needs an operator to add both keys and both
+ * caps to every plan on `/admin/plans`. Until then the CRM answers
+ * `not_entitled`, and says so.
+ */
+const CRM = Object.values(CRM_FEATURE);
+
+/**
  * Notes, sold in EVERY tier, Free included since issue #89: a team can try the
  * app on notes and tasks, which handle no money. All three keys are workspace
  * level.
@@ -311,6 +325,9 @@ interface AppCaps {
   fileSizeMb: number;
   /** MB: the room a workspace's files take together. */
   fileStorageMb: number;
+  /** Per ORGANIZATION, archived ones included. */
+  crmContacts: number;
+  crmCompanies: number;
 }
 
 /**
@@ -334,6 +351,8 @@ function appLimits(caps: AppCaps): Record<string, number> {
     [PRINT_LIMIT.agents]: caps.printAgents,
     [FILE_LIMIT.fileSize]: caps.fileSizeMb,
     [FILE_LIMIT.storage]: caps.fileStorageMb,
+    [CRM_LIMIT.contacts]: caps.crmContacts,
+    [CRM_LIMIT.companies]: caps.crmCompanies,
   };
 }
 
@@ -345,6 +364,7 @@ const EVERY_TIER = [
   ...OWN_BILLING,
   ...TEAMWORK,
   ...APPS_PAGE,
+  ...CRM,
 ];
 
 /** Every sub-app. Each paid tier sells all of them; only the numbers differ. */
@@ -387,6 +407,8 @@ const FREE: PlanDefinition = {
     [NOTE_LIMIT.notes]: 100,
     [TASK_LIMIT.boards]: 3,
     [TASK_LIMIT.tasks]: 300,
+    [CRM_LIMIT.contacts]: 200,
+    [CRM_LIMIT.companies]: 50,
   },
 };
 
@@ -419,6 +441,8 @@ const STARTER: PlanDefinition = {
       printAgents: 1,
       fileSizeMb: 25,
       fileStorageMb: 500,
+      crmContacts: 2_000,
+      crmCompanies: 500,
     }),
   },
 };
@@ -452,6 +476,8 @@ const PRO: PlanDefinition = {
       printAgents: 5,
       fileSizeMb: 100,
       fileStorageMb: 5_000,
+      crmContacts: 20_000,
+      crmCompanies: 5_000,
     }),
   },
 };
@@ -496,6 +522,8 @@ const ENTERPRISE: PlanDefinition = {
       printAgents: 20,
       fileSizeMb: 500,
       fileStorageMb: 50_000,
+      crmContacts: 200_000,
+      crmCompanies: 50_000,
     }),
   },
 };

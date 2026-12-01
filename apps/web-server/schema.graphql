@@ -2,6 +2,16 @@
 # THIS FILE WAS AUTOMATICALLY GENERATED (DO NOT MODIFY)
 # ------------------------------------------------------
 
+input AddCrmDetailInput {
+  companyContactId: String
+  companyId: String
+  contactId: String
+  kind: String!
+  label: String
+  primary: Boolean
+  value: String!
+}
+
 input AdjustStockInput {
   clientId: String!
   note: String
@@ -582,6 +592,20 @@ type ChatPresence {
   userId: String!
 }
 
+input CreateCrmCompanyInput {
+  details: [CrmDetailInput!]
+  name: String!
+  note: String
+}
+
+input CreateCrmContactInput {
+  companyId: String
+  details: [CrmDetailInput!]
+  name: String!
+  note: String
+  title: String
+}
+
 input CreateNoteInput {
   body: String
   color: String
@@ -611,6 +635,195 @@ input CreateTaskInput {
   labels: [String!]
   priority: String
   scheduledOn: String
+  title: String!
+}
+
+type CrmChange {
+  actorId: String!
+  actorName: String
+  createdAt: String!
+  field: String!
+  fromValue: String
+  id: String!
+  subject: String!
+  subjectId: String!
+  toValue: String
+}
+
+type CrmCompany {
+  archivedAt: String
+  contacts: [CrmCompanyMember!]!
+  createdAt: String!
+  details: [CrmDetail!]!
+  duplicates: [CrmCompanyDuplicate!]!
+  id: String!
+  name: String!
+  nameHistory: [CrmNamePeriod!]!
+  note: String!
+  updatedAt: String!
+  version: Int!
+}
+
+type CrmCompanyContactPage {
+  items: [CrmCompanyContactRow!]!
+  nextCursor: String
+}
+
+type CrmCompanyContactRow {
+  archivedAt: String
+  companyArchived: Boolean!
+  companyId: String!
+  companyName: String!
+  contactArchived: Boolean!
+  contactId: String!
+  contactName: String!
+  email: String
+  id: String!
+  phone: String
+  title: String!
+  version: Int!
+}
+
+type CrmCompanyDuplicate {
+  archived: Boolean!
+  companyId: String!
+  email: String
+  name: String!
+  phone: String
+  reasons: [String!]!
+}
+
+type CrmCompanyMember {
+  archivedAt: String
+  contactArchived: Boolean!
+  contactId: String!
+  contactName: String!
+  details: [CrmDetail!]!
+  id: String!
+  title: String!
+  version: Int!
+}
+
+type CrmCompanyPage {
+  items: [CrmCompanySummary!]!
+  nextCursor: String
+}
+
+type CrmCompanySummary {
+  archivedAt: String
+  contactCount: Int!
+  email: String
+  id: String!
+  name: String!
+  phone: String
+}
+
+type CrmContact {
+  archivedAt: String
+  companies: [CrmContactCompany!]!
+  createdAt: String!
+  details: [CrmDetail!]!
+  duplicates: [CrmContactDuplicate!]!
+  entries: [CrmPickEntry!]!
+  id: String!
+  name: String!
+  nameHistory: [CrmNamePeriod!]!
+  note: String!
+  updatedAt: String!
+  version: Int!
+}
+
+type CrmContactCompany {
+  archivedAt: String
+  companyArchived: Boolean!
+  companyId: String!
+  companyName: String!
+  details: [CrmDetail!]!
+  id: String!
+  title: String!
+  version: Int!
+}
+
+type CrmContactDuplicate {
+  archived: Boolean!
+  contactId: String!
+  entries: [CrmPickEntry!]!
+  name: String!
+  reasons: [String!]!
+}
+
+type CrmContactPage {
+  items: [CrmContactSummary!]!
+  nextCursor: String
+}
+
+type CrmContactSummary {
+  archivedAt: String
+  companies: [String!]!
+  email: String
+  id: String!
+  name: String!
+  phone: String
+}
+
+type CrmDetail {
+  archivedAt: String
+  id: String!
+  kind: String!
+  label: String!
+  primary: Boolean!
+  value: String!
+  version: Int!
+}
+
+input CrmDetailInput {
+  kind: String!
+  label: String
+  primary: Boolean
+  value: String!
+}
+
+input CrmDetailProbeInput {
+  kind: String!
+  value: String!
+}
+
+input CrmDuplicateProbeInput {
+  details: [CrmDetailProbeInput!]
+  excludeId: String
+  kind: String!
+  name: String!
+}
+
+type CrmDuplicates {
+  companies: [CrmCompanyDuplicate!]!
+  contacts: [CrmContactDuplicate!]!
+}
+
+type CrmEvent {
+  actorId: String
+  companyId: String
+  contactId: String
+  id: String
+  kind: String!
+  subject: String
+}
+
+type CrmNamePeriod {
+  name: String!
+  since: String
+  until: String
+}
+
+type CrmPickEntry {
+  companyContactId: String
+  companyId: String
+  companyName: String
+  contactId: String!
+  contactName: String!
+  email: String
+  label: String!
+  phone: String
   title: String!
 }
 
@@ -822,6 +1035,7 @@ type Mutation {
   abandonStockTake(organizationId: String!, takeId: String!, workspaceId: String!): StockTake!
   acceptInvitation(token: String!): PermissionWriteResult!
   addBookingException(input: BookingExceptionInput!, organizationId: String!, workspaceId: String!): BookingException!
+  addCrmDetail(input: AddCrmDetailInput!, organizationId: String!, workspaceId: String!): CrmDetail!
   addMember(organizationId: String!, userId: String!): PermissionWriteResult!
   addPosOrderLine(itemId: String!, orderId: String!, organizationId: String!, quantity: Int!, variantId: String, version: Int!, workspaceId: String!): PosOrder!
   addTaskChecklistItem(organizationId: String!, taskId: String!, text: String!, workspaceId: String!): Task!
@@ -856,6 +1070,8 @@ type Mutation {
   confirmStockTake(organizationId: String!, takeId: String!, workspaceId: String!): StockTake!
   createBackup: BackupFile!
   createBookingAppointment(input: BookingAppointmentInput!, organizationId: String!, workspaceId: String!): BookingAppointment!
+  createCrmCompany(input: CreateCrmCompanyInput!, organizationId: String!, workspaceId: String!): CrmCompany!
+  createCrmContact(input: CreateCrmContactInput!, organizationId: String!, workspaceId: String!): CrmContact!
   createNote(input: CreateNoteInput!, organizationId: String!, workspaceId: String!): Note!
   createOrganization(description: String, key: String!, name: String!): PermissionWriteResult!
   createPlan(input: PlanDraftInput!): PermissionPlanDetail!
@@ -896,6 +1112,7 @@ type Mutation {
   leaveChat(conversationId: String!): Boolean!
   leaveOrganization(organizationId: String!): PermissionWriteResult!
   lendBooksMoney(input: LendBooksMoneyInput!, organizationId: String!, workspaceId: String!): BooksLoan!
+  linkCrmCompanyContact(companyId: String!, contactId: String!, organizationId: String!, title: String, workspaceId: String!): CrmCompanyContactRow!
   markAllNotificationsRead(before: String!): Int!
   markBookingAppointment(appointmentId: String!, organizationId: String!, status: String!, workspaceId: String!): BookingAppointment!
   markChatRead(conversationId: String!, messageId: String!): Boolean!
@@ -991,6 +1208,10 @@ type Mutation {
   setChatAvailability(availability: String!, forMinutes: Int): ChatMyAvailability!
   setChatBlocked(blocked: Boolean!, userId: String!): Boolean!
   setChatParticipantRole(conversationId: String!, role: String!, userId: String!): Boolean!
+  setCrmCompanyArchived(archived: Boolean!, companyId: String!, expectedVersion: Int!, organizationId: String!, workspaceId: String!): CrmCompany!
+  setCrmCompanyContactArchived(archived: Boolean!, companyContactId: String!, expectedVersion: Int!, organizationId: String!, workspaceId: String!): CrmCompanyContactRow!
+  setCrmContactArchived(archived: Boolean!, contactId: String!, expectedVersion: Int!, organizationId: String!, workspaceId: String!): CrmContact!
+  setCrmDetailArchived(archived: Boolean!, detailId: String!, expectedVersion: Int!, organizationId: String!, workspaceId: String!): CrmDetail!
   setFileSettings(organizationId: String!, retentionHours: Int!, workspaceId: String!): FileSettings!
   setFileSharing(fileId: String!, organizationId: String!, sharedWith: [String!]!, visibility: String!, workspaceId: String!): FileEntry!
   setJobProcessSchedule(processKey: String!, schedule: JobScheduleInput!): JobProcess!
@@ -1049,6 +1270,10 @@ type Mutation {
   unarchiveNotifications(ids: [String!]!): Int!
   unshareWorkspace(organizationId: String!, userId: String!, workspaceId: String!): PermissionWriteResult!
   updateBookingAppointmentDetails(appointmentId: String!, input: BookingAppointmentDetailsInput!, organizationId: String!, workspaceId: String!): BookingAppointment!
+  updateCrmCompany(companyId: String!, expectedVersion: Int!, input: UpdateCrmRecordInput!, organizationId: String!, workspaceId: String!): CrmCompany!
+  updateCrmCompanyContact(companyContactId: String!, expectedVersion: Int!, organizationId: String!, title: String!, workspaceId: String!): CrmCompanyContactRow!
+  updateCrmContact(contactId: String!, expectedVersion: Int!, input: UpdateCrmRecordInput!, organizationId: String!, workspaceId: String!): CrmContact!
+  updateCrmDetail(detailId: String!, expectedVersion: Int!, input: UpdateCrmDetailInput!, organizationId: String!, workspaceId: String!): CrmDetail!
   updateMyDisplay(input: UpdateDisplayInput!): DisplayPreferences!
   updateNote(expectedVersion: Int!, input: UpdateNoteInput!, noteId: String!, organizationId: String!, workspaceId: String!): Note!
   updateOrganization(description: String, key: String!, name: String!, organizationId: String!): PermissionWriteResult!
@@ -2476,6 +2701,13 @@ type Query {
   chatMessages(conversationId: String!, cursor: String, limit: Int): ChatMessagePage!
   chatMyAvailability: ChatMyAvailability!
   chatPresence(userIds: [String!]!): [ChatPresence!]!
+  crmChanges(companyId: String, contactId: String, organizationId: String!, workspaceId: String!): [CrmChange!]!
+  crmCompanies(archived: Boolean, cursor: String, limit: Int, organizationId: String!, search: String, workspaceId: String!): CrmCompanyPage!
+  crmCompany(companyId: String!, organizationId: String!, workspaceId: String!): CrmCompany
+  crmCompanyContacts(archived: Boolean, cursor: String, limit: Int, organizationId: String!, search: String, workspaceId: String!): CrmCompanyContactPage!
+  crmContact(contactId: String!, organizationId: String!, workspaceId: String!): CrmContact
+  crmContacts(archived: Boolean, cursor: String, limit: Int, organizationId: String!, search: String, workspaceId: String!): CrmContactPage!
+  crmPossibleDuplicates(input: CrmDuplicateProbeInput!, organizationId: String!, workspaceId: String!): CrmDuplicates!
   fileSettings(organizationId: String!, workspaceId: String!): FileSettings!
   fileShareableMembers(organizationId: String!, workspaceId: String!): [FilePerson!]!
   files(organizationId: String!, workspaceId: String!): [FileEntry!]!
@@ -3164,6 +3396,7 @@ type Subscription {
   bookingEvents(organizationId: String!, workspaceId: String!): BookingEvent!
   booksEvents(organizationId: String!, workspaceId: String!): BooksEvent!
   chatEvents(since: String): ChatEvent!
+  crmEvents(organizationId: String!, workspaceId: String!): CrmEvent!
   fileEvents(organizationId: String!, workspaceId: String!): FileEvent!
   noteEvents(organizationId: String!, workspaceId: String!): NoteEvent!
   notificationEvents: NotificationEvent!
@@ -3319,6 +3552,17 @@ type TaskSettings {
 input TaskSettingsInput {
   lastBoardId: String
   view: String!
+}
+
+input UpdateCrmDetailInput {
+  label: String
+  primary: Boolean
+  value: String
+}
+
+input UpdateCrmRecordInput {
+  name: String
+  note: String
 }
 
 input UpdateDisplayInput {

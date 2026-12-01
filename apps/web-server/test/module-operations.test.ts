@@ -8,6 +8,7 @@ import { STOCK_OPERATIONS } from '@kwtech/module-basic-inventory';
 import { POS_OPERATIONS } from '@kwtech/module-basic-pos';
 import { BOOKING_OPERATIONS } from '@kwtech/module-booking';
 import { CHAT_OPERATIONS } from '@kwtech/module-chat';
+import { CRM_OPERATIONS } from '@kwtech/module-crm';
 import { FILE_OPERATIONS } from '@kwtech/module-file-manager';
 import { JOBS_OPERATIONS } from '@kwtech/module-jobs';
 import { LOCAL_NETWORK_OPERATIONS } from '@kwtech/module-local-network';
@@ -75,6 +76,7 @@ const MODULE_OPERATIONS: Record<string, Record<string, string>> = {
   notification: NOTIFICATION_OPERATIONS,
   app_hub: APP_HUB_OPERATIONS,
   note: NOTE_OPERATIONS,
+  crm: CRM_OPERATIONS,
   'platform-billing': PLATFORM_BILLING_OPERATIONS,
   print: PRINT_OPERATIONS,
   studio: STUDIO_OPERATIONS,
