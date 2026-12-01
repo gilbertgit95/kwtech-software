@@ -38,4 +38,18 @@ export class StockEventPublisher {
       this.logger.error(`The till could not be told that stock changed: ${(error as Error).message}`);
     }
   }
+
+  /**
+   * A supplier changed in the CRM (#255): every workspace of the organization
+   * re-reads the names its stock screens show. Told by the app's CRM
+   * listener, after the CRM's commit; it carries no names.
+   */
+  async contactsChanged(organizationId: string, actorId: string): Promise<void> {
+    const event: StockEvent = { organizationId, workspaceId: null, change: 'contacts', actorId };
+    try {
+      await (this.pubsub ?? NULL_STOCK_PUBSUB).publish(STOCK_EVENT.changed, event);
+    } catch (error) {
+      this.logger.error(`A stock event could not be published: ${(error as Error).message}`);
+    }
+  }
 }

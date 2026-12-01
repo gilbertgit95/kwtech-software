@@ -20,8 +20,10 @@ export const STOCK_EVENT = {
  *   stock — on hand moved (a delivery, a sale, a waste, a count)
  *   setup — items, categories or lists changed
  *   take  — a stock take was started, typed into, confirmed or abandoned
+ *   contacts — a supplier changed in the CRM (#255): names reload. Sent for
+ *           the whole ORGANIZATION (`workspaceId` null).
  */
-export type StockChange = 'stock' | 'setup' | 'take';
+export type StockChange = 'stock' | 'setup' | 'take' | 'contacts';
 
 /**
  * One change, as it travels.
@@ -31,7 +33,8 @@ export type StockChange = 'stock' | 'setup' | 'take';
  */
 export interface StockEvent {
   organizationId: string;
-  workspaceId: string;
+  /** Null: every workspace of the organization — only ever for `contacts` (a CRM change). */
+  workspaceId: string | null;
   change: StockChange;
   /** Who did it, so a screen can tell its own change coming back. Null for a sale another module reported. */
   actorId: string | null;
@@ -39,7 +42,10 @@ export interface StockEvent {
 
 /** Whether an event is for a subscriber in this workspace. Stock is the workspace's, so that is the whole filter. */
 export function isStockEventFor(event: StockEvent, viewer: { organizationId: string; workspaceId: string }): boolean {
-  return event.organizationId === viewer.organizationId && event.workspaceId === viewer.workspaceId;
+  if (event.organizationId !== viewer.organizationId) return false;
+  // ⚠ Organization-wide ONLY for a CRM change: anything else with no workspace reaches nobody (fail closed).
+  if (event.workspaceId === null) return event.change === 'contacts';
+  return event.workspaceId === viewer.workspaceId;
 }
 
 /**

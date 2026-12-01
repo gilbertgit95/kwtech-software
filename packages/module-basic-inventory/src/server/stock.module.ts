@@ -10,12 +10,14 @@ import {
   STOCK_PUBSUB,
   STOCK_SALE_FEED,
   STOCK_SOURCE_CATALOGUE,
+  STOCK_SUPPLIER_DIRECTORY,
 } from './stock.tokens.js';
 import { StockCatalogueService } from './stock-catalogue.service.js';
 import { StockCatchUpProcess } from './stock-catch-up.process.js';
 import { StockDirectoryService } from './stock-directory.service.js';
 import { StockIntakeService } from './stock-intake.service.js';
 import { StockMoveService } from './stock-move.service.js';
+import { StockSupplierService } from './stock-supplier.service.js';
 import { StockTakeService } from './stock-take.service.js';
 
 const SERVICES = [
@@ -23,6 +25,7 @@ const SERVICES = [
   StockEventPublisher,
   StockCatalogueService,
   StockMoveService,
+  StockSupplierService,
   StockTakeService,
   StockIntakeService,
   StockCatchUpProcess,
@@ -55,6 +58,7 @@ export class StockModule {
       [options.saleFeedProvider, STOCK_SALE_FEED],
       [options.changeListenerProvider, STOCK_CHANGE_LISTENER],
       [options.pubsubProvider, STOCK_PUBSUB],
+      [options.supplierDirectoryProvider, STOCK_SUPPLIER_DIRECTORY],
     ];
     for (const [provider, token] of optional) {
       providers.push(provider ? (provider as Provider) : { provide: token, useValue: undefined });

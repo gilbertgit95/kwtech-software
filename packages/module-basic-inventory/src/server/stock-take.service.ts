@@ -8,6 +8,7 @@ import { refusalError, unwrap } from './stock.errors.js';
 import { StockEventPublisher } from './stock.events.js';
 import { readOnHand, STOCK_READ_MAX } from './stock.lookup.js';
 import type { InScope, StockTakeRow, StockTransaction, StockWriteClient } from './stock.repository.js';
+import { NO_CRM_SUPPLIER } from './stock.repository.js';
 import { STOCK_PRISMA_WRITE } from './stock.tokens.js';
 import { renderTake } from './stock.views.js';
 import { StockDirectoryService } from './stock-directory.service.js';
@@ -153,6 +154,7 @@ export class StockTakeService {
             reason: null,
             note: null,
             supplier: null,
+            ...NO_CRM_SUPPLIER,
             reference: null,
             clientId: null,
             createdById: actorId,

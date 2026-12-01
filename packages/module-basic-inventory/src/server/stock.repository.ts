@@ -81,6 +81,11 @@ export interface StockMoveRow extends InScope {
   note: string | null;
   supplier: string | null;
   reference: string | null;
+  /** The supplier as a CRM reference (#255); null when typed or none. */
+  crmContactId: string | null;
+  crmCompanyId: string | null;
+  crmDetailId: string | null;
+  supplierCompanyName: string | null;
   clientId: string | null;
   createdById: string | null;
   createdAt: Date;
@@ -101,9 +106,21 @@ export interface StockMoveFields extends InScope {
   note: string | null;
   supplier: string | null;
   reference: string | null;
+  crmContactId: string | null;
+  crmCompanyId: string | null;
+  crmDetailId: string | null;
+  supplierCompanyName: string | null;
   clientId: string | null;
   createdById: string | null;
 }
+
+/** A movement with no supplier from the CRM (#255): everything but a receipt with one picked. */
+export const NO_CRM_SUPPLIER = {
+  crmContactId: null,
+  crmCompanyId: null,
+  crmDetailId: null,
+  supplierCompanyName: null,
+} as const;
 
 export type StockTakeStatus = 'open' | 'confirmed' | 'abandoned';
 
@@ -145,6 +162,8 @@ export interface StockMoveWhere extends InScope {
   sourceLineId?: string;
   clientId?: string;
   kind?: { in: StockMoveKind[] };
+  /** The picker's recently used suppliers (#255). */
+  crmContactId?: { not: null };
   OR?: Array<{ createdAt: { lt: Date } } | { createdAt: Date; id: { lt: string } }>;
 }
 

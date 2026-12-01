@@ -33,6 +33,13 @@ input AddPosContactInput {
   phone: String
 }
 
+input AddStockSupplierInput {
+  companyName: String
+  email: String
+  name: String!
+  phone: String
+}
+
 input AdjustStockInput {
   clientId: String!
   note: String
@@ -1168,6 +1175,7 @@ type Mutation {
   addMember(organizationId: String!, userId: String!): PermissionWriteResult!
   addPosContact(input: AddPosContactInput!, organizationId: String!, workspaceId: String!): PosContactEntry!
   addPosOrderLine(itemId: String!, orderId: String!, organizationId: String!, quantity: Int!, variantId: String, version: Int!, workspaceId: String!): PosOrder!
+  addStockSupplier(input: AddStockSupplierInput!, organizationId: String!, workspaceId: String!): StockContactEntry!
   addTaskChecklistItem(organizationId: String!, taskId: String!, text: String!, workspaceId: String!): Task!
   addTaskColumn(afterColumnId: String, boardId: String!, done: Boolean, name: String!, organizationId: String!, workspaceId: String!): TaskBoard!
   addTaskComment(body: String!, organizationId: String!, taskId: String!, workspaceId: String!): TaskComment!
@@ -2966,6 +2974,8 @@ type Query {
   stockItems(includeArchived: Boolean, organizationId: String!, workspaceId: String!): StockOverview!
   stockMoves(cursor: String, organizationId: String!, stockItemId: String!, workspaceId: String!): StockMoves!
   stockSourceItems(organizationId: String!, workspaceId: String!): [StockSourceItem!]!
+  stockSupplierDuplicates(input: AddStockSupplierInput!, organizationId: String!, workspaceId: String!): [StockContactDuplicate!]!
+  stockSuppliers(organizationId: String!, search: String, workspaceId: String!): [StockContactGroup!]!
   stockTake(organizationId: String!, takeId: String!, workspaceId: String!): StockTake!
   stockTakes(organizationId: String!, workspaceId: String!): [StockTake!]!
   studioCalibrations(organizationId: String!, workspaceId: String!): [StudioCalibration!]!
@@ -3126,6 +3136,9 @@ type QueueWindow {
 
 input ReceiveStockInput {
   clientId: String!
+  crmCompanyId: String
+  crmContactId: String
+  crmDetailId: String
   opening: Boolean
   quantity: Int!
   reference: String
@@ -3264,6 +3277,39 @@ type StockCategory {
   sortOrder: Int!
 }
 
+type StockContactDetail {
+  id: String!
+  kind: String!
+  label: String!
+  primary: Boolean!
+  value: String!
+}
+
+type StockContactDuplicate {
+  contactId: String!
+  entries: [StockContactEntry!]!
+  name: String!
+  reasons: [String!]!
+}
+
+type StockContactEntry {
+  companyId: String
+  companyName: String
+  contactId: String!
+  contactName: String!
+  details: [StockContactDetail!]!
+  email: String
+  label: String!
+  phone: String
+  title: String!
+}
+
+type StockContactGroup {
+  contactId: String!
+  entries: [StockContactEntry!]!
+  name: String!
+}
+
 type StockEvent {
   actorId: String
   kind: String!
@@ -3289,6 +3335,8 @@ type StockMove {
   createdAt: String!
   createdById: String
   createdByName: String
+  crmCompanyId: String
+  crmContactId: String
   id: String!
   kind: String!
   note: String
@@ -3298,6 +3346,9 @@ type StockMove {
   sourceKey: String
   stockItemId: String!
   supplier: String
+  supplierCompanyName: String
+  supplierNow: StockSupplierNow
+  supplierNowUnavailable: Boolean!
   takeId: String
   unitCost: Int
   wasteRefLabel: String
@@ -3331,6 +3382,13 @@ type StockSourceItem {
 input StockSourcePickInput {
   itemId: String!
   variantId: String
+}
+
+type StockSupplierNow {
+  archived: Boolean!
+  companyName: String
+  contact: String
+  name: String!
 }
 
 type StockTake {

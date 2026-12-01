@@ -120,6 +120,114 @@ export class StockOverviewType {
   hasSource!: boolean;
 }
 
+// ── suppliers: the CRM's contacts (#255) ────────────────────────────────────
+
+/** What a picked supplier reads as TODAY in the CRM. */
+@ObjectType('StockSupplierNow')
+export class StockSupplierNowType {
+  @Field()
+  name!: string;
+
+  @Field(() => String, { nullable: true })
+  companyName!: string | null;
+
+  @Field(() => String, { nullable: true })
+  contact!: string | null;
+
+  @Field()
+  archived!: boolean;
+}
+
+@ObjectType('StockContactDetail')
+export class StockContactDetailType {
+  @Field()
+  id!: string;
+
+  @Field()
+  kind!: string;
+
+  @Field()
+  value!: string;
+
+  @Field()
+  label!: string;
+
+  @Field()
+  primary!: boolean;
+}
+
+@ObjectType('StockContactEntry')
+export class StockContactEntryType {
+  @Field()
+  contactId!: string;
+
+  @Field()
+  contactName!: string;
+
+  @Field(() => String, { nullable: true })
+  companyId!: string | null;
+
+  @Field(() => String, { nullable: true })
+  companyName!: string | null;
+
+  @Field()
+  title!: string;
+
+  @Field()
+  label!: string;
+
+  @Field(() => String, { nullable: true })
+  phone!: string | null;
+
+  @Field(() => String, { nullable: true })
+  email!: string | null;
+
+  @Field(() => [StockContactDetailType])
+  details!: StockContactDetailType[];
+}
+
+@ObjectType('StockContactGroup')
+export class StockContactGroupType {
+  @Field()
+  contactId!: string;
+
+  @Field()
+  name!: string;
+
+  @Field(() => [StockContactEntryType])
+  entries!: StockContactEntryType[];
+}
+
+@ObjectType('StockContactDuplicate')
+export class StockContactDuplicateType {
+  @Field()
+  contactId!: string;
+
+  @Field()
+  name!: string;
+
+  @Field(() => [String])
+  reasons!: string[];
+
+  @Field(() => [StockContactEntryType])
+  entries!: StockContactEntryType[];
+}
+
+@InputType('AddStockSupplierInput')
+export class AddStockSupplierInputType {
+  @Field()
+  name!: string;
+
+  @Field(() => String, { nullable: true })
+  phone?: string | null;
+
+  @Field(() => String, { nullable: true })
+  email?: string | null;
+
+  @Field(() => String, { nullable: true })
+  companyName?: string | null;
+}
+
 @ObjectType('StockMove')
 export class StockMoveType {
   @Field()
@@ -144,8 +252,26 @@ export class StockMoveType {
   @Field(() => String, { nullable: true })
   note!: string | null;
 
+  /** AT THE TIME: the CRM's name when a supplier was picked (#255), or the text typed. */
   @Field(() => String, { nullable: true })
   supplier!: string | null;
+
+  @Field(() => String, { nullable: true })
+  supplierCompanyName!: string | null;
+
+  /** The supplier in the CRM; null when typed or none. */
+  @Field(() => String, { nullable: true })
+  crmContactId!: string | null;
+
+  @Field(() => String, { nullable: true })
+  crmCompanyId!: string | null;
+
+  /** TODAY, from the CRM. Null when not picked, and when the CRM cannot be reached. */
+  @Field(() => StockSupplierNowType, { nullable: true })
+  supplierNow!: StockSupplierNowType | null;
+
+  @Field()
+  supplierNowUnavailable!: boolean;
 
   @Field(() => String, { nullable: true })
   reference!: string | null;
@@ -320,8 +446,19 @@ export class ReceiveStockInputType {
   @Field(() => Int, { nullable: true })
   unitCost?: number | null;
 
+  /** Typed, for a supplier who is not in the CRM. A CRM pick below wins over it. */
   @Field(() => String, { nullable: true })
   supplier?: string | null;
+
+  /** A supplier picked from the CRM (#255), with the company for "Mark (Company A)" and the number picked. */
+  @Field(() => String, { nullable: true })
+  crmContactId?: string | null;
+
+  @Field(() => String, { nullable: true })
+  crmCompanyId?: string | null;
+
+  @Field(() => String, { nullable: true })
+  crmDetailId?: string | null;
 
   @Field(() => String, { nullable: true })
   reference?: string | null;

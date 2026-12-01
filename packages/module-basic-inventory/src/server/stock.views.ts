@@ -1,3 +1,4 @@
+import { CONTACT_LOOKUP_EMPTY, type ContactLookup, contactNowOf } from '@kwtech/module-kit';
 import { stockLevel } from '../domain/levels.js';
 import { stockValueAtCost } from '../domain/quantities.js';
 import type {
@@ -18,6 +19,7 @@ import type {
   StockTakeRow,
   StockUseRow,
 } from './stock.repository.js';
+import { stockSupplierRef } from './stock-supplier.service.js';
 
 /** Who someone is, by id. Missing means the directory does not know them. */
 export type StockNames = ReadonlyMap<string, string>;
@@ -58,7 +60,12 @@ export function renderUse(row: StockUseRow): StockUseView {
   };
 }
 
-export function renderMove(row: StockMoveRow, names: StockNames = new Map()): StockMoveView {
+export function renderMove(
+  row: StockMoveRow,
+  names: StockNames = new Map(),
+  suppliers: ContactLookup = CONTACT_LOOKUP_EMPTY,
+): StockMoveView {
+  const { now, unavailable } = contactNowOf(stockSupplierRef(row), suppliers);
   return {
     id: row.id,
     stockItemId: row.stockItemId,
@@ -68,6 +75,11 @@ export function renderMove(row: StockMoveRow, names: StockNames = new Map()): St
     reason: row.reason,
     note: row.note,
     supplier: row.supplier,
+    supplierCompanyName: row.supplierCompanyName,
+    crmContactId: row.crmContactId,
+    crmCompanyId: row.crmCompanyId,
+    supplierNow: now,
+    supplierNowUnavailable: unavailable,
     reference: row.reference,
     sourceKey: row.sourceKey,
     wasteRefLabel: row.wasteRefLabel,

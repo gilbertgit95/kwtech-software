@@ -1,11 +1,13 @@
 'use client';
 
+import { ContactPicker, type ContactPickerValue } from '@kwtech/web-ui/react';
 import { useEffect, useRef, useState } from 'react';
 import { STOCK_ADJUST_REASONS, STOCK_WASTE_REASONS } from '../../domain/moves.js';
 import { parseStockQuantity, STOCK_UNITS } from '../../domain/quantities.js';
 import type { StockUnit } from '../../types.js';
 import type { StockCategoryView, StockItemView, StockOverviewView, StockSourceItemView } from '../../views.js';
 import { type StockContext, useStockAction } from '../use-stock.js';
+import { useStockSupplierPicker } from '../use-supplier-picker.js';
 import {
   type AdjustDraft,
   type ItemDraft,
@@ -307,10 +309,13 @@ export function ReceiveDialog({
     quantity: '',
     unitCost: '',
     supplier: '',
+    pick: null,
     reference: '',
     opening: false,
   };
   const [draft, setDraft] = useState<ReceiveDraft>(blank);
+  const [supplierPick, setSupplierPick] = useState<ContactPickerValue | null>(null);
+  const supplierPicker = useStockSupplierPicker(stock.client, stock.scope);
   const [errors, setErrors] = useState<Partial<Record<string, string>>>({});
   const action = useStockAction();
   const { dismissError } = action;
@@ -385,18 +390,47 @@ export function ReceiveDialog({
           )}
         </Field>
       </div>
+      {/*
+       * Who it came from (#255): a supplier from the CRM — "Mark (Personal)",
+       * "Mark (Company A)", or added on the spot — or, for one who is not in
+       * it, a name typed below. Both optional.
+       */}
+      <div className="flex flex-col gap-1">
+        <span className="text-sm font-medium">Supplier</span>
+        <ContactPicker
+          label="Supplier"
+          value={supplierPick}
+          onChange={(value) => {
+            setSupplierPick(value);
+            set({
+              pick: value
+                ? {
+                    crmContactId: value.entry.contactId,
+                    crmCompanyId: value.entry.companyId,
+                    crmDetailId: value.detailId,
+                  }
+                : null,
+            });
+          }}
+          search={supplierPicker.search}
+          adding={supplierPicker.adding}
+          placeholder="Optional: search the CRM"
+        />
+      </div>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Supplier" hint="Optional.">
-          {(id, describedBy) => (
-            <input
-              id={id}
-              aria-describedby={describedBy}
-              className={INPUT_CLASS}
-              value={draft.supplier}
-              onChange={(event) => set({ supplier: event.target.value })}
-            />
-          )}
-        </Field>
+        {supplierPick ? null : (
+          <Field label="Or type a supplier" hint="Optional: one who is not in the CRM.">
+            {(id, describedBy) => (
+              <input
+                id={id}
+                aria-describedby={describedBy}
+                className={INPUT_CLASS}
+                value={draft.supplier}
+                onChange={(event) => set({ supplier: event.target.value })}
+              />
+            )}
+          </Field>
+        )}
         <Field label="Reference" hint="Optional: a receipt or delivery number.">
           {(id, describedBy) => (
             <input

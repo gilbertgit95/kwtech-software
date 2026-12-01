@@ -7,8 +7,10 @@ import { StockCatchUpProcess } from '../src/server/stock-catch-up.process.js';
 import { StockDirectoryService } from '../src/server/stock-directory.service.js';
 import { StockIntakeService } from '../src/server/stock-intake.service.js';
 import { StockMoveService } from '../src/server/stock-move.service.js';
+import { StockSupplierService } from '../src/server/stock-supplier.service.js';
 import { StockTakeService } from '../src/server/stock-take.service.js';
 import { type FakeClient, fakeClient } from './fake-client.js';
+import { type FakeContacts, fakeContacts } from './fake-contacts.js';
 
 /** Shared set-up for the service suites. */
 
@@ -96,6 +98,8 @@ export function fixedFeed(events: StockSourceEvent[]): StockSaleFeed & { asked: 
 }
 
 export interface HarnessOptions {
+  /** The CRM (#255). Omitted: an in-memory one; `null`: the port is UNBOUND. */
+  crm?: FakeContacts | null;
   /** The POS's items. Omitted: the catalogue port is UNBOUND — there is no POS. */
   source?: StockSourceItem[] | null;
   /** The POS's feed. Omitted: UNBOUND. */
@@ -119,11 +123,13 @@ export function harness(options: HarnessOptions = {}) {
   });
   const source = options.source === null ? undefined : { itemsOf: async () => options.source ?? POS_ITEMS };
   const catalogue = new StockCatalogueService(prisma, events, options.limits, source);
-  const moves = new StockMoveService(prisma, events, directory);
+  const crm = options.crm === undefined ? fakeContacts() : options.crm;
+  const suppliers = new StockSupplierService(prisma, crm ?? undefined);
+  const moves = new StockMoveService(prisma, events, directory, suppliers);
   const takes = new StockTakeService(prisma, events, directory);
   const intake = new StockIntakeService(prisma, events);
   const catchUp = new StockCatchUpProcess(prisma, intake, options.feed);
-  return { prisma, pubsub, told, catalogue, moves, takes, intake, catchUp };
+  return { prisma, pubsub, told, crm, suppliers, catalogue, moves, takes, intake, catchUp };
 }
 
 let client = 0;

@@ -1,4 +1,4 @@
-import { declareScope, REQUIRED_SCOPE_METADATA, withCatchUp } from '@kwtech/module-kit';
+import { type ContactEntry, declareScope, REQUIRED_SCOPE_METADATA, withCatchUp } from '@kwtech/module-kit';
 import { Inject, Optional, SetMetadata } from '@nestjs/common';
 import { Args, Context, Int, Mutation, Query, Resolver, Subscription } from '@nestjs/graphql';
 import { refusalError, StockWriteError } from '../stock.errors.js';
@@ -7,13 +7,18 @@ import { isStockEventFor, NULL_STOCK_PUBSUB, STOCK_EVENT, type StockEvent, type 
 import { STOCK_OPTIONS, STOCK_PUBSUB } from '../stock.tokens.js';
 import { StockCatalogueService } from '../stock-catalogue.service.js';
 import { StockMoveService } from '../stock-move.service.js';
+import { StockSupplierService } from '../stock-supplier.service.js';
 import { StockTakeService } from '../stock-take.service.js';
 import {
+  AddStockSupplierInputType,
   AdjustStockInputType,
   ReceiveStockInputType,
   RecordStockWasteInputType,
   SaveStockItemInputType,
   StockCategoryType,
+  StockContactDuplicateType,
+  StockContactEntryType,
+  StockContactGroupType,
   StockEventType,
   StockItemType,
   StockMovesType,
@@ -52,6 +57,7 @@ export class StockResolver {
     private readonly catalogue: StockCatalogueService,
     private readonly moves: StockMoveService,
     private readonly takes: StockTakeService,
+    private readonly suppliers: StockSupplierService,
     @Inject(STOCK_OPTIONS) private readonly options: StockModuleOptions,
     /** Absent means not live: `stockEvents` sends `sync` and ends. */
     @Optional() @Inject(STOCK_PUBSUB) private readonly pubsub?: StockPubSub,
@@ -121,7 +127,52 @@ export class StockResolver {
     @Args('workspaceId') workspaceId: string,
     @Args('input', { type: () => ReceiveStockInputType }) input: ReceiveStockInputType,
   ): Promise<StockMoveType> {
-    return this.moves.receive({ organizationId, workspaceId }, this.actor(gql.req), { ...input });
+    const scope = { organizationId, workspaceId };
+    const { crmContactId, crmCompanyId, crmDetailId, ...typed } = input;
+    // Asked of the CRM BEFORE the movement's transaction: a slow CRM never holds the shelf.
+    const link = crmContactId
+      ? await this.suppliers.link(scope, {
+          contactId: crmContactId,
+          companyId: crmCompanyId ?? null,
+          detailId: crmDetailId ?? null,
+        })
+      : null;
+    return this.moves.receive(scope, this.actor(gql.req), typed, link);
+  }
+
+  // ── suppliers: the CRM's contacts (stock:receive) ────────────────────────
+
+  /** The supplier picker: CRM contacts by name, company, phone or e-mail; blank, the recently used suppliers. */
+  @Query(() => [StockContactGroupType], { name: 'stockSuppliers' })
+  async stockSuppliers(
+    @Args('organizationId') organizationId: string,
+    @Args('workspaceId') workspaceId: string,
+    @Args('search', { type: () => String, nullable: true }) search?: string | null,
+  ): Promise<StockContactGroupType[]> {
+    const groups = await this.suppliers.search({ organizationId, workspaceId }, search ?? '');
+    return groups.map((group) => ({ ...group, entries: group.entries.map(renderContactEntry) }));
+  }
+
+  @Query(() => [StockContactDuplicateType], { name: 'stockSupplierDuplicates' })
+  async stockSupplierDuplicates(
+    @Args('organizationId') organizationId: string,
+    @Args('workspaceId') workspaceId: string,
+    @Args('input', { type: () => AddStockSupplierInputType }) input: AddStockSupplierInputType,
+  ): Promise<StockContactDuplicateType[]> {
+    const found = await this.suppliers.duplicates({ organizationId, workspaceId }, { ...input });
+    return found.map((one) => ({ ...one, reasons: [...one.reasons], entries: one.entries.map(renderContactEntry) }));
+  }
+
+  /** A new CRM contact from the receive form, picked in the same step. Counted against the CRM's caps and throttle. */
+  @Mutation(() => StockContactEntryType, { name: 'addStockSupplier' })
+  async addStockSupplier(
+    @Context() gql: { req?: unknown },
+    @Args('organizationId') organizationId: string,
+    @Args('workspaceId') workspaceId: string,
+    @Args('input', { type: () => AddStockSupplierInputType }) input: AddStockSupplierInputType,
+  ): Promise<StockContactEntryType> {
+    const scope = { organizationId, workspaceId };
+    return renderContactEntry(await this.suppliers.add(scope, this.actor(gql.req), { ...input }));
   }
 
   @Mutation(() => StockMoveType, { name: 'adjustStock' })
@@ -325,4 +376,8 @@ export class StockResolver {
     if (!actorId) throw new StockWriteError('not_permitted', 'Not signed in');
     return actorId;
   }
+}
+
+function renderContactEntry(entry: ContactEntry): StockContactEntryType {
+  return { ...entry, details: entry.details.map((detail) => ({ ...detail })) };
 }

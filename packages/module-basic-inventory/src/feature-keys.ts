@@ -66,7 +66,15 @@ export const STOCK_FEATURE_REGISTRY: readonly FeatureContribution[] = [
     label: 'Receive and adjust stock',
     description: 'Record deliveries, correct stock with a reason, and record what was spoiled or damaged.',
     tags: ['stock'],
-    bindings: [op('Mutation.receiveStock'), op('Mutation.adjustStock'), op('Mutation.recordStockWaste')],
+    bindings: [
+      op('Mutation.receiveStock'),
+      op('Mutation.adjustStock'),
+      op('Mutation.recordStockWaste'),
+      /* A delivery's supplier is a CRM contact (#255): picking and adding one is part of receiving — this key. */
+      op('Query.stockSuppliers'),
+      op('Query.stockSupplierDuplicates'),
+      op('Mutation.addStockSupplier'),
+    ],
   },
   {
     key: STOCK_FEATURE.manage,

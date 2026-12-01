@@ -41,6 +41,7 @@ import {
 } from '../view/labels.js';
 import { filterItems, levelFill, plural, type StockFilter, stockSummary } from '../view/lists.js';
 import { formatPeso } from '../view/money.js';
+import { supplierText } from '../view/supplier.js';
 import { buttonClass, IconButton, INPUT_CLASS } from './controls.js';
 import { AdjustDialog, CreateFromPosDialog, ItemDialog, ReceiveDialog, WasteDialog } from './dialogs.js';
 import { Alert, Callout, EmptyState, Meter, RowButton, StatCard, StatusChip, Tabs } from './layout.js';
@@ -666,7 +667,7 @@ function History({ stock, item, timeZone }: { stock: StockContext; item: StockIt
                 </span>
                 <span className="text-xs text-muted-foreground">
                   {whenText(move.createdAt, timeZone)} · {whoText(move)}
-                  {move.supplier ? ` · ${move.supplier}` : ''}
+                  {supplierText(move) ? ` · ${supplierText(move)}` : ''}
                   {move.reference ? ` · ref ${move.reference}` : ''}
                   {move.unitCost === null ? '' : ` · ${formatPeso(move.unitCost)} each`}
                 </span>
