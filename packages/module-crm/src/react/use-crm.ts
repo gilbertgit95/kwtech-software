@@ -29,7 +29,14 @@ export type CrmPane =
   | { kind: 'none' }
   | { kind: 'contact'; id: string }
   | { kind: 'company'; id: string }
-  | { kind: 'new_contact'; companyId: string | null; companyName: string | null; seed: string }
+  | {
+      kind: 'new_contact';
+      companyId: string | null;
+      companyName: string | null;
+      /** The company's country (#268), so the person starts there. */
+      companyCountry?: string | null;
+      seed: string;
+    }
   | { kind: 'new_company'; seed: string };
 
 export interface CrmLists {

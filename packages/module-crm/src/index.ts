@@ -6,6 +6,7 @@
  * halves import these rather than restating them.
  */
 
+export * from './domain/countries.js';
 export * from './domain/details.js';
 export * from './domain/directory.js';
 export * from './domain/duplicates.js';
@@ -13,6 +14,7 @@ export * from './domain/entries.js';
 export * from './domain/events.js';
 export * from './domain/history.js';
 export * from './domain/names.js';
+export * from './domain/profile.js';
 export * from './domain/refusals.js';
 export * from './domain/search.js';
 export * from './feature-keys.js';

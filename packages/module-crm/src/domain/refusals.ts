@@ -1,5 +1,6 @@
 import type { CrmRefusal } from '../types.js';
 import { CRM_NAME_MAX, CRM_NOTE_MAX, CRM_TITLE_MAX } from './names.js';
+import { CRM_COMPANY_NUMBER_MAX, CRM_NICKNAME_MAX } from './profile.js';
 
 /**
  * Every refusal's sentence, as the screen shows it: why, and what to do next.
@@ -27,6 +28,11 @@ export const CRM_REFUSAL_MESSAGES: Readonly<Record<CrmRefusal, string>> = {
   invalid_name: `A name is needed, at most ${CRM_NAME_MAX} characters, with no invisible formatting.`,
   invalid_note: `A note can be at most ${CRM_NOTE_MAX} characters.`,
   invalid_title: `A title can be at most ${CRM_TITLE_MAX} characters.`,
+  invalid_country: 'Pick the country from the list, or leave it empty.',
+  invalid_nickname: `A nickname can be at most ${CRM_NICKNAME_MAX} characters, with no invisible formatting.`,
+  invalid_birthday:
+    'That day does not exist. Pick a day and a month; the year is optional and cannot be in the future.',
+  invalid_company_number: `An org number or TIN is at most ${CRM_COMPANY_NUMBER_MAX} letters and digits; spaces, dashes, dots and slashes are fine.`,
   invalid_detail: 'One of the details could not be kept. Check the line marked under it.',
   invalid_owner: 'A detail belongs to the person, the person at a company, or the company — exactly one.',
   already_linked: 'That person is already linked to that company.',

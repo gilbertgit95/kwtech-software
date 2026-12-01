@@ -3,6 +3,7 @@
 import { useDebouncedValue } from '@kwtech/web-ui/react';
 import { Copy } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { crmCountryName } from '../../domain/countries.js';
 import { crmEntryHint } from '../../domain/entries.js';
 import type {
   CrmClient,
@@ -27,21 +28,28 @@ export function useDuplicateHints(
   kind: 'contact' | 'company',
   name: string,
   details: ReadonlyArray<{ kind: string; value: string }>,
+  /** A company's country, org number and TIN (#268): they tell same-named companies apart, and find renamed ones. */
+  company: { countryCode: string | null; registrationNumber: string; taxId: string } | null = null,
 ): { contacts: CrmContactDuplicateView[]; companies: CrmCompanyDuplicateView[] } {
-  const probe = useDebouncedValue(JSON.stringify({ name: name.trim(), details }), HINT_DEBOUNCE_MS);
+  const probe = useDebouncedValue(JSON.stringify({ name: name.trim(), details, company }), HINT_DEBOUNCE_MS);
   const [found, setFound] = useState<{ contacts: CrmContactDuplicateView[]; companies: CrmCompanyDuplicateView[] }>({
     contacts: [],
     companies: [],
   });
   useEffect(() => {
     let cancelled = false;
-    const input = JSON.parse(probe) as { name: string; details: Array<{ kind: string; value: string }> };
-    if (input.name.length < 3 && input.details.length === 0) {
+    const input = JSON.parse(probe) as {
+      name: string;
+      details: Array<{ kind: string; value: string }>;
+      company: { countryCode: string | null; registrationNumber: string; taxId: string } | null;
+    };
+    const numbers = (input.company?.registrationNumber.trim() ?? '') + (input.company?.taxId.trim() ?? '');
+    if (input.name.length < 3 && input.details.length === 0 && numbers === '') {
       setFound({ contacts: [], companies: [] });
       return;
     }
     client
-      .possibleDuplicates(scope, { kind, name: input.name, details: input.details })
+      .possibleDuplicates(scope, { kind, name: input.name, details: input.details, ...(input.company ?? {}) })
       .then((next) => {
         if (!cancelled) setFound(next);
       })
@@ -156,7 +164,12 @@ export function CompanyDuplicates({
           >
             <Avatar name={duplicate.name} company size="sm" />
             <span className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate text-sm font-medium">{duplicate.name}</span>
+              <span className="truncate text-sm font-medium">
+                {duplicate.name}
+                {duplicate.countryCode ? (
+                  <span className="font-normal text-muted-foreground"> · {crmCountryName(duplicate.countryCode)}</span>
+                ) : null}
+              </span>
               <span className="truncate text-xs text-muted-foreground">
                 {duplicateReasonText(duplicate.reasons)}
                 {(duplicate.phone ?? duplicate.email) ? ` · ${duplicate.phone ?? duplicate.email}` : ''}

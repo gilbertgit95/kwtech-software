@@ -178,7 +178,7 @@ export class PosContactDetailType {
   @Field()
   id!: string;
 
-  /** `mobile`, `telephone`, `email`, `address`, `facebook`, `messenger`, `instagram`, `whatsapp`, `viber` or `telegram`. */
+  /** `mobile`, `telephone`, `email`, `address`, `facebook`, `messenger`, `instagram`, `whatsapp`, `viber`, `telegram` or `website`. */
   @Field()
   kind!: string;
 

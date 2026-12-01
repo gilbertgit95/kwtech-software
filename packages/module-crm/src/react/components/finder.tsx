@@ -4,12 +4,15 @@ import { cn, LIST_ITEM, LIST_KEYS, searchIntoList, useDebouncedValue } from '@kw
 import { Search } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { CrmClient, CrmScopeView } from '../crm-client.js';
+import { listCountry } from '../view/profile-view.js';
 import { Avatar, inputClass } from './controls.js';
 
 interface FinderRow {
   id: string;
   name: string;
   hint: string | null;
+  /** #268: so a person added at a company starts with the company's country. */
+  countryCode: string | null;
 }
 
 const FINDER_LIMIT = 8;
@@ -32,7 +35,7 @@ export function RecordFinder({
   label: string;
   /** Already linked: not offered again. */
   exclude?: readonly string[];
-  onPick: (row: { id: string; name: string }) => void;
+  onPick: (row: { id: string; name: string; countryCode: string | null }) => void;
 }) {
   const [term, setTerm] = useState('');
   const settled = useDebouncedValue(term, 250);
@@ -53,6 +56,7 @@ export function RecordFinder({
               id: item.id,
               name: item.name,
               hint: item.phone ?? item.email ?? (item.contactCount ? `${item.contactCount} people` : null),
+              countryCode: item.countryCode,
             })),
           )
         : client.contacts(scope, filter).then((page) =>
@@ -60,6 +64,7 @@ export function RecordFinder({
               id: item.id,
               name: item.name,
               hint: item.phone ?? item.email ?? (item.companies.join(', ') || null),
+              countryCode: item.countryCode,
             })),
           );
     read
@@ -113,7 +118,12 @@ export function RecordFinder({
             >
               <Avatar name={row.name} company={kind === 'company'} size="sm" />
               <span className="flex min-w-0 flex-col">
-                <span className="truncate text-sm">{row.name}</span>
+                <span className="truncate text-sm">
+                  {row.name}
+                  {listCountry(row.countryCode) ? (
+                    <span className="text-muted-foreground"> · {listCountry(row.countryCode)}</span>
+                  ) : null}
+                </span>
                 {row.hint ? <span className="truncate text-xs text-muted-foreground">{row.hint}</span> : null}
               </span>
             </button>

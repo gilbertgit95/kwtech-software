@@ -11,6 +11,12 @@ import {
 } from '../domain/details.js';
 import { crmFieldChanges } from '../domain/history.js';
 import { prepareCrmName, prepareCrmNote, prepareCrmTitle } from '../domain/names.js';
+import {
+  prepareCrmBirthday,
+  prepareCrmCompanyNumber,
+  prepareCrmCountry,
+  prepareCrmNickname,
+} from '../domain/profile.js';
 import { CRM_ADDS_PER_MINUTE } from '../domain/refusals.js';
 import { CRM_LIMIT, CRM_LIMIT_REGISTRY } from '../feature-keys.js';
 import type { CrmChangeField, CrmDetailOwner, CrmSubject } from '../types.js';
@@ -18,7 +24,9 @@ import { CrmWriteError, crmRefusal, isUniqueViolation } from './crm.errors.js';
 import { CrmEventPublisher } from './crm.events.js';
 import type {
   CrmCompanyContactRow,
+  CrmCompanyFields,
   CrmCompanyRow,
+  CrmContactFields,
   CrmContactRow,
   CrmDetailRow,
   CrmTransaction,
@@ -52,17 +60,40 @@ export interface CreateCrmContactDraft {
   /** Add them AT this company straight away, with their details there. */
   companyId?: string | null | undefined;
   title?: string | null | undefined;
+  /** #268: an ISO code, a nickname, a birthday (`YYYY-MM-DD` or `--MM-DD`). Absent or '' is none. */
+  countryCode?: string | null | undefined;
+  nickname?: string | null | undefined;
+  birthday?: string | null | undefined;
 }
 
 export interface CreateCrmCompanyDraft {
   name: string;
   note?: string | null | undefined;
   details?: readonly CrmDetailDraft[] | null | undefined;
+  /** #268. Absent or '' is none. */
+  countryCode?: string | null | undefined;
+  registrationNumber?: string | null | undefined;
+  taxId?: string | null | undefined;
 }
 
+/**
+ * An edit. Absent or null: unchanged. For the #268 fields an EMPTY string
+ * clears the value, so a form takes one away in the same save.
+ */
 export interface UpdateCrmRecordDraft {
   name?: string | null | undefined;
   note?: string | null | undefined;
+  countryCode?: string | null | undefined;
+}
+
+export interface UpdateCrmContactDraft extends UpdateCrmRecordDraft {
+  nickname?: string | null | undefined;
+  birthday?: string | null | undefined;
+}
+
+export interface UpdateCrmCompanyDraft extends UpdateCrmRecordDraft {
+  registrationNumber?: string | null | undefined;
+  taxId?: string | null | undefined;
 }
 
 export interface UpdateCrmDetailDraft {
@@ -111,6 +142,7 @@ export class CrmWriteService {
     const { title } = unwrapTitle(draft.title ?? '');
     const details = prepareDetails(draft.details ?? []);
     const companyId = draft.companyId ?? null;
+    const own = contactFieldsPatch(draft, new Date());
 
     const touched = await this.prisma.$transaction(async (tx) => {
       await this.checkThrottle(tx, org, actorId);
@@ -118,7 +150,7 @@ export class CrmWriteService {
       if (companyId) await liveCompany(tx, org, companyId);
 
       const contact = await tx.crmContact.create({
-        data: { ...org0(org), name, nameKey, note, createdById: actorId, updatedById: actorId },
+        data: { ...org0(org), name, nameKey, note, ...own.data, createdById: actorId, updatedById: actorId },
       });
       const changes: LogEntry[] = [{ field: 'created', fromValue: null, toValue: name }];
       let link: CrmCompanyContactRow | null = null;
@@ -158,12 +190,13 @@ export class CrmWriteService {
     const { name, nameKey } = unwrapName(draft.name);
     const { note } = unwrapNote(draft.note ?? '');
     const details = prepareDetails(draft.details ?? []);
+    const own = companyFieldsPatch(draft);
 
     const touched = await this.prisma.$transaction(async (tx) => {
       await this.checkThrottle(tx, org, actorId);
       await this.checkCap(tx, org, actorId, 'companies');
       const company = await tx.crmCompany.create({
-        data: { ...org0(org), name, nameKey, note, createdById: actorId, updatedById: actorId },
+        data: { ...org0(org), name, nameKey, note, ...own.data, createdById: actorId, updatedById: actorId },
       });
       await this.insertDetails(tx, org, actorId, { kind: 'company', companyId: company.id }, details, []);
       const target = { subject: 'company' as const, id: company.id, contactId: null, companyId: company.id };
@@ -259,19 +292,29 @@ export class CrmWriteService {
     actorId: string,
     contactId: string,
     expectedVersion: number,
-    draft: UpdateCrmRecordDraft,
+    draft: UpdateCrmContactDraft,
   ): Promise<void> {
     const patch = recordPatch(draft);
+    const own = contactFieldsPatch(draft, new Date());
     const touched = await this.prisma.$transaction(async (tx) => {
       const row = await tx.crmContact.findFirst({ where: { ...org, id: contactId } });
       if (!row) throw crmRefusal('not_found');
       if (row.archivedAt !== null) throw crmRefusal('archived');
-      const changes = crmFieldChanges({ name: row.name, note: row.note }, { name: patch.name, note: patch.note });
+      const changes = crmFieldChanges(
+        {
+          name: row.name,
+          note: row.note,
+          country: row.countryCode ?? '',
+          nickname: row.nickname,
+          birthday: row.birthday ?? '',
+        },
+        { name: patch.name, note: patch.note, ...own.after },
+      );
       const target = { subject: 'contact' as const, id: row.id, contactId: row.id, companyId: null };
       if (changes.length === 0) return target;
       const updated = await tx.crmContact.updateMany({
         where: { ...org, id: row.id, version: expectedVersion },
-        data: { ...patch.data, updatedById: actorId, version: { increment: 1 } },
+        data: { ...patch.data, ...own.data, updatedById: actorId, version: { increment: 1 } },
       });
       if (updated.count === 0) throw crmRefusal('conflict');
       await log(tx, org, actorId, target, changes);
@@ -285,19 +328,29 @@ export class CrmWriteService {
     actorId: string,
     companyId: string,
     expectedVersion: number,
-    draft: UpdateCrmRecordDraft,
+    draft: UpdateCrmCompanyDraft,
   ): Promise<void> {
     const patch = recordPatch(draft);
+    const own = companyFieldsPatch(draft);
     const touched = await this.prisma.$transaction(async (tx) => {
       const row = await tx.crmCompany.findFirst({ where: { ...org, id: companyId } });
       if (!row) throw crmRefusal('not_found');
       if (row.archivedAt !== null) throw crmRefusal('archived');
-      const changes = crmFieldChanges({ name: row.name, note: row.note }, { name: patch.name, note: patch.note });
+      const changes = crmFieldChanges(
+        {
+          name: row.name,
+          note: row.note,
+          country: row.countryCode ?? '',
+          registration_number: row.registrationNumber ?? '',
+          tax_id: row.taxId ?? '',
+        },
+        { name: patch.name, note: patch.note, ...own.after },
+      );
       const target = { subject: 'company' as const, id: row.id, contactId: null, companyId: row.id };
       if (changes.length === 0) return target;
       const updated = await tx.crmCompany.updateMany({
         where: { ...org, id: row.id, version: expectedVersion },
-        data: { ...patch.data, updatedById: actorId, version: { increment: 1 } },
+        data: { ...patch.data, ...own.data, updatedById: actorId, version: { increment: 1 } },
       });
       if (updated.count === 0) throw crmRefusal('conflict');
       await log(tx, org, actorId, target, changes);
@@ -719,6 +772,82 @@ function recordPatch(draft: UpdateCrmRecordDraft): {
     data.note = note;
   }
   return { name, note, data };
+}
+
+/** A #268 field given in a draft: absent or null is "unchanged", anything else (even '') is a value to check. */
+function given(value: string | null | undefined): value is string {
+  return value !== undefined && value !== null;
+}
+
+function unwrapCountry(raw: string): string | null {
+  const prepared = prepareCrmCountry(raw);
+  if ('refused' in prepared) throw crmRefusal('invalid_country');
+  return prepared.countryCode;
+}
+
+function unwrapCompanyNumber(raw: string): { value: string | null; key: string | null } {
+  const prepared = prepareCrmCompanyNumber(raw);
+  if ('refused' in prepared) throw crmRefusal('invalid_company_number');
+  return prepared;
+}
+
+/**
+ * A contact's #268 fields from a draft: what to write, and the values as the
+ * change log compares them ('' for none). Only the fields the draft names.
+ *
+ * The year bound is the UTC year: off by at most a few hours on New Year's
+ * Eve in one direction, for a check that only stops typos.
+ */
+function contactFieldsPatch(
+  draft: Pick<UpdateCrmContactDraft, 'countryCode' | 'nickname' | 'birthday'>,
+  now: Date,
+): { data: CrmContactFields; after: { country?: string; nickname?: string; birthday?: string } } {
+  const data: CrmContactFields = {};
+  const after: { country?: string; nickname?: string; birthday?: string } = {};
+  if (given(draft.countryCode)) {
+    data.countryCode = unwrapCountry(draft.countryCode);
+    after.country = data.countryCode ?? '';
+  }
+  if (given(draft.nickname)) {
+    const prepared = prepareCrmNickname(draft.nickname);
+    if ('refused' in prepared) throw crmRefusal('invalid_nickname');
+    data.nickname = prepared.nickname;
+    data.nicknameKey = prepared.nicknameKey;
+    after.nickname = prepared.nickname;
+  }
+  if (given(draft.birthday)) {
+    const prepared = prepareCrmBirthday(draft.birthday, now.getUTCFullYear());
+    if ('refused' in prepared) throw crmRefusal('invalid_birthday');
+    data.birthday = prepared.birthday;
+    after.birthday = prepared.birthday ?? '';
+  }
+  return { data, after };
+}
+
+/** A company's #268 fields from a draft, as `contactFieldsPatch`. */
+function companyFieldsPatch(draft: Pick<UpdateCrmCompanyDraft, 'countryCode' | 'registrationNumber' | 'taxId'>): {
+  data: CrmCompanyFields;
+  after: { country?: string; registration_number?: string; tax_id?: string };
+} {
+  const data: CrmCompanyFields = {};
+  const after: { country?: string; registration_number?: string; tax_id?: string } = {};
+  if (given(draft.countryCode)) {
+    data.countryCode = unwrapCountry(draft.countryCode);
+    after.country = data.countryCode ?? '';
+  }
+  if (given(draft.registrationNumber)) {
+    const prepared = unwrapCompanyNumber(draft.registrationNumber);
+    data.registrationNumber = prepared.value;
+    data.registrationKey = prepared.key;
+    after.registration_number = prepared.value ?? '';
+  }
+  if (given(draft.taxId)) {
+    const prepared = unwrapCompanyNumber(draft.taxId);
+    data.taxId = prepared.value;
+    data.taxIdKey = prepared.key;
+    after.tax_id = prepared.value ?? '';
+  }
+  return { data, after };
 }
 
 async function liveContact(tx: CrmTransaction, org: CrmOrg, id: string): Promise<CrmContactRow> {

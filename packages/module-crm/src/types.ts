@@ -13,7 +13,9 @@ export type CrmDetailKind =
   | 'instagram'
   | 'whatsapp'
   | 'viber'
-  | 'telegram';
+  | 'telegram'
+  /** A web page (#268): opened as a link, https only. */
+  | 'website';
 
 /** Mirrors `enum CrmSubject`. */
 export type CrmSubject = 'contact' | 'company' | 'company_contact' | 'detail';
@@ -24,6 +26,12 @@ export type CrmChangeField =
   | 'name'
   | 'note'
   | 'title'
+  /** #268: the record's country (codes), a person's nickname and birthday, a company's numbers. */
+  | 'country'
+  | 'nickname'
+  | 'birthday'
+  | 'registration_number'
+  | 'tax_id'
   | 'value'
   | 'label'
   | 'primary'
@@ -55,6 +63,11 @@ export type CrmRefusal =
   | 'invalid_name'
   | 'invalid_note'
   | 'invalid_title'
+  /** #268: a country not on the list, a nickname too long, a day that does not exist, an org number or TIN with odd characters. */
+  | 'invalid_country'
+  | 'invalid_nickname'
+  | 'invalid_birthday'
+  | 'invalid_company_number'
   | 'invalid_detail'
   | 'invalid_owner'
   | 'already_linked'

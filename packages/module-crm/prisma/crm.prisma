@@ -35,6 +35,8 @@ enum CrmDetailKind {
   whatsapp
   viber
   telegram
+  // A web page (#268), kept with its https:// so it opens as a link.
+  website
 }
 
 /// What a change-log row is about.
@@ -65,6 +67,15 @@ model CrmContact {
   /// reads as the one it was merged into. Never cleared.
   mergedIntoId String?
 
+  // #268. ISO 3166-1 alpha-2 (`PH`), names from `domain/countries.ts`; null for none.
+  // Every contact that existed before was given `PH` by the migration.
+  countryCode String?
+  // What they are called day to day; '' for none. `nicknameKey` is what search compares.
+  nickname    String  @default("")
+  nicknameKey String  @default("")
+  // `YYYY-MM-DD`, or `--MM-DD` when the year is not known (ISO 8601); null for none.
+  birthday    String?
+
   createdById String
   updatedById String
   createdAt   DateTime @default(now())
@@ -90,6 +101,16 @@ model CrmCompany {
   nameKey String
   note    String @default("")
 
+  // #268. ISO 3166-1 alpha-2; null for none. Existing companies were given `PH`.
+  // Two companies may share a name in two countries: the duplicate hints tell them apart by it.
+  countryCode        String?
+  // The org (registration) number — SEC, DTI, a foreign register — and the TIN, as typed;
+  // their keys (letters and digits, upper case) are what the duplicate hints compare.
+  registrationNumber String?
+  registrationKey    String?
+  taxId              String?
+  taxIdKey           String?
+
   version    Int       @default(1)
   archivedAt DateTime?
 
@@ -103,6 +124,8 @@ model CrmCompany {
 
   @@index([organizationId, archivedAt, nameKey])
   @@index([organizationId, createdById, createdAt])
+  @@index([organizationId, registrationKey])
+  @@index([organizationId, taxIdKey])
   @@map("crm_company")
 }
 

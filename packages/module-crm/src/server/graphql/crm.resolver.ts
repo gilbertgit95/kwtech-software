@@ -40,8 +40,9 @@ import {
   CrmMergeType,
   CrmNamePeriodType,
   CrmPickEntryType,
+  UpdateCrmCompanyInputType,
+  UpdateCrmContactInputType,
   UpdateCrmDetailInputType,
-  UpdateCrmRecordInputType,
 } from './crm.types.js';
 
 /**
@@ -166,7 +167,17 @@ export class CrmResolver {
     const probes = (input.details ?? []).map((detail) => ({ kind: detail.kind, value: detail.value }));
     const excludeId = input.excludeId ?? null;
     if (input.kind === 'company') {
-      const companies = await this.crm.companyDuplicates(org, input.name, probes, excludeId);
+      const companies = await this.crm.companyDuplicates(
+        org,
+        {
+          name: input.name,
+          countryCode: input.countryCode,
+          registrationNumber: input.registrationNumber,
+          taxId: input.taxId,
+        },
+        probes,
+        excludeId,
+      );
       return { contacts: [], companies: companies.map(renderCompanyDuplicate) };
     }
     const contacts = await this.crm.contactDuplicates(org, input.name, probes, excludeId);
@@ -249,6 +260,9 @@ export class CrmResolver {
       details: input.details ?? [],
       companyId: input.companyId,
       title: input.title,
+      countryCode: input.countryCode,
+      nickname: input.nickname,
+      birthday: input.birthday,
     });
     return this.contactAfter(organizationId, id);
   }
@@ -264,6 +278,9 @@ export class CrmResolver {
       name: input.name,
       note: input.note,
       details: input.details ?? [],
+      countryCode: input.countryCode,
+      registrationNumber: input.registrationNumber,
+      taxId: input.taxId,
     });
     return this.companyAfter(organizationId, id);
   }
@@ -314,11 +331,14 @@ export class CrmResolver {
     @Args('workspaceId') _workspaceId: string,
     @Args('contactId') contactId: string,
     @Args('expectedVersion', { type: () => Int }) expectedVersion: number,
-    @Args('input', { type: () => UpdateCrmRecordInputType }) input: UpdateCrmRecordInputType,
+    @Args('input', { type: () => UpdateCrmContactInputType }) input: UpdateCrmContactInputType,
   ): Promise<CrmContactType> {
     await this.writes.updateContact({ organizationId }, this.actor(gql.req), contactId, expectedVersion, {
       name: input.name,
       note: input.note,
+      countryCode: input.countryCode,
+      nickname: input.nickname,
+      birthday: input.birthday,
     });
     return this.contactAfter(organizationId, contactId);
   }
@@ -330,11 +350,14 @@ export class CrmResolver {
     @Args('workspaceId') _workspaceId: string,
     @Args('companyId') companyId: string,
     @Args('expectedVersion', { type: () => Int }) expectedVersion: number,
-    @Args('input', { type: () => UpdateCrmRecordInputType }) input: UpdateCrmRecordInputType,
+    @Args('input', { type: () => UpdateCrmCompanyInputType }) input: UpdateCrmCompanyInputType,
   ): Promise<CrmCompanyType> {
     await this.writes.updateCompany({ organizationId }, this.actor(gql.req), companyId, expectedVersion, {
       name: input.name,
       note: input.note,
+      countryCode: input.countryCode,
+      registrationNumber: input.registrationNumber,
+      taxId: input.taxId,
     });
     return this.companyAfter(organizationId, companyId);
   }
@@ -575,6 +598,9 @@ function renderContact(page: CrmContactPageView): CrmContactType {
     version: contact.version,
     archivedAt: iso(contact.archivedAt),
     mergedIntoId: contact.mergedIntoId,
+    countryCode: contact.countryCode,
+    nickname: contact.nickname,
+    birthday: contact.birthday,
     createdAt: contact.createdAt.toISOString(),
     updatedAt: contact.updatedAt.toISOString(),
     details: page.details.map(renderDetail),
@@ -600,6 +626,9 @@ function renderCompany(page: CrmCompanyPageView): CrmCompanyType {
     id: company.id,
     name: company.name,
     note: company.note,
+    countryCode: company.countryCode,
+    registrationNumber: company.registrationNumber,
+    taxId: company.taxId,
     version: company.version,
     archivedAt: iso(company.archivedAt),
     createdAt: company.createdAt.toISOString(),

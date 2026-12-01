@@ -1,4 +1,11 @@
-import { CRM_NOTE_MAX, crmNameKey, type PreparedCrmDetail, prepareCrmDetail, prepareCrmName } from '@kwtech/module-crm';
+import {
+  CRM_DEFAULT_COUNTRY,
+  CRM_NOTE_MAX,
+  crmNameKey,
+  type PreparedCrmDetail,
+  prepareCrmDetail,
+  prepareCrmName,
+} from '@kwtech/module-crm';
 import type { Prisma } from '../../generated/client.js';
 
 /**
@@ -124,6 +131,9 @@ export async function moveIntoCrm(
         name: plan.name,
         nameKey: plan.nameKey,
         note: plan.note,
+        // Every shop's people so far are in the Philippines (#268): what the migration gave the
+        // contacts that existed, and what one moved in after it must get too.
+        countryCode: CRM_DEFAULT_COUNTRY,
         archivedAt: options.archivedAt ?? null,
         createdById: actorId,
         updatedById: actorId,

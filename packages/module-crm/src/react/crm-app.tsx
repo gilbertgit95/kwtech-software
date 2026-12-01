@@ -10,6 +10,7 @@ import { CompanyPage, ContactPage, ErrorBanner } from './components/records.js';
 import type { CrmClient } from './crm-client.js';
 import { type CrmState, useCrm } from './use-crm.js';
 import { CRM_TABS, type CrmTab } from './view/crm-view.js';
+import { listCountry, shownNickname } from './view/profile-view.js';
 
 export interface CrmAppProps extends AppProps {
   /** Injectable, for tests and previews. */
@@ -217,8 +218,17 @@ function ListRows({
               >
                 <Avatar name={row.name} />
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="truncate text-sm font-medium">{row.name}</span>
+                  <span className="truncate text-sm font-medium">
+                    {row.name}
+                    {shownNickname(row.name, row.nickname) ? (
+                      <span className="font-normal text-muted-foreground">
+                        {' '}
+                        “{shownNickname(row.name, row.nickname)}”
+                      </span>
+                    ) : null}
+                  </span>
                   <span className="flex min-w-0 flex-wrap items-center gap-1">
+                    {listCountry(row.countryCode) ? <Chip tone="muted">{listCountry(row.countryCode)}</Chip> : null}
                     {row.companies.length === 0 ? <Chip tone="primary">Personal</Chip> : null}
                     {row.companies.slice(0, 2).map((name) => (
                       <Chip key={name}>{name}</Chip>
@@ -253,6 +263,7 @@ function ListRows({
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-sm font-medium">{row.name}</span>
                   <span className="truncate text-xs text-muted-foreground">
+                    {listCountry(row.countryCode) ? `${listCountry(row.countryCode)} · ` : ''}
                     {row.contactCount === 1 ? '1 person' : `${row.contactCount} people`}
                     {(row.phone ?? row.email) ? ` · ${row.phone ?? row.email}` : ''}
                   </span>
@@ -328,6 +339,7 @@ function Pane({ state }: { state: CrmState }) {
           state={state}
           companyId={pane.companyId}
           companyName={pane.companyName}
+          companyCountry={pane.companyCountry ?? null}
           seed={pane.seed}
           onCancel={() => state.open({ kind: 'none' })}
           onCreated={(id) => state.open({ kind: 'contact', id })}

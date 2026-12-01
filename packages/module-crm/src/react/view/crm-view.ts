@@ -1,3 +1,4 @@
+import { crmCountryName } from '../../domain/countries.js';
 import {
   CRM_DETAIL_KIND_LABELS,
   CRM_DETAIL_KINDS,
@@ -5,6 +6,7 @@ import {
   prepareCrmDetail,
 } from '../../domain/details.js';
 import { CRM_DUPLICATE_REASON_LABELS, type CrmDuplicateReason } from '../../domain/duplicates.js';
+import { crmBirthdayText } from '../../domain/profile.js';
 import type { CrmDetailKind } from '../../types.js';
 
 /**
@@ -112,6 +114,17 @@ export function changeSentence(change: {
       return change.toValue ? 'Changed the note' : 'Cleared the note';
     case 'title':
       return change.toValue ? `Title set to “${change.toValue}”` : 'Cleared the title';
+    // #268: the log holds codes and stored values; the sentence names them.
+    case 'country':
+      return change.toValue ? `Country set to ${crmCountryName(change.toValue)}` : 'Cleared the country';
+    case 'nickname':
+      return change.toValue ? `Nickname set to “${change.toValue}”` : 'Cleared the nickname';
+    case 'birthday':
+      return change.toValue ? `Birthday set to ${crmBirthdayText(change.toValue)}` : 'Cleared the birthday';
+    case 'registration_number':
+      return change.toValue ? `Org number set to ${change.toValue}` : 'Cleared the org number';
+    case 'tax_id':
+      return change.toValue ? `TIN set to ${change.toValue}` : 'Cleared the TIN';
     case 'value':
       return `Changed ${change.fromValue ?? ''} to ${change.toValue ?? ''}`;
     case 'label':
@@ -169,6 +182,7 @@ export function detailInputMode(kind: CrmDetailKind): 'tel' | 'email' | 'url' | 
     case 'messenger':
     case 'instagram':
     case 'telegram':
+    case 'website':
       return 'url';
     case 'address':
       return 'text';
@@ -197,5 +211,7 @@ export function detailPlaceholder(kind: CrmDetailKind): string {
       return 'Number';
     case 'telegram':
       return '@handle';
+    case 'website':
+      return 'example.com';
   }
 }

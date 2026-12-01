@@ -17,7 +17,7 @@
 /** One way a contact can be reached, with its id so a record holds the exact number picked. */
 export interface ContactDetail {
   id: string;
-  /** The CRM's kind: mobile, telephone, email, address, facebook, messenger, instagram, whatsapp, viber, telegram. */
+  /** The CRM's kind: mobile, telephone, email, address, facebook, messenger, instagram, whatsapp, viber, telegram, website. */
   kind: string;
   value: string;
   label: string;

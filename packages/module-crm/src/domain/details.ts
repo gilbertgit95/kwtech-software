@@ -18,6 +18,7 @@ export const CRM_DETAIL_KINDS: readonly CrmDetailKind[] = [
   'whatsapp',
   'viber',
   'telegram',
+  'website',
 ];
 
 export const CRM_DETAIL_KIND_LABELS: Readonly<Record<CrmDetailKind, string>> = {
@@ -31,6 +32,7 @@ export const CRM_DETAIL_KIND_LABELS: Readonly<Record<CrmDetailKind, string>> = {
   whatsapp: 'WhatsApp',
   viber: 'Viber',
   telegram: 'Telegram',
+  website: 'Website',
 };
 
 /** The kinds a phone number goes in — what a picker shows to tell people apart, and what dialling means. */
@@ -40,6 +42,8 @@ export const CRM_PHONE_KINDS: readonly CrmDetailKind[] = ['mobile', 'telephone']
 export const CRM_DETAIL_LABEL_MAX = 40;
 export const CRM_ADDRESS_MAX = 300;
 export const CRM_ACCOUNT_MAX = 200;
+/** A web address — long enough for a shop's page with its path. */
+export const CRM_WEBSITE_MAX = 300;
 /** RFC 5321's limit on a whole address. */
 export const CRM_EMAIL_MAX = 254;
 /** How many details one owner may carry — a form, not a database. */
@@ -49,7 +53,14 @@ export function isCrmDetailKind(value: unknown): value is CrmDetailKind {
   return (CRM_DETAIL_KINDS as readonly unknown[]).includes(value);
 }
 
-export type CrmDetailRefusal = 'invalid_kind' | 'empty' | 'too_long' | 'not_a_phone' | 'not_an_email' | 'bad_label';
+export type CrmDetailRefusal =
+  | 'invalid_kind'
+  | 'empty'
+  | 'too_long'
+  | 'not_a_phone'
+  | 'not_an_email'
+  | 'not_a_website'
+  | 'bad_label';
 
 /** The sentence for each, as the form shows it under the field. */
 export const CRM_DETAIL_REFUSAL_MESSAGES: Readonly<Record<CrmDetailRefusal, string>> = {
@@ -58,6 +69,7 @@ export const CRM_DETAIL_REFUSAL_MESSAGES: Readonly<Record<CrmDetailRefusal, stri
   too_long: 'That is too long to keep.',
   not_a_phone: 'A phone number needs 4 to 15 digits; spaces, dashes, brackets and a leading + are fine.',
   not_an_email: 'That does not look like an e-mail address (name@example.com).',
+  not_a_website: 'That does not look like a web address (example.com or https://example.com/page).',
   bad_label: `A label is at most ${CRM_DETAIL_LABEL_MAX} characters.`,
 };
 
@@ -108,7 +120,32 @@ export function prepareCrmDetail(
       if ([...value].length > CRM_ACCOUNT_MAX) return { refused: 'too_long' };
       return { kind, value, valueKey: crmAccountKey(value), label };
     }
+    case 'website': {
+      if ([...value].length > CRM_WEBSITE_MAX) return { refused: 'too_long' };
+      const site = crmWebsite(value);
+      if (!site) return { refused: 'not_a_website' };
+      return { kind, value: site, valueKey: crmAccountKey(site), label };
+    }
   }
+}
+
+/**
+ * A web address as kept: with its scheme, so it opens as a link. "shop.ph" →
+ * "https://shop.ph". Null for what is not one: spaces, no dot in the host, or
+ * a scheme other than http(s) (a typed `javascript:` never becomes a link).
+ */
+export function crmWebsite(value: string): string | null {
+  if (/\s/u.test(value)) return null;
+  const withScheme = /^[a-z][a-z0-9+.-]*:/iu.test(value) ? value : `https://${value}`;
+  if (!/^https?:\/\//iu.test(withScheme)) return null;
+  let url: URL;
+  try {
+    url = new URL(withScheme);
+  } catch {
+    return null;
+  }
+  if (!url.hostname.includes('.') || url.hostname.startsWith('.') || url.hostname.endsWith('.')) return null;
+  return withScheme;
 }
 
 /** Digits with the punctuation people type around them, and an optional leading +. */
@@ -234,6 +271,9 @@ export function crmDetailHref(kind: CrmDetailKind, value: string): string | null
     case 'messenger':
     case 'instagram':
       return httpsOnly(value);
+    case 'website':
+      // Kept with its scheme by `crmWebsite`; an old http page still opens.
+      return /^https?:\/\/[^\s]+$/iu.test(value) ? value : null;
   }
 }
 

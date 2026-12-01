@@ -36,6 +36,13 @@ export interface CrmContactRow extends Stamped {
   note: string;
   /** Set when merged into another contact (#256). */
   mergedIntoId: string | null;
+  /** #268: ISO 3166 code (`PH`), or none. */
+  countryCode: string | null;
+  /** What they are called day to day; '' for none. `nicknameKey` is what search compares. */
+  nickname: string;
+  nicknameKey: string;
+  /** `YYYY-MM-DD`, or `--MM-DD` with no year (domain/profile.ts); null for none. */
+  birthday: string | null;
 }
 
 export interface CrmCompanyRow extends Stamped {
@@ -44,6 +51,13 @@ export interface CrmCompanyRow extends Stamped {
   name: string;
   nameKey: string;
   note: string;
+  /** #268: ISO 3166 code, or none. */
+  countryCode: string | null;
+  /** The org (registration) number and the TIN as typed, and their keys for the duplicate hints. */
+  registrationNumber: string | null;
+  registrationKey: string | null;
+  taxId: string | null;
+  taxIdKey: string | null;
 }
 
 export interface CrmCompanyContactRow extends Stamped {
@@ -87,21 +101,33 @@ type IdIn = { in: string[] };
 
 /**
  * One condition of a name list. `nameKey` is already lower-case, so `contains`
- * needs no `mode`; the keyset resumes after the last row.
+ * needs no `mode`; the keyset resumes after the last row. `Extra` is what only
+ * one of the two tables has (#268) — a contact's nickname, a company's numbers —
+ * so neither delegate is promised a column it does not have.
  */
-export type CrmNameCondition =
+type NameCondition<Extra> =
   | { nameKey: Contains }
   | { nameKey: { startsWith: string } }
   | { id: IdIn }
-  | { AND: CrmNameCondition[] }
-  | { OR: CrmNameCondition[] }
+  | { AND: NameCondition<Extra>[] }
+  | { OR: NameCondition<Extra>[] }
   | { nameKey: { gt: string } }
-  | { nameKey: string; id: { gt: string } };
+  | { nameKey: string; id: { gt: string } }
+  | Extra;
 
-export interface CrmNamedListWhere extends InOrganization {
+/** A condition both tables answer. */
+export type CrmNameCondition = NameCondition<never>;
+/** Contacts are also found by nickname (#268). */
+export type CrmContactCondition = NameCondition<{ nicknameKey: Contains }>;
+/** Companies are also found, and told apart, by their org number and TIN (#268). */
+export type CrmCompanyCondition = NameCondition<
+  { registrationKey: Contains | string } | { taxIdKey: Contains | string }
+>;
+
+export interface CrmNamedListWhere<Condition = CrmNameCondition> extends InOrganization {
   /** `null`: the live ones. `{ not: null }`: the archive. */
   archivedAt: null | { not: null };
-  AND: CrmNameCondition[];
+  AND: Condition[];
 }
 
 const NAME_ORDER = [{ nameKey: 'asc' }, { id: 'asc' }] as const;
@@ -121,6 +147,23 @@ interface RecordCreate extends InOrganization {
   updatedById: string;
 }
 
+/** #268: a contact's own fields, on create and on edit. */
+export interface CrmContactFields {
+  countryCode?: string | null;
+  nickname?: string;
+  nicknameKey?: string;
+  birthday?: string | null;
+}
+
+/** #268: a company's own fields, on create and on edit. */
+export interface CrmCompanyFields {
+  countryCode?: string | null;
+  registrationNumber?: string | null;
+  registrationKey?: string | null;
+  taxId?: string | null;
+  taxIdKey?: string | null;
+}
+
 interface RecordUpdate {
   name?: string;
   nameKey?: string;
@@ -132,19 +175,22 @@ interface RecordUpdate {
   version: { increment: 1 };
 }
 
-/** The delegate shape contacts and companies share. */
-interface NamedDelegate<Row> {
+/** The delegate shape contacts and companies share; `Fields` and `Condition` are each one's own (#268). */
+interface NamedDelegate<Row, Fields, Condition> {
   findFirst(args: { where: InOrganization & { id: string } }): Promise<Row | null>;
   findMany(args: {
-    where: CrmNamedListWhere | (InOrganization & { id: IdIn }) | (InOrganization & { OR: CrmNameCondition[] });
+    where:
+      | CrmNamedListWhere<Condition>
+      | (InOrganization & { id: IdIn })
+      | (InOrganization & { OR: Condition[]; archivedAt?: null });
     orderBy: CrmNameOrder;
     take: number;
   }): Promise<Row[]>;
   /** The plan's cap counts every row, archived included; the throttle counts the last minute's. */
   count(args: { where: InOrganization & { createdById?: string; createdAt?: { gte: Date } } }): Promise<number>;
-  create(args: { data: RecordCreate }): Promise<Row>;
+  create(args: { data: RecordCreate & Fields }): Promise<Row>;
   /** ⚠ A COMPARE-AND-SET on the version the edit was made from. Zero rows: somebody changed it in between. */
-  updateMany(args: { where: Versioned; data: RecordUpdate }): Promise<{ count: number }>;
+  updateMany(args: { where: Versioned; data: RecordUpdate & Fields }): Promise<{ count: number }>;
 }
 
 export interface CrmCompanyContactWhere extends InOrganization {
@@ -167,8 +213,8 @@ export interface CrmDetailWhere extends InOrganization {
 }
 
 export interface CrmTransaction {
-  crmContact: NamedDelegate<CrmContactRow>;
-  crmCompany: NamedDelegate<CrmCompanyRow>;
+  crmContact: NamedDelegate<CrmContactRow, CrmContactFields, CrmContactCondition>;
+  crmCompany: NamedDelegate<CrmCompanyRow, CrmCompanyFields, CrmCompanyCondition>;
 
   crmCompanyContact: {
     findFirst(args: { where: CrmCompanyContactWhere }): Promise<CrmCompanyContactRow | null>;
