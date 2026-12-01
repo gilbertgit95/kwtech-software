@@ -36,6 +36,11 @@ function navLink(page: import('@playwright/test').Page, name: string) {
   return page.getByRole('navigation').getByRole('link', { name, exact: true });
 }
 
+/** A tab across the top of the platform's billing pages (#266). */
+function billingTab(page: import('@playwright/test').Page, name: string) {
+  return page.getByRole('navigation', { name: 'Billing', exact: true }).getByRole('link', { name, exact: true });
+}
+
 test.describe('1. Signed out', () => {
   test('S1: the billing page sends you to sign in, and back to Billing after', async ({ page }) => {
     await page.goto(billingPath());
@@ -86,7 +91,7 @@ test.describe('2. Member (no billing keys)', () => {
   test('M4: the billing queue is refused, with its reason', async ({ as }) => {
     const page = await as('member');
     await page.goto('/admin/billing');
-    await expectRefused(page, { title: 'Billing queue', reason: NOT_GRANTED });
+    await expectRefused(page, { title: 'Billing', reason: NOT_GRANTED });
   });
 });
 
@@ -102,7 +107,7 @@ test.describe('3. Organization admin', () => {
   test('A9: the billing queue is refused: it is a platform page', async ({ as }) => {
     const page = await as('admin');
     await page.goto('/admin/billing');
-    await expectRefused(page, { title: 'Billing queue', reason: NOT_GRANTED });
+    await expectRefused(page, { title: 'Billing', reason: NOT_GRANTED });
   });
 });
 
@@ -135,13 +140,19 @@ test.describe('4. Organization owner, reading', () => {
 });
 
 test.describe('5. Billing approver (not a member)', () => {
-  test('P1 (empty): the queue opens, with its tabs, and the menu has the billing pages', async ({ as }) => {
+  test('P1 (empty): one Billing entry in the menu opens the queue, with the other pages as tabs (#266)', async ({
+    as,
+  }) => {
     const page = await as('approver');
     await page.goto('/admin/billing');
     await expect(page.getByRole('heading', { name: 'Billing queue', exact: true })).toBeVisible();
-    for (const entry of ['Billing queue', 'Organizations’ billing', 'Billing reports', 'Billing settings']) {
-      await expect(navLink(page, entry)).toBeVisible();
+    await expect(navLink(page, 'Billing')).toBeVisible();
+    for (const old of ['Billing queue', 'Organizations’ billing', 'Billing reports', 'Billing settings']) {
+      await expect(navLink(page, old)).toHaveCount(0);
     }
+    for (const tab of ['Queue', 'Organizations', 'Reports', 'Settings'])
+      await expect(billingTab(page, tab)).toBeVisible();
+    await expect(billingTab(page, 'Queue')).toHaveAttribute('aria-current', 'page');
   });
 
   test("P15: the organization's own billing page is refused: staff, not a member", async ({ as }) => {
@@ -167,8 +178,8 @@ test.describe('8. Other platform staff', () => {
     test(`T1: ${person} is refused the billing queue, and has no billing in the menu`, async ({ as }) => {
       const page = await as(person);
       await page.goto('/admin/billing');
-      await expectRefused(page, { title: 'Billing queue', reason: NOT_GRANTED });
-      await expect(navLink(page, 'Billing queue')).toHaveCount(0);
+      await expectRefused(page, { title: 'Billing', reason: NOT_GRANTED });
+      await expect(navLink(page, 'Billing')).toHaveCount(0);
     });
   }
 

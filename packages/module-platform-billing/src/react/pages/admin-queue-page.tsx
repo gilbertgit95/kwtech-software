@@ -7,6 +7,7 @@ import {
   type BillingQueuePageView,
   createBillingAdminClient,
 } from '../billing-admin-client.js';
+import { AdminBillingTabs } from '../components/admin-tabs.js';
 import { buttonClass, ErrorLine, Section } from '../components/ui.js';
 import { billingAdminRequestHref } from '../routes.js';
 import { isReadyToCheck, ownOrganizationTag, queueChecks, sortQueue } from '../view/admin-view.js';
@@ -111,6 +112,7 @@ export function AdminQueuePage({ client }: AdminQueuePageProps = {}) {
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-5">
+      <AdminBillingTabs current="queue" />
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Billing queue</h1>

@@ -164,7 +164,13 @@ export const platformBillingWebModule: WebModuleDescriptor = {
     {
       path: BILLING_ADMIN_ROUTE,
       component: AdminQueueRoute,
-      title: 'Billing queue',
+      /*
+       * ⚠ THE ONE BILLING ENTRY in the Administration navigation (#266), and
+       * its label. It opens the queue; Organizations, Reports and Settings
+       * are tabs inside (`AdminBillingTabs`), and the entry stays marked on
+       * all of them because their addresses sit under this one.
+       */
+      title: 'Billing',
       feature: PLATFORM_BILLING_FEATURE.queueRead,
       nav: { group: ADMINISTRATION_NAV_GROUP, order: 32, icon: 'receipt' },
     },
@@ -186,21 +192,18 @@ export const platformBillingWebModule: WebModuleDescriptor = {
       component: AdminOrganizationsRoute,
       title: 'Organizations’ billing',
       feature: PLATFORM_BILLING_FEATURE.queueRead,
-      nav: { group: ADMINISTRATION_NAV_GROUP, order: 33, icon: 'organization' },
     },
     {
       path: BILLING_ADMIN_REPORTS_ROUTE,
       component: AdminReportsRoute,
       title: 'Billing reports',
       feature: PLATFORM_BILLING_FEATURE.queueRead,
-      nav: { group: ADMINISTRATION_NAV_GROUP, order: 34, icon: 'chart-bar' },
     },
     {
       path: BILLING_ADMIN_SETTINGS_ROUTE,
       component: AdminSettingsRoute,
       title: 'Billing settings',
       feature: PLATFORM_BILLING_FEATURE.queueRead,
-      nav: { group: ADMINISTRATION_NAV_GROUP, order: 35, icon: 'wallet' },
     },
   ],
 };

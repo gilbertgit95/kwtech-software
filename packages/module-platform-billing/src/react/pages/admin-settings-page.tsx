@@ -12,8 +12,8 @@ import {
   type BillingSettingsView,
   createBillingAdminClient,
 } from '../billing-admin-client.js';
+import { AdminBillingTabs } from '../components/admin-tabs.js';
 import { buttonClass, ErrorLine, Field, inputClass, Reason, Section } from '../components/ui.js';
-import { BILLING_ADMIN_ROUTE } from '../routes.js';
 import {
   checkPriceDraft,
   checkSettingsDraft,
@@ -136,9 +136,7 @@ export function AdminSettingsPage({ client }: AdminSettingsPageProps) {
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-5">
-      <a href={BILLING_ADMIN_ROUTE} className="text-sm text-muted-foreground hover:text-foreground">
-        ← Back to the billing queue
-      </a>
+      <AdminBillingTabs current="settings" />
       <header>
         <h1 className="text-2xl font-semibold tracking-tight">Billing settings</h1>
         <p className="mt-1 text-sm text-muted-foreground">

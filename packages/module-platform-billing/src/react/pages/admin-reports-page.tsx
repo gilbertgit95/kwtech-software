@@ -3,8 +3,9 @@
 import { DatePicker } from '@kwtech/web-ui/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { type BillingAdminClient, type BillingReportView, createBillingAdminClient } from '../billing-admin-client.js';
+import { AdminBillingTabs } from '../components/admin-tabs.js';
 import { buttonClass, ErrorLine, Field, Reason, Section } from '../components/ui.js';
-import { BILLING_ADMIN_ORGANIZATIONS_ROUTE, BILLING_ADMIN_ROUTE, billingAdminReportsHref } from '../routes.js';
+import { BILLING_ADMIN_ORGANIZATIONS_ROUTE, billingAdminReportsHref } from '../routes.js';
 import { billingDayOf, formatMoney, paymentMethodLabel } from '../view/billing-view.js';
 import {
   type CollectedTable,
@@ -80,9 +81,7 @@ export function AdminReportsPage({ from, to, client }: AdminReportsPageProps) {
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 print:max-w-none">
-      <a href={BILLING_ADMIN_ROUTE} className="text-sm text-muted-foreground hover:text-foreground print:hidden">
-        ← Back to the billing queue
-      </a>
+      <AdminBillingTabs current="reports" />
       <header>
         <h1 className="text-2xl font-semibold tracking-tight">Billing reports</h1>
         <p className="mt-1 text-sm text-muted-foreground">
