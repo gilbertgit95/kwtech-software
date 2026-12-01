@@ -12,6 +12,7 @@ import {
   contactRefKey,
   contactShown,
   createContactPicking,
+  isEmailShaped,
   recentContactIds,
 } from '../src/contacts.js';
 
@@ -218,5 +219,20 @@ describe('createContactPicking (#254): what every app’s picker service does', 
     await expect(picking.link('org', { contactId: 'gone', companyId: null, detailId: null })).rejects.toMatchObject({
       reason: 'contact_archived',
     });
+  });
+});
+
+describe('isEmailShaped', () => {
+  it('takes an address, and refuses what is not one', () => {
+    expect(isEmailShaped('mark@example.ph')).toBe(true);
+    for (const text of ['', 'mark', 'mark@', '@x.ph', 'mark@example', 'mark@example.', 'a@b@c.ph', 'ma rk@x.ph']) {
+      expect([text, isEmailShaped(text)]).toEqual([text, false]);
+    }
+  });
+
+  it('answers at once on the input that made the old pattern backtrack', () => {
+    const started = Date.now();
+    expect(isEmailShaped(`!@!.${'!.'.repeat(100_000)}`)).toBe(false);
+    expect(Date.now() - started).toBeLessThan(200);
   });
 });

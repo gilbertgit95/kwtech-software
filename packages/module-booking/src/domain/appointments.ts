@@ -1,3 +1,4 @@
+import { isEmailShaped } from '@kwtech/module-kit';
 import type { BookingRefusal, BookingStatus } from '../types.js';
 import { prepareBookingBlock, prepareBookingLine } from './text.js';
 
@@ -95,7 +96,6 @@ export interface PreparedBookingCustomer {
 /** Digits, with the punctuation people type around them. Not a format: a number is whatever reaches the customer. */
 const PHONE = /^\+?[\d\s().-]+$/u;
 /** One `@`, something either side, a dot in the domain. Whether it is deliverable only a message can tell. */
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 
 /**
  * The customer's details as they are copied onto the booking (D5).
@@ -115,7 +115,8 @@ export function prepareBookingCustomer(
     return { refused: 'invalid_phone' };
   }
   const email = prepareBookingLine(input.customerEmail ?? '', BOOKING_EMAIL_MAX, { allowEmpty: true });
-  if (email === null || (email !== '' && !EMAIL.test(email))) return { refused: 'invalid_email' };
+  // module-kit's `isEmailShaped`: no regex to backtrack on what a stranger types (CodeQL js/polynomial-redos).
+  if (email === null || (email !== '' && !isEmailShaped(email))) return { refused: 'invalid_email' };
 
   const note = prepareBookingBlock(input.note ?? '', BOOKING_NOTE_MAX);
   if (note === null) return { refused: 'invalid_note' };

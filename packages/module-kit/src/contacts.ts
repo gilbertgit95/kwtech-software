@@ -381,3 +381,22 @@ export function createContactPicking(
     },
   };
 }
+
+/**
+ * Whether text is shaped like an e-mail address: something, ONE `@`, a domain
+ * with a dot inside it (not at either end), and no white space. Only the
+ * shape — the one test of an address is sending to it.
+ *
+ * ⚠ BY HAND, NOT A REGEX: `/^[^\s@]+@[^\s@]+\.[^\s@]+$/` backtracks
+ * polynomially on input like "!@!.!.!.…" (CodeQL js/polynomial-redos), and
+ * these values are typed by anybody adding a contact or asking for a booking.
+ * The CRM and booking both check with this, so they agree what an address is.
+ */
+export function isEmailShaped(text: string): boolean {
+  if (text === '' || /\s/u.test(text)) return false;
+  const at = text.indexOf('@');
+  if (at <= 0 || at !== text.lastIndexOf('@')) return false;
+  const domain = text.slice(at + 1);
+  const dot = domain.lastIndexOf('.');
+  return dot > 0 && dot < domain.length - 1;
+}
