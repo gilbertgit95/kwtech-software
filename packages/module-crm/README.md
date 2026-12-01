@@ -98,23 +98,45 @@ organization (`crmEventReaches`). Screens re-read on each event.
 ## Vocabulary
 
 - **Contact**: a person. **Company**: a business. Names are not unique.
-- **Company contact**: a contact AT a company, with an optional title. Unlinking
-  archives it; linking the same pair again brings it back with its details.
-- **Detail**: one phone, e-mail, address or account, belonging to exactly one
+- **Company contact**: a contact AT a company, with an optional title (set when
+  linking, from either page, and changed in place on both). Unlinking archives
+  it; linking the same pair again brings it back with its details.
+- **Country** (#268): a contact's or company's, as its ISO 3166 code (`PH`), with
+  names from ONE list in code (`CRM_COUNTRIES`, `domain/countries.ts`) — never
+  free text, never a table. Optional. Records from before #268 were given `PH`
+  by the migration; a new one starts as Philippines (a person added at a
+  company, as the company's) and can be changed or cleared. Chosen with a
+  search select: "jap", "JP" and "Japan" find Japan.
+- **Nickname** and **birthday** (#268), a contact's: the nickname is searched as
+  the name is ("gigi" finds Virginia, in the CRM and in every app's picker); the
+  birthday is `YYYY-MM-DD`, or `--MM-DD` with no year.
+- **Org number** and **TIN** (#268), a company's: as typed, with a key of their
+  letters and digits for the duplicate hints and search (`123-456-789` =
+  `123456789`).
+- **Detail**: one phone, e-mail, address, account or website, belonging to exactly one
   owner (contact, company contact, or company) — the `crm_detail_one_owner`
   CHECK. One **primary** per kind per owner.
 - **Pick entry**: one way to choose a contact elsewhere: personal, or at each
   company (`crmPickEntries`). A company entry with no phone of its own falls back
   to the personal one.
 - **Possible duplicates**: the same or a similar name, or a shared phone or
-  e-mail. A hint shown while adding and when viewing; never a block.
+  e-mail; for a company also the same org number or TIN, first of all. A hint
+  shown while adding and when viewing; never a block. ⚠ **A company in another
+  country is another company** (#268): the same name or number in two different
+  countries is not offered; when either has no country, it is.
 
 ## The domain entry point
 
 `@kwtech/module-crm` is framework-free: `prepareCrmName`, `prepareCrmDetail`,
 `crmPhoneKey` (Philippine numbers folded: `+63 917…` = `0917…`),
 `planPrimary`, `crmPickEntries`, `crmChosenDetail`, `crmEntryDetails`, `crmNameLikeness`, `rankCrmDuplicates`,
-`crmNameHistory`, the refusal sentences, `CRM_OPERATIONS`.
+`crmNameHistory`, the refusal sentences, `CRM_OPERATIONS`; and for #268
+`CRM_COUNTRIES`, `searchCrmCountries`, `crmCountryName`, `prepareCrmCountry`,
+`prepareCrmNickname`, `prepareCrmBirthday`, `prepareCrmCompanyNumber`,
+`crmBirthdayText`.
+
+In an edit (`updateCrmContact`, `updateCrmCompany`) a #268 field left out or
+null is unchanged, and an EMPTY string clears it.
 
 ## Merging duplicates (#256)
 
@@ -125,7 +147,9 @@ organization (`crmEventReaches`). Screens re-read on each event.
    the merged contact's details move to the kept one (an identical phone or
    e-mail is archived rather than kept twice), its company links move too —
    into the kept one's own link to that company when there is one — its note
-   is added to the kept note, and it is archived with `mergedIntoId`. Both
+   is added to the kept note, its country, nickname and birthday fill those the
+   kept one lacks (never overwriting, #268), and it is archived with
+   `mergedIntoId`. Both
    contacts log a `merged` change.
 2. **Each app in turn** (`CRM_RELINKERS`, module-kit's `ContactRelinker`: the
    POS, the books, booking, stock) moves its links from the merged contact to

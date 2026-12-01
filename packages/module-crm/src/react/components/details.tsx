@@ -5,6 +5,7 @@ import {
   Archive,
   AtSign,
   Globe,
+  Link2,
   type LucideIcon,
   Mail,
   MapPin,
@@ -48,6 +49,7 @@ const KIND_ICONS: Readonly<Record<CrmDetailKind, LucideIcon>> = {
   whatsapp: MessageCircle,
   viber: MessageCircle,
   telegram: AtSign,
+  website: Link2,
 };
 
 export function KindIcon({ kind, className }: { kind: CrmDetailKind; className?: string }) {
@@ -163,7 +165,7 @@ export function DetailLinesEditor({
         </div>
       ))}
       <div className="flex flex-wrap gap-1.5">
-        {(['mobile', 'email', 'telephone', 'address'] as const).map((kind) => (
+        {(['mobile', 'email', 'telephone', 'address', 'website'] as const).map((kind) => (
           <button
             key={kind}
             type="button"

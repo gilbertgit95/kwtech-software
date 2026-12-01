@@ -4,6 +4,7 @@ import { crmRefusal, isUniqueViolation } from './crm.errors.js';
 import { CrmEventPublisher } from './crm.events.js';
 import type {
   CrmCompanyContactRow,
+  CrmContactFields,
   CrmContactRow,
   CrmMergeDelegates,
   CrmMergeRow,
@@ -101,7 +102,7 @@ export class CrmMergeService {
         });
         await moveDetails(tx, org, actorId, { contactId: mergedId }, { contactId: keptId });
         await moveLinks(tx, org, actorId, mergedId, keptId);
-        await mergeNotes(tx, org, actorId, kept, merged);
+        await mergeOwnFields(tx, org, actorId, kept, merged);
         const archived = await tx.crmContact.updateMany({
           where: { ...org, id: merged.id, version: merged.version },
           data: {
@@ -237,18 +238,44 @@ async function setLinkArchived(
   if (changed.count === 0) throw crmRefusal('conflict');
 }
 
-/** The merged contact's note, added to the kept one's, marked — nothing typed about a person is lost. */
-async function mergeNotes(tx: Tx, org: CrmOrg, actorId: string, kept: CrmContactRow, merged: CrmContactRow) {
-  if (merged.note.trim() === '') return;
-  const note = (kept.note ? `${kept.note}\n\nFrom ${merged.name}, merged in: ${merged.note}` : merged.note).slice(
-    0,
-    CRM_NOTE_MAX,
-  );
+/**
+ * What the merged contact knew that the kept one did not, written in ONE
+ * update (it compares the kept one's version once): its note, added and
+ * marked, and — where the kept one has none — its country, nickname and
+ * birthday (#268). Nothing typed about a person is lost; nothing the kept one
+ * has is overwritten.
+ */
+async function mergeOwnFields(tx: Tx, org: CrmOrg, actorId: string, kept: CrmContactRow, merged: CrmContactRow) {
+  const data: CrmContactFields & { note?: string } = {};
+  const logged: Array<{ field: string; fromValue: string | null; toValue: string | null }> = [];
+  if (merged.note.trim() !== '') {
+    data.note = (kept.note ? `${kept.note}\n\nFrom ${merged.name}, merged in: ${merged.note}` : merged.note).slice(
+      0,
+      CRM_NOTE_MAX,
+    );
+  }
+  if (kept.countryCode === null && merged.countryCode !== null) {
+    data.countryCode = merged.countryCode;
+    logged.push({ field: 'country', fromValue: '', toValue: merged.countryCode });
+  }
+  if (kept.nickname === '' && merged.nickname !== '') {
+    data.nickname = merged.nickname;
+    data.nicknameKey = merged.nicknameKey;
+    logged.push({ field: 'nickname', fromValue: '', toValue: merged.nickname });
+  }
+  if (kept.birthday === null && merged.birthday !== null) {
+    data.birthday = merged.birthday;
+    logged.push({ field: 'birthday', fromValue: '', toValue: merged.birthday });
+  }
+  if (Object.keys(data).length === 0) return;
   const changed = await tx.crmContact.updateMany({
     where: { ...org, id: kept.id, version: kept.version },
-    data: { note, updatedById: actorId, version: { increment: 1 } },
+    data: { ...data, updatedById: actorId, version: { increment: 1 } },
   });
   if (changed.count === 0) throw crmRefusal('conflict');
+  if (logged.length > 0) {
+    await tx.crmChange.createMany({ data: logged.map((entry) => change(org, actorId, kept.id, entry)) });
+  }
 }
 
 function change(

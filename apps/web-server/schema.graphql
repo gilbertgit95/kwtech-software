@@ -726,15 +726,21 @@ type ChatPresence {
 }
 
 input CreateCrmCompanyInput {
+  countryCode: String
   details: [CrmDetailInput!]
   name: String!
   note: String
+  registrationNumber: String
+  taxId: String
 }
 
 input CreateCrmContactInput {
+  birthday: String
   companyId: String
+  countryCode: String
   details: [CrmDetailInput!]
   name: String!
+  nickname: String
   note: String
   title: String
 }
@@ -786,6 +792,7 @@ type CrmChange {
 type CrmCompany {
   archivedAt: String
   contacts: [CrmCompanyMember!]!
+  countryCode: String
   createdAt: String!
   details: [CrmDetail!]!
   duplicates: [CrmCompanyDuplicate!]!
@@ -793,6 +800,8 @@ type CrmCompany {
   name: String!
   nameHistory: [CrmNamePeriod!]!
   note: String!
+  registrationNumber: String
+  taxId: String
   updatedAt: String!
   version: Int!
 }
@@ -820,6 +829,7 @@ type CrmCompanyContactRow {
 type CrmCompanyDuplicate {
   archived: Boolean!
   companyId: String!
+  countryCode: String
   email: String
   name: String!
   phone: String
@@ -845,6 +855,7 @@ type CrmCompanyPage {
 type CrmCompanySummary {
   archivedAt: String
   contactCount: Int!
+  countryCode: String
   email: String
   id: String!
   name: String!
@@ -853,7 +864,9 @@ type CrmCompanySummary {
 
 type CrmContact {
   archivedAt: String
+  birthday: String
   companies: [CrmContactCompany!]!
+  countryCode: String
   createdAt: String!
   details: [CrmDetail!]!
   duplicates: [CrmContactDuplicate!]!
@@ -862,6 +875,7 @@ type CrmContact {
   mergedIntoId: String
   name: String!
   nameHistory: [CrmNamePeriod!]!
+  nickname: String!
   note: String!
   updatedAt: String!
   version: Int!
@@ -894,9 +908,11 @@ type CrmContactPage {
 type CrmContactSummary {
   archivedAt: String
   companies: [String!]!
+  countryCode: String
   email: String
   id: String!
   name: String!
+  nickname: String!
   phone: String
 }
 
@@ -923,10 +939,13 @@ input CrmDetailProbeInput {
 }
 
 input CrmDuplicateProbeInput {
+  countryCode: String
   details: [CrmDetailProbeInput!]
   excludeId: String
   kind: String!
   name: String!
+  registrationNumber: String
+  taxId: String
 }
 
 type CrmDuplicates {
@@ -1423,9 +1442,9 @@ type Mutation {
   unarchiveNotifications(ids: [String!]!): Int!
   unshareWorkspace(organizationId: String!, userId: String!, workspaceId: String!): PermissionWriteResult!
   updateBookingAppointmentDetails(appointmentId: String!, input: BookingAppointmentDetailsInput!, organizationId: String!, workspaceId: String!): BookingAppointment!
-  updateCrmCompany(companyId: String!, expectedVersion: Int!, input: UpdateCrmRecordInput!, organizationId: String!, workspaceId: String!): CrmCompany!
+  updateCrmCompany(companyId: String!, expectedVersion: Int!, input: UpdateCrmCompanyInput!, organizationId: String!, workspaceId: String!): CrmCompany!
   updateCrmCompanyContact(companyContactId: String!, expectedVersion: Int!, organizationId: String!, title: String!, workspaceId: String!): CrmCompanyContactRow!
-  updateCrmContact(contactId: String!, expectedVersion: Int!, input: UpdateCrmRecordInput!, organizationId: String!, workspaceId: String!): CrmContact!
+  updateCrmContact(contactId: String!, expectedVersion: Int!, input: UpdateCrmContactInput!, organizationId: String!, workspaceId: String!): CrmContact!
   updateCrmDetail(detailId: String!, expectedVersion: Int!, input: UpdateCrmDetailInput!, organizationId: String!, workspaceId: String!): CrmDetail!
   updateMyDisplay(input: UpdateDisplayInput!): DisplayPreferences!
   updateNote(expectedVersion: Int!, input: UpdateNoteInput!, noteId: String!, organizationId: String!, workspaceId: String!): Note!
@@ -3797,15 +3816,26 @@ input TaskSettingsInput {
   view: String!
 }
 
+input UpdateCrmCompanyInput {
+  countryCode: String
+  name: String
+  note: String
+  registrationNumber: String
+  taxId: String
+}
+
+input UpdateCrmContactInput {
+  birthday: String
+  countryCode: String
+  name: String
+  nickname: String
+  note: String
+}
+
 input UpdateCrmDetailInput {
   label: String
   primary: Boolean
   value: String
-}
-
-input UpdateCrmRecordInput {
-  name: String
-  note: String
 }
 
 input UpdateDisplayInput {

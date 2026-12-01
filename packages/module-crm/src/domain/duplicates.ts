@@ -7,7 +7,15 @@ import { crmNameKey } from './names.js';
  */
 
 /** Why a record is offered as a possible duplicate. */
-export type CrmDuplicateReason = 'same_name' | 'similar_name' | 'same_phone' | 'same_email' | 'same_detail';
+export type CrmDuplicateReason =
+  | 'same_name'
+  | 'similar_name'
+  | 'same_phone'
+  | 'same_email'
+  | 'same_detail'
+  /** A company's org number or TIN, in the same country (#268). */
+  | 'same_registration'
+  | 'same_tax_id';
 
 export const CRM_DUPLICATE_REASON_LABELS: Readonly<Record<CrmDuplicateReason, string>> = {
   same_name: 'Same name',
@@ -15,6 +23,8 @@ export const CRM_DUPLICATE_REASON_LABELS: Readonly<Record<CrmDuplicateReason, st
   same_phone: 'Same phone',
   same_email: 'Same e-mail',
   same_detail: 'Same detail',
+  same_registration: 'Same org number',
+  same_tax_id: 'Same TIN',
 };
 
 /** At most this many records in a duplicates list: past that it is a search, not a hint. */
@@ -65,6 +75,9 @@ const REASON_WEIGHT: Readonly<Record<CrmDuplicateReason, number>> = {
   same_phone: 4,
   same_email: 4,
   same_detail: 3,
+  // An org number or a TIN is the company's own id: the strongest sign there is.
+  same_registration: 5,
+  same_tax_id: 5,
   same_name: 2,
   similar_name: 1,
 };

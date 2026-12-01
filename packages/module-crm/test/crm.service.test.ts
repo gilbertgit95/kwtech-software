@@ -114,7 +114,9 @@ describe('possible duplicates while adding', () => {
 
   it('finds a company by its telephone', async () => {
     const { reads, companyA } = await seed();
-    const found = await reads.companyDuplicates(ORG, 'Another name', [{ kind: 'telephone', value: '(02) 8123-4567' }]);
+    const found = await reads.companyDuplicates(ORG, { name: 'Another name' }, [
+      { kind: 'telephone', value: '(02) 8123-4567' },
+    ]);
     expect(found.map((duplicate) => [duplicate.companyId, duplicate.reasons])).toEqual([[companyA, ['same_phone']]]);
   });
 });

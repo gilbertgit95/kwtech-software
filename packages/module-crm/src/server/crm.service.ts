@@ -9,6 +9,7 @@ import {
 } from '../domain/duplicates.js';
 import { type CrmEntryDetail, type CrmPickEntry, crmPickEntries, primaryOf } from '../domain/entries.js';
 import { type CrmNamePeriod, crmNameHistory } from '../domain/history.js';
+import { prepareCrmCompanyNumber } from '../domain/profile.js';
 import {
   type CrmCursor,
   crmPageSize,
@@ -21,8 +22,10 @@ import type { CrmDetailKind } from '../types.js';
 import {
   CRM_NAME_ORDER,
   type CrmChangeRow,
+  type CrmCompanyCondition,
   type CrmCompanyContactRow,
   type CrmCompanyRow,
+  type CrmContactCondition,
   type CrmContactRow,
   type CrmDetailRow,
   type CrmNameCondition,
@@ -60,6 +63,9 @@ export interface CrmPage<T> {
 export interface CrmContactSummary {
   id: string;
   name: string;
+  /** #268: shown beside the name in the list, and found by search. */
+  nickname: string;
+  countryCode: string | null;
   archivedAt: Date | null;
   /** The live companies they belong to, by name. */
   companies: readonly string[];
@@ -70,6 +76,7 @@ export interface CrmContactSummary {
 export interface CrmCompanySummary {
   id: string;
   name: string;
+  countryCode: string | null;
   archivedAt: Date | null;
   contactCount: number;
   phone: string | null;
@@ -97,6 +104,8 @@ export interface CrmContactDuplicate {
 export interface CrmCompanyDuplicate {
   companyId: string;
   name: string;
+  /** So "Acme (Japan)" and "Acme (Philippines)" read apart in the hint. */
+  countryCode: string | null;
   reasons: readonly CrmDuplicateReason[];
   archived: boolean;
   phone: string | null;
@@ -118,6 +127,18 @@ export interface CrmCompanyPageView {
   contacts: ReadonlyArray<{ row: CrmCompanyContactRow; contact: CrmContactRow; details: readonly CrmDetailRow[] }>;
   nameHistory: readonly CrmNamePeriod[];
   duplicates: readonly CrmCompanyDuplicate[];
+}
+
+/**
+ * A company as the adding form has it so far (#268): its country tells two
+ * same-named companies apart, and its org number and TIN find the same one
+ * under another name.
+ */
+export interface CrmCompanyProbe {
+  name: string;
+  countryCode?: string | null | undefined;
+  registrationNumber?: string | null | undefined;
+  taxId?: string | null | undefined;
 }
 
 /** A detail the adding form has typed so far, to look for the same phone or e-mail. */
@@ -145,10 +166,12 @@ export class CrmService {
 
   async listContacts(org: CrmOrg, query: CrmListQuery): Promise<CrmPage<CrmContactSummary>> {
     const term = query.search?.trim() ?? '';
-    const conditions: CrmNameCondition[] = [];
+    const conditions: CrmContactCondition[] = [];
     if (term !== '') {
       const ids = await this.contactIdsByDetailOrCompany(org, term);
-      conditions.push({ OR: [nameContains(crmSearchTokens(term)), { id: { in: ids } }] });
+      const tokens = crmSearchTokens(term);
+      // A nickname is found as a name is (#268): "gigi" finds Virginia.
+      conditions.push({ OR: [nameContains(tokens), nicknameContains(tokens), { id: { in: ids } }] });
     }
     const page = await this.namedPage(this.prisma.crmContact, org, query, conditions);
     return { items: await this.contactSummaries(org, page.rows), nextCursor: page.nextCursor };
@@ -226,10 +249,17 @@ export class CrmService {
 
   async listCompanies(org: CrmOrg, query: CrmListQuery): Promise<CrmPage<CrmCompanySummary>> {
     const term = query.search?.trim() ?? '';
-    const conditions: CrmNameCondition[] = [];
+    const conditions: CrmCompanyCondition[] = [];
     if (term !== '') {
       const ids = await this.companyIdsByDetail(org, term);
-      conditions.push({ OR: [nameContains(crmSearchTokens(term)), { id: { in: ids } }] });
+      const either: CrmCompanyCondition[] = [nameContains(crmSearchTokens(term)), { id: { in: ids } }];
+      // Its org number or TIN, typed with or without the dashes (#268).
+      const number = prepareCrmCompanyNumber(term);
+      if (!('refused' in number) && number.key && number.key.length >= 3) {
+        const key = escapeLikePattern(number.key);
+        either.push({ registrationKey: { contains: key } }, { taxIdKey: { contains: key } });
+      }
+      conditions.push({ OR: either });
     }
     const page = await this.namedPage(this.prisma.crmCompany, org, query, conditions);
     return { items: await this.companySummaries(org, page.rows), nextCursor: page.nextCursor };
@@ -278,7 +308,7 @@ export class CrmService {
       nameHistory: crmNameHistory(renames, company.name, company.createdAt),
       duplicates: await this.companyDuplicates(
         org,
-        company.name,
+        company,
         own.filter(isLive).map((detail) => ({ kind: detail.kind, value: detail.value })),
         companyId,
       ),
@@ -488,13 +518,23 @@ export class CrmService {
     }));
   }
 
-  /** Companies that may be the same: the same or a similar name, or a shared telephone, e-mail or address. */
+  /**
+   * Companies that may be the same: the same or a similar name, a shared
+   * telephone, e-mail or address, or the same org number or TIN (#268).
+   *
+   * ⚠ A COUNTRY TELLS TWO COMPANIES APART (#268): the same name, or the same
+   * number, in two different countries is two companies, and is not offered.
+   * When either one has no country, it still is — that is the case to judge.
+   */
   async companyDuplicates(
     org: CrmOrg,
-    name: string,
+    probe: CrmCompanyProbe,
     probes: readonly CrmDetailProbe[],
     excludeId: string | null = null,
   ): Promise<readonly CrmCompanyDuplicate[]> {
+    const country = probe.countryCode?.trim() || null;
+    const elsewhere = (row: CrmCompanyRow) =>
+      country !== null && row.countryCode !== null && row.countryCode !== country;
     const hits = new Map<string, { row: CrmCompanyRow; reasons: Set<CrmDuplicateReason> }>();
     const add = (row: CrmCompanyRow, reason: CrmDuplicateReason) => {
       if (row.id === excludeId) return;
@@ -502,16 +542,34 @@ export class CrmService {
       hit.reasons.add(reason);
       hits.set(row.id, hit);
     };
-    const nameProbes = crmDuplicateNameProbes(name);
+    const nameProbes = crmDuplicateNameProbes(probe.name);
     if (nameProbes.length > 0) {
       const byName = await this.prisma.crmCompany.findMany({
-        where: { ...org, OR: nameProbes.map((probe) => ({ nameKey: { startsWith: probe } })) },
+        where: { ...org, OR: nameProbes.map((key) => ({ nameKey: { startsWith: key } })) },
         orderBy: CRM_NAME_ORDER,
         take: 40,
       });
       for (const row of byName) {
-        const likeness = crmNameLikeness(name, row.name);
-        if (likeness) add(row, likeness);
+        const likeness = crmNameLikeness(probe.name, row.name);
+        if (likeness && !elsewhere(row)) add(row, likeness);
+      }
+    }
+    const registration = numberKey(probe.registrationNumber);
+    const taxId = numberKey(probe.taxId);
+    const byNumber: CrmCompanyCondition[] = [
+      ...(registration ? [{ registrationKey: registration }] : []),
+      ...(taxId ? [{ taxIdKey: taxId }] : []),
+    ];
+    if (byNumber.length > 0) {
+      const rows = await this.prisma.crmCompany.findMany({
+        where: { ...org, OR: byNumber },
+        orderBy: CRM_NAME_ORDER,
+        take: 20,
+      });
+      for (const row of rows) {
+        if (elsewhere(row)) continue;
+        if (registration && row.registrationKey === registration) add(row, 'same_registration');
+        if (taxId && row.taxIdKey === taxId) add(row, 'same_tax_id');
       }
     }
     const byDetail = (await this.detailMatches(org, probes)).filter((detail) => detail.companyId !== null);
@@ -521,7 +579,7 @@ export class CrmService {
     );
     for (const detail of byDetail) {
       const row = detail.companyId ? companies.get(detail.companyId) : undefined;
-      if (row) add(row, detailReason(detail.kind));
+      if (row && !elsewhere(row)) add(row, detailReason(detail.kind));
     }
 
     const ranked = rankCrmDuplicates(
@@ -537,6 +595,7 @@ export class CrmService {
       return {
         companyId: hit.id,
         name: hit.name,
+        countryCode: hits.get(hit.id)?.row.countryCode ?? null,
         reasons: hit.reasons,
         archived: hits.get(hit.id)?.row.archivedAt !== null,
         phone: primaryOf(own, CRM_PHONE_KINDS),
@@ -626,17 +685,21 @@ export class CrmService {
   // ── internals ─────────────────────────────────────────────────────────────
 
   /** One page of contacts or companies, by name, resumed after the cursor. */
-  private async namedPage<Row extends { id: string; nameKey: string }>(
+  private async namedPage<Row extends { id: string; nameKey: string }, Condition>(
     delegate: {
-      findMany(args: { where: CrmNamedListWhere; orderBy: typeof CRM_NAME_ORDER; take: number }): Promise<Row[]>;
+      findMany(args: {
+        where: CrmNamedListWhere<Condition | CrmNameCondition>;
+        orderBy: typeof CRM_NAME_ORDER;
+        take: number;
+      }): Promise<Row[]>;
     },
     org: CrmOrg,
     query: CrmListQuery,
-    conditions: CrmNameCondition[],
+    conditions: Condition[],
   ): Promise<{ rows: readonly Row[]; nextCursor: string | null }> {
     const size = crmPageSize(query.limit);
     const after = decodeCrmCursor(query.cursor);
-    const and = after ? [...conditions, afterCursor(after)] : conditions;
+    const and: Array<Condition | CrmNameCondition> = after ? [...conditions, afterCursor(after)] : conditions;
     const rows = await delegate.findMany({
       where: { ...org, archivedAt: query.archived ? { not: null } : null, AND: and },
       orderBy: CRM_NAME_ORDER,
@@ -736,6 +799,8 @@ export class CrmService {
       return {
         id: row.id,
         name: row.name,
+        nickname: row.nickname,
+        countryCode: row.countryCode,
         archivedAt: row.archivedAt,
         companies: links
           .filter((link) => link.contactId === row.id)
@@ -762,6 +827,7 @@ export class CrmService {
       return {
         id: row.id,
         name: row.name,
+        countryCode: row.countryCode,
         archivedAt: row.archivedAt,
         contactCount: links.filter((link) => link.companyId === row.id).length,
         phone: primaryOf(own, CRM_PHONE_KINDS),
@@ -796,6 +862,18 @@ export class CrmService {
 /** Every word of the term inside the name key. Escaped: the words are typed by people. */
 function nameContains(tokens: readonly string[]): CrmNameCondition {
   return { AND: tokens.map((token) => ({ nameKey: { contains: escapeLikePattern(token) } })) };
+}
+
+/** Every word of the term inside the nickname key (#268), as `nameContains`. */
+function nicknameContains(tokens: readonly string[]): CrmContactCondition {
+  return { AND: tokens.map((token) => ({ nicknameKey: { contains: escapeLikePattern(token) } })) };
+}
+
+/** An org number's or TIN's key, or null when none or not one. */
+function numberKey(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const prepared = prepareCrmCompanyNumber(raw);
+  return 'refused' in prepared ? null : prepared.key;
 }
 
 /** After the last row of the previous page, in (nameKey, id) order. */

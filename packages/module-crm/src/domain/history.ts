@@ -49,7 +49,19 @@ export function crmNameHistory(
 
 /** A field compared before and after an edit, as the log records it. */
 export interface CrmFieldChange {
-  field: 'name' | 'note' | 'title' | 'value' | 'label' | 'primary';
+  field:
+    | 'name'
+    | 'note'
+    | 'title'
+    | 'value'
+    | 'label'
+    | 'primary'
+    // #268. A cleared value is logged as ''.
+    | 'country'
+    | 'nickname'
+    | 'birthday'
+    | 'registration_number'
+    | 'tax_id';
   fromValue: string;
   toValue: string;
 }

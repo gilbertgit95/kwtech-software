@@ -4,7 +4,9 @@ import { useWorkspaceTimeZone } from '@kwtech/module-kit/react';
 import { ConfirmDialog, cn } from '@kwtech/web-ui/react';
 import { Archive, ArrowLeft, Building2, History, Link2, Pencil, RotateCcw, Unlink, UserPlus } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
+import { crmCountryName } from '../../domain/countries.js';
 import { prepareCrmName, prepareCrmNote, prepareCrmTitle } from '../../domain/names.js';
+import { crmBirthdayText, prepareCrmCompanyNumber, prepareCrmNickname } from '../../domain/profile.js';
 import { CRM_REFUSAL_MESSAGES, isCrmConflict } from '../../domain/refusals.js';
 import type {
   CrmChangeView,
@@ -20,10 +22,13 @@ import type {
 import type { CrmState } from '../use-crm.js';
 import { changeSentence } from '../view/crm-view.js';
 import { mergeOutcomeText } from '../view/merge.js';
+import { birthdayDraftOf, birthdayFromDraft, type CrmBirthdayDraft } from '../view/profile-view.js';
 import { Avatar, buttonClass, Chip, Field, inputClass, Section, SkeletonRows } from './controls.js';
 import { DetailList } from './details.js';
 import { CompanyDuplicates, ContactDuplicates } from './duplicates.js';
 import { RecordFinder } from './finder.js';
+import { CompanyNumberFields } from './forms.js';
+import { BirthdayInput, CountrySelect } from './profile-fields.js';
 
 /** Shared by both pages: the detail list's three acts, bound to one owner. */
 function detailActs(state: CrmState, owner: CrmDetailOwnerInput) {
@@ -80,22 +85,49 @@ function RecordHeader({
   );
 }
 
-/** Rename and note, for `crm:manage`. */
+/** What an edit sends: the name and note, and the #268 fields of the record's kind. '' clears one. */
+type RecordEdit = {
+  name: string;
+  note: string;
+  countryCode: string;
+} & ({ nickname: string; birthday: string } | { registrationNumber: string; taxId: string });
+
+/** Rename, note, and the fields beside the name (#268), for `crm:manage`. */
 function EditRecord({
   name,
   note,
+  countryCode,
+  contact,
+  company,
   busy,
   onSave,
   onCancel,
 }: {
   name: string;
   note: string;
+  countryCode: string | null;
+  /** A contact's own fields; or… */
+  contact?: { nickname: string; birthday: string | null };
+  /** …a company's. */
+  company?: { registrationNumber: string | null; taxId: string | null };
   busy: boolean;
-  onSave: (input: { name: string; note: string }) => Promise<void>;
+  onSave: (input: RecordEdit) => Promise<void>;
   onCancel: () => void;
 }) {
   const [draft, setDraft] = useState({ name, note });
-  const [errors, setErrors] = useState<{ name?: string; note?: string }>({});
+  const [country, setCountry] = useState<string | null>(countryCode);
+  const [nickname, setNickname] = useState(contact?.nickname ?? '');
+  const [birthday, setBirthday] = useState<CrmBirthdayDraft>(birthdayDraftOf(contact?.birthday));
+  const [registrationNumber, setRegistrationNumber] = useState(company?.registrationNumber ?? '');
+  const [taxId, setTaxId] = useState(company?.taxId ?? '');
+  const [errors, setErrors] = useState<{
+    name?: string;
+    note?: string;
+    nickname?: string;
+    birthday?: string;
+    registrationNumber?: string;
+    taxId?: string;
+  }>({});
   return (
     <form
       className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3"
@@ -104,8 +136,25 @@ function EditRecord({
         const next: typeof errors = {};
         if ('refused' in prepareCrmName(draft.name)) next.name = CRM_REFUSAL_MESSAGES.invalid_name;
         if ('refused' in prepareCrmNote(draft.note)) next.note = CRM_REFUSAL_MESSAGES.invalid_note;
+        const born = birthdayFromDraft(birthday, new Date().getFullYear());
+        if (contact) {
+          if ('refused' in prepareCrmNickname(nickname)) next.nickname = CRM_REFUSAL_MESSAGES.invalid_nickname;
+          if ('error' in born) next.birthday = born.error;
+        }
+        if (company) {
+          if ('refused' in prepareCrmCompanyNumber(registrationNumber)) {
+            next.registrationNumber = CRM_REFUSAL_MESSAGES.invalid_company_number;
+          }
+          if ('refused' in prepareCrmCompanyNumber(taxId)) next.taxId = CRM_REFUSAL_MESSAGES.invalid_company_number;
+        }
         setErrors(next);
-        if (Object.keys(next).length === 0) void onSave(draft);
+        if (Object.keys(next).length > 0) return;
+        const base = { ...draft, countryCode: country ?? '' };
+        void onSave(
+          contact
+            ? { ...base, nickname, birthday: 'value' in born ? born.value : '' }
+            : { ...base, registrationNumber, taxId },
+        );
       }}
     >
       <Field
@@ -124,6 +173,34 @@ function EditRecord({
           />
         )}
       </Field>
+      {contact ? (
+        <Field label="Nickname" hint="What they are called day to day. Search finds it too." error={errors.nickname}>
+          {(props) => (
+            <input
+              {...props}
+              autoComplete="off"
+              className={inputClass}
+              value={nickname}
+              onChange={(event) => setNickname(event.target.value)}
+            />
+          )}
+        </Field>
+      ) : null}
+      <Field label="Country">{(props) => <CountrySelect {...props} value={country} onChange={setCountry} />}</Field>
+      {contact ? (
+        <Field label="Birthday" hint="The year can be left out." error={errors.birthday}>
+          {(props) => <BirthdayInput {...props} value={birthday} onChange={setBirthday} />}
+        </Field>
+      ) : null}
+      {company ? (
+        <CompanyNumberFields
+          registrationNumber={registrationNumber}
+          taxId={taxId}
+          errors={errors}
+          onRegistrationNumber={setRegistrationNumber}
+          onTaxId={setTaxId}
+        />
+      ) : null}
       <Field label="Note" error={errors.note}>
         {(props) => (
           <textarea
@@ -144,6 +221,25 @@ function EditRecord({
         </button>
       </div>
     </form>
+  );
+}
+
+/**
+ * The fields beside the name (#268), read-only: only the ones that have a
+ * value, so a record with none shows nothing. Edit changes them.
+ */
+function AboutRecord({ rows }: { rows: ReadonlyArray<{ label: string; value: string | null }> }) {
+  const shown = rows.filter((row): row is { label: string; value: string } => Boolean(row.value));
+  if (shown.length === 0) return null;
+  return (
+    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-lg border border-border p-3 text-sm">
+      {shown.map((row) => (
+        <div key={row.label} className="contents">
+          <dt className="text-muted-foreground">{row.label}</dt>
+          <dd className="min-w-0 break-words">{row.value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -249,6 +345,7 @@ export function ErrorBanner({ state }: { state: CrmState }) {
 export function ContactPage({ state, contact }: { state: CrmState; contact: CrmContactView }) {
   const [editing, setEditing] = useState(false);
   const [linking, setLinking] = useState(false);
+  const [linkTitle, setLinkTitle] = useState('');
   const [showLog, setShowLog] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [unlinking, setUnlinking] = useState<CrmContactView['companies'][number] | null>(null);
@@ -388,18 +485,36 @@ export function ContactPage({ state, contact }: { state: CrmState; contact: CrmC
         <EditRecord
           name={contact.name}
           note={contact.note}
+          countryCode={contact.countryCode}
+          contact={{ nickname: contact.nickname, birthday: contact.birthday }}
           busy={state.busy}
           onCancel={() => setEditing(false)}
           onSave={async (input) => {
             const ok = await state.run(async (api) => {
-              await api.updateContact(state.scope, contact.id, contact.version, input);
+              await api.updateContact(state.scope, contact.id, contact.version, {
+                name: input.name,
+                note: input.note,
+                countryCode: input.countryCode,
+                ...('nickname' in input ? { nickname: input.nickname, birthday: input.birthday } : {}),
+              });
             });
             if (ok) setEditing(false);
           }}
         />
-      ) : contact.note ? (
-        <p className="whitespace-pre-wrap rounded-lg bg-muted/50 p-2 text-sm">{contact.note}</p>
-      ) : null}
+      ) : (
+        <>
+          <AboutRecord
+            rows={[
+              { label: 'Nickname', value: contact.nickname || null },
+              { label: 'Country', value: crmCountryName(contact.countryCode) || null },
+              { label: 'Birthday', value: crmBirthdayText(contact.birthday) || null },
+            ]}
+          />
+          {contact.note ? (
+            <p className="whitespace-pre-wrap rounded-lg bg-muted/50 p-2 text-sm">{contact.note}</p>
+          ) : null}
+        </>
+      )}
 
       <Section title="Personal">
         <DetailList
@@ -455,6 +570,7 @@ export function ContactPage({ state, contact }: { state: CrmState; contact: CrmC
       {canAdd ? (
         linking ? (
           <Section title="Link to a company" action={<CloseButton onClick={() => setLinking(false)} />}>
+            <LinkTitleField value={linkTitle} onChange={setLinkTitle} />
             <RecordFinder
               client={state.client}
               scope={state.scope}
@@ -464,7 +580,8 @@ export function ContactPage({ state, contact }: { state: CrmState; contact: CrmC
               onPick={(company) =>
                 void state
                   .run(async (api) => {
-                    await api.link(state.scope, contact.id, company.id);
+                    await api.link(state.scope, contact.id, company.id, linkTitle.trim() || undefined);
+                    setLinkTitle('');
                   })
                   .then((ok) => {
                     if (ok) setLinking(false);
@@ -620,6 +737,28 @@ function TitleEditor({ state, link }: { state: CrmState; link: { id: string; tit
   );
 }
 
+/**
+ * The title to link with, typed BEFORE picking (#268): picking links at once,
+ * so the title has to be there already. Optional; changed later in place.
+ */
+function LinkTitleField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const error = 'refused' in prepareCrmTitle(value) ? CRM_REFUSAL_MESSAGES.invalid_title : undefined;
+  return (
+    <Field label="Title at the company (optional)" hint="Owner, purchasing, cashier… Then pick below." error={error}>
+      {(props) => (
+        <input
+          {...props}
+          autoComplete="off"
+          className={inputClass}
+          placeholder="Owner, purchasing…"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      )}
+    </Field>
+  );
+}
+
 function CloseButton({ onClick }: { onClick: () => void }) {
   return (
     <button type="button" className={buttonClass('ghost', 'h-8 min-h-0 px-2 text-xs')} onClick={onClick}>
@@ -632,6 +771,7 @@ function CloseButton({ onClick }: { onClick: () => void }) {
 export function CompanyPage({ state, company }: { state: CrmState; company: CrmCompanyView }) {
   const [editing, setEditing] = useState(false);
   const [linking, setLinking] = useState(false);
+  const [linkTitle, setLinkTitle] = useState('');
   const [showLog, setShowLog] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
   const live = company.archivedAt === null;
@@ -687,18 +827,36 @@ export function CompanyPage({ state, company }: { state: CrmState; company: CrmC
         <EditRecord
           name={company.name}
           note={company.note}
+          countryCode={company.countryCode}
+          company={{ registrationNumber: company.registrationNumber, taxId: company.taxId }}
           busy={state.busy}
           onCancel={() => setEditing(false)}
           onSave={async (input) => {
             const ok = await state.run(async (api) => {
-              await api.updateCompany(state.scope, company.id, company.version, input);
+              await api.updateCompany(state.scope, company.id, company.version, {
+                name: input.name,
+                note: input.note,
+                countryCode: input.countryCode,
+                ...('taxId' in input ? { registrationNumber: input.registrationNumber, taxId: input.taxId } : {}),
+              });
             });
             if (ok) setEditing(false);
           }}
         />
-      ) : company.note ? (
-        <p className="whitespace-pre-wrap rounded-lg bg-muted/50 p-2 text-sm">{company.note}</p>
-      ) : null}
+      ) : (
+        <>
+          <AboutRecord
+            rows={[
+              { label: 'Country', value: crmCountryName(company.countryCode) || null },
+              { label: 'Org number', value: company.registrationNumber },
+              { label: 'TIN', value: company.taxId },
+            ]}
+          />
+          {company.note ? (
+            <p className="whitespace-pre-wrap rounded-lg bg-muted/50 p-2 text-sm">{company.note}</p>
+          ) : null}
+        </>
+      )}
 
       <Section title="Company details">
         <DetailList
@@ -720,7 +878,13 @@ export function CompanyPage({ state, company }: { state: CrmState; company: CrmC
                 type="button"
                 className={buttonClass('ghost', 'h-8 min-h-0 px-2 text-xs')}
                 onClick={() =>
-                  state.open({ kind: 'new_contact', companyId: company.id, companyName: company.name, seed: '' })
+                  state.open({
+                    kind: 'new_contact',
+                    companyId: company.id,
+                    companyName: company.name,
+                    companyCountry: company.countryCode,
+                    seed: '',
+                  })
                 }
               >
                 <UserPlus aria-hidden className="size-3.5" />
@@ -740,6 +904,7 @@ export function CompanyPage({ state, company }: { state: CrmState; company: CrmC
       >
         {linking ? (
           <div className="mb-3 flex flex-col gap-2 rounded-lg border border-border p-2">
+            <LinkTitleField value={linkTitle} onChange={setLinkTitle} />
             <RecordFinder
               client={state.client}
               scope={state.scope}
@@ -749,7 +914,8 @@ export function CompanyPage({ state, company }: { state: CrmState; company: CrmC
               onPick={(contact) =>
                 void state
                   .run(async (api) => {
-                    await api.link(state.scope, contact.id, company.id);
+                    await api.link(state.scope, contact.id, company.id, linkTitle.trim() || undefined);
+                    setLinkTitle('');
                   })
                   .then((ok) => {
                     if (ok) setLinking(false);
@@ -776,6 +942,7 @@ export function CompanyPage({ state, company }: { state: CrmState; company: CrmC
                 {link.contactArchived ? <Chip tone="muted">Archived</Chip> : null}
               </button>
               <div className="pl-9">
+                {state.canManage && live && !link.contactArchived ? <TitleEditor state={state} link={link} /> : null}
                 <DetailList
                   details={link.details}
                   canManage={state.canManage && live}

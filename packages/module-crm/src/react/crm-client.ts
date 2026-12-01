@@ -53,6 +53,7 @@ export interface CrmContactDuplicateView {
 export interface CrmCompanyDuplicateView {
   companyId: string;
   name: string;
+  countryCode: string | null;
   reasons: string[];
   archived: boolean;
   phone: string | null;
@@ -62,6 +63,8 @@ export interface CrmCompanyDuplicateView {
 export interface CrmContactSummaryView {
   id: string;
   name: string;
+  nickname: string;
+  countryCode: string | null;
   archivedAt: string | null;
   companies: string[];
   phone: string | null;
@@ -71,6 +74,7 @@ export interface CrmContactSummaryView {
 export interface CrmCompanySummaryView {
   id: string;
   name: string;
+  countryCode: string | null;
   archivedAt: string | null;
   contactCount: number;
   phone: string | null;
@@ -111,6 +115,10 @@ export interface CrmContactView {
   archivedAt: string | null;
   /** Merged into another contact (#256): archived, everything moved there. */
   mergedIntoId: string | null;
+  /** #268: ISO code or null; '' for no nickname; `YYYY-MM-DD` / `--MM-DD` or null. */
+  countryCode: string | null;
+  nickname: string;
+  birthday: string | null;
   createdAt: string;
   updatedAt: string;
   details: CrmDetailView[];
@@ -133,6 +141,9 @@ export interface CrmCompanyView {
   id: string;
   name: string;
   note: string;
+  countryCode: string | null;
+  registrationNumber: string | null;
+  taxId: string | null;
   version: number;
   archivedAt: string | null;
   createdAt: string;
@@ -183,6 +194,20 @@ export interface CrmDetailInput {
   primary?: boolean | null;
 }
 
+/** #268: a contact's fields beside its name. '' clears one in an edit; absent leaves it. */
+export interface CrmContactFieldsInput {
+  countryCode?: string;
+  nickname?: string;
+  birthday?: string;
+}
+
+/** #268: a company's fields beside its name, as `CrmContactFieldsInput`. */
+export interface CrmCompanyFieldsInput {
+  countryCode?: string;
+  registrationNumber?: string;
+  taxId?: string;
+}
+
 /** Exactly one of the three. */
 export type CrmDetailOwnerInput = { contactId: string } | { companyContactId: string } | { companyId: string };
 
@@ -208,16 +233,26 @@ export interface CrmClient {
       name: string;
       details: { kind: string; value: string }[];
       excludeId?: string;
+      /** A company's, so far (#268). */
+      countryCode?: string | null;
+      registrationNumber?: string;
+      taxId?: string;
     },
   ): Promise<{ contacts: CrmContactDuplicateView[]; companies: CrmCompanyDuplicateView[] }>;
   changes(scope: CrmScopeView, target: { contactId?: string; companyId?: string }): Promise<CrmChangeView[]>;
   createContact(
     scope: CrmScopeView,
-    input: { name: string; note?: string; details?: CrmDetailInput[]; companyId?: string; title?: string },
+    input: CrmContactFieldsInput & {
+      name: string;
+      note?: string;
+      details?: CrmDetailInput[];
+      companyId?: string;
+      title?: string;
+    },
   ): Promise<CrmContactView>;
   createCompany(
     scope: CrmScopeView,
-    input: { name: string; note?: string; details?: CrmDetailInput[] },
+    input: CrmCompanyFieldsInput & { name: string; note?: string; details?: CrmDetailInput[] },
   ): Promise<CrmCompanyView>;
   link(scope: CrmScopeView, contactId: string, companyId: string, title?: string): Promise<CrmCompanyContactRowView>;
   addDetail(scope: CrmScopeView, owner: CrmDetailOwnerInput, detail: CrmDetailInput): Promise<CrmDetailView>;
@@ -225,13 +260,13 @@ export interface CrmClient {
     scope: CrmScopeView,
     contactId: string,
     expectedVersion: number,
-    input: { name?: string; note?: string },
+    input: CrmContactFieldsInput & { name?: string; note?: string },
   ): Promise<CrmContactView>;
   updateCompany(
     scope: CrmScopeView,
     companyId: string,
     expectedVersion: number,
-    input: { name?: string; note?: string },
+    input: CrmCompanyFieldsInput & { name?: string; note?: string },
   ): Promise<CrmCompanyView>;
   updateLink(
     scope: CrmScopeView,

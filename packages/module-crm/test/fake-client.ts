@@ -51,8 +51,25 @@ const STAMPED = (id: string, now: Date): Row => ({
 });
 
 const DEFAULTS: Record<TableName, (id: string, now: Date) => Row> = {
-  crmContact: (id, now) => ({ ...STAMPED(id, now), note: '', mergedIntoId: null }),
-  crmCompany: (id, now) => ({ ...STAMPED(id, now), note: '' }),
+  // As the schema's defaults: every #268 field absent or empty until written.
+  crmContact: (id, now) => ({
+    ...STAMPED(id, now),
+    note: '',
+    mergedIntoId: null,
+    countryCode: null,
+    nickname: '',
+    nicknameKey: '',
+    birthday: null,
+  }),
+  crmCompany: (id, now) => ({
+    ...STAMPED(id, now),
+    note: '',
+    countryCode: null,
+    registrationNumber: null,
+    registrationKey: null,
+    taxId: null,
+    taxIdKey: null,
+  }),
   crmCompanyContact: (id, now) => ({ ...STAMPED(id, now), title: '' }),
   crmDetail: (id, now) => ({ ...STAMPED(id, now), label: '', primary: false }),
   crmChange: (id, now) => ({ id, createdAt: now }),

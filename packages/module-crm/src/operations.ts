@@ -10,18 +10,18 @@ const DETAIL = 'id kind value label primary version archivedAt';
 const ENTRY = 'contactId contactName companyId companyName companyContactId title label phone email';
 const NAME_PERIOD = 'name since until';
 const CONTACT_DUPLICATE = `contactId name reasons archived entries { ${ENTRY} }`;
-const COMPANY_DUPLICATE = 'companyId name reasons archived phone email';
-const CONTACT_SUMMARY = 'id name archivedAt companies phone email';
-const COMPANY_SUMMARY = 'id name archivedAt contactCount phone email';
+const COMPANY_DUPLICATE = 'companyId name countryCode reasons archived phone email';
+const CONTACT_SUMMARY = 'id name nickname countryCode archivedAt companies phone email';
+const COMPANY_SUMMARY = 'id name countryCode archivedAt contactCount phone email';
 const COMPANY_CONTACT_ROW =
   'id title version archivedAt contactId contactName contactArchived companyId companyName companyArchived phone email';
-const CONTACT = `id name note version archivedAt mergedIntoId createdAt updatedAt
+const CONTACT = `id name note version archivedAt mergedIntoId countryCode nickname birthday createdAt updatedAt
   details { ${DETAIL} }
   companies { id title version archivedAt companyId companyName companyArchived details { ${DETAIL} } }
   entries { ${ENTRY} }
   nameHistory { ${NAME_PERIOD} }
   duplicates { ${CONTACT_DUPLICATE} }`;
-const COMPANY = `id name note version archivedAt createdAt updatedAt
+const COMPANY = `id name note countryCode registrationNumber taxId version archivedAt createdAt updatedAt
   details { ${DETAIL} }
   contacts { id title version archivedAt contactId contactName contactArchived details { ${DETAIL} } }
   nameHistory { ${NAME_PERIOD} }
@@ -91,11 +91,11 @@ export const CRM_OPERATIONS = {
     addCrmDetail(${SCOPE_ARGS}, input: $input) { ${DETAIL} }
   }`,
 
-  updateCrmContact: `mutation UpdateCrmContact(${SCOPE_VARS}, $contactId: String!, $expectedVersion: Int!, $input: UpdateCrmRecordInput!) {
+  updateCrmContact: `mutation UpdateCrmContact(${SCOPE_VARS}, $contactId: String!, $expectedVersion: Int!, $input: UpdateCrmContactInput!) {
     updateCrmContact(${SCOPE_ARGS}, contactId: $contactId, expectedVersion: $expectedVersion, input: $input) { ${CONTACT} }
   }`,
 
-  updateCrmCompany: `mutation UpdateCrmCompany(${SCOPE_VARS}, $companyId: String!, $expectedVersion: Int!, $input: UpdateCrmRecordInput!) {
+  updateCrmCompany: `mutation UpdateCrmCompany(${SCOPE_VARS}, $companyId: String!, $expectedVersion: Int!, $input: UpdateCrmCompanyInput!) {
     updateCrmCompany(${SCOPE_ARGS}, companyId: $companyId, expectedVersion: $expectedVersion, input: $input) { ${COMPANY} }
   }`,
 

@@ -8,7 +8,7 @@ import { Field, InputType, Int, ObjectType } from '@nestjs/graphql';
 @ObjectType('CrmDetail')
 export class CrmDetailType {
   @Field() id!: string;
-  /** `mobile`, `telephone`, `email`, `address`, `facebook`, `messenger`, `instagram`, `whatsapp`, `viber`, `telegram`. */
+  /** `mobile`, `telephone`, `email`, `address`, `facebook`, `messenger`, `instagram`, `whatsapp`, `viber`, `telegram`, `website`. */
   @Field() kind!: string;
   @Field() value!: string;
   @Field() label!: string;
@@ -52,6 +52,9 @@ export class CrmContactDuplicateType {
 export class CrmCompanyDuplicateType {
   @Field() companyId!: string;
   @Field() name!: string;
+  /** ISO 3166 code, or null (#268). */
+  @Field(() => String, { nullable: true }) countryCode!: string | null;
+  /** As a contact's, plus `same_registration` and `same_tax_id` (#268). */
   @Field(() => [String]) reasons!: string[];
   @Field() archived!: boolean;
   @Field(() => String, { nullable: true }) phone!: string | null;
@@ -68,6 +71,9 @@ export class CrmDuplicatesType {
 export class CrmContactSummaryType {
   @Field() id!: string;
   @Field() name!: string;
+  /** '' for none (#268). */
+  @Field() nickname!: string;
+  @Field(() => String, { nullable: true }) countryCode!: string | null;
   @Field(() => String, { nullable: true }) archivedAt!: string | null;
   @Field(() => [String]) companies!: string[];
   @Field(() => String, { nullable: true }) phone!: string | null;
@@ -84,6 +90,7 @@ export class CrmContactPageType {
 export class CrmCompanySummaryType {
   @Field() id!: string;
   @Field() name!: string;
+  @Field(() => String, { nullable: true }) countryCode!: string | null;
   @Field(() => String, { nullable: true }) archivedAt!: string | null;
   @Field(() => Int) contactCount!: number;
   @Field(() => String, { nullable: true }) phone!: string | null;
@@ -141,6 +148,10 @@ export class CrmContactType {
   @Field(() => String, { nullable: true }) archivedAt!: string | null;
   /** Merged into another contact (#256): archived, and everything moved there. */
   @Field(() => String, { nullable: true }) mergedIntoId!: string | null;
+  /** #268: an ISO 3166 code; a nickname ('' for none); a birthday, `YYYY-MM-DD` or `--MM-DD` with no year. */
+  @Field(() => String, { nullable: true }) countryCode!: string | null;
+  @Field() nickname!: string;
+  @Field(() => String, { nullable: true }) birthday!: string | null;
   @Field() createdAt!: string;
   @Field() updatedAt!: string;
   /** Their personal details. */
@@ -169,6 +180,10 @@ export class CrmCompanyType {
   @Field() id!: string;
   @Field() name!: string;
   @Field() note!: string;
+  /** #268: an ISO 3166 code, the org (registration) number and the TIN, each or none. */
+  @Field(() => String, { nullable: true }) countryCode!: string | null;
+  @Field(() => String, { nullable: true }) registrationNumber!: string | null;
+  @Field(() => String, { nullable: true }) taxId!: string | null;
   @Field(() => Int) version!: number;
   @Field(() => String, { nullable: true }) archivedAt!: string | null;
   @Field() createdAt!: string;
@@ -221,6 +236,11 @@ export class CreateCrmContactInputType {
   /** Add them at this company, their details going on that link. */
   @Field(() => String, { nullable: true }) companyId?: string | null;
   @Field(() => String, { nullable: true }) title?: string | null;
+  /** #268. Null or '' is none. */
+  @Field(() => String, { nullable: true }) countryCode?: string | null;
+  @Field(() => String, { nullable: true }) nickname?: string | null;
+  /** `YYYY-MM-DD`, or `--MM-DD` when the year is not known. */
+  @Field(() => String, { nullable: true }) birthday?: string | null;
 }
 
 @InputType('CreateCrmCompanyInput')
@@ -228,6 +248,10 @@ export class CreateCrmCompanyInputType {
   @Field() name!: string;
   @Field(() => String, { nullable: true }) note?: string | null;
   @Field(() => [CrmDetailInputType], { nullable: true }) details?: CrmDetailInputType[] | null;
+  /** #268. Null or '' is none. */
+  @Field(() => String, { nullable: true }) countryCode?: string | null;
+  @Field(() => String, { nullable: true }) registrationNumber?: string | null;
+  @Field(() => String, { nullable: true }) taxId?: string | null;
 }
 
 /** Exactly one owner: the contact (personal), the contact at a company, or the company. */
@@ -242,10 +266,27 @@ export class AddCrmDetailInputType {
   @Field(() => Boolean, { nullable: true }) primary?: boolean | null;
 }
 
-@InputType('UpdateCrmRecordInput')
-export class UpdateCrmRecordInputType {
+/**
+ * An edit of a contact. Null: unchanged. For the #268 fields an EMPTY string
+ * clears the value.
+ */
+@InputType('UpdateCrmContactInput')
+export class UpdateCrmContactInputType {
   @Field(() => String, { nullable: true }) name?: string | null;
   @Field(() => String, { nullable: true }) note?: string | null;
+  @Field(() => String, { nullable: true }) countryCode?: string | null;
+  @Field(() => String, { nullable: true }) nickname?: string | null;
+  @Field(() => String, { nullable: true }) birthday?: string | null;
+}
+
+/** An edit of a company, as `UpdateCrmContactInput`. */
+@InputType('UpdateCrmCompanyInput')
+export class UpdateCrmCompanyInputType {
+  @Field(() => String, { nullable: true }) name?: string | null;
+  @Field(() => String, { nullable: true }) note?: string | null;
+  @Field(() => String, { nullable: true }) countryCode?: string | null;
+  @Field(() => String, { nullable: true }) registrationNumber?: string | null;
+  @Field(() => String, { nullable: true }) taxId?: string | null;
 }
 
 @InputType('UpdateCrmDetailInput')
@@ -268,6 +309,10 @@ export class CrmDuplicateProbeInputType {
   @Field() kind!: string;
   @Field() name!: string;
   @Field(() => [CrmDetailProbeInputType], { nullable: true }) details?: CrmDetailProbeInputType[] | null;
+  /** A company's country, org number and TIN so far (#268); ignored for a contact. */
+  @Field(() => String, { nullable: true }) countryCode?: string | null;
+  @Field(() => String, { nullable: true }) registrationNumber?: string | null;
+  @Field(() => String, { nullable: true }) taxId?: string | null;
   /** The record being viewed, left out of its own list. */
   @Field(() => String, { nullable: true }) excludeId?: string | null;
 }
