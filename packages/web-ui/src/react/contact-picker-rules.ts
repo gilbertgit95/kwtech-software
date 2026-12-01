@@ -162,9 +162,22 @@ export function looksLikePhone(text: string): boolean {
   return /^\+?[\d\s().-]+$/u.test(trimmed) && (trimmed.match(/\d/gu)?.length ?? 0) >= 4;
 }
 
-/** Whether what was typed is an e-mail address. */
+/**
+ * Whether what was typed is an e-mail address: something, one `@`, and a
+ * domain with a dot inside it, no spaces.
+ *
+ * ⚠ BY HAND, NOT A REGEX: `/^[^\s@]+@[^\s@]+\.[^\s@]+$/` backtracks
+ * polynomially on a search box full of "!@!.!.!.…" (CodeQL
+ * js/polynomial-redos), and this runs on every key typed.
+ */
 export function looksLikeEmail(text: string): boolean {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(text.trim());
+  const typed = text.trim();
+  if (typed === '' || /\s/u.test(typed)) return false;
+  const at = typed.indexOf('@');
+  if (at <= 0 || at !== typed.lastIndexOf('@')) return false;
+  const domain = typed.slice(at + 1);
+  const dot = domain.lastIndexOf('.');
+  return dot > 0 && dot < domain.length - 1;
 }
 
 /**

@@ -104,6 +104,12 @@ describe('the add form, filled from the search', () => {
 
   it('an address goes in E-mail', () => {
     expect(looksLikeEmail('mark@example.ph')).toBe(true);
+    for (const text of ['mark', 'mark@', '@example.ph', 'mark@example', 'mark@example.', 'a@b@c.ph', 'ma rk@x.ph']) {
+      expect(looksLikeEmail(text)).toBe(false);
+    }
+    // A long run of what used to make the regex backtrack is answered at once.
+    expect(looksLikeEmail(`!@!.${'!.'.repeat(50_000)}x`)).toBe(true);
+    expect(looksLikeEmail(`!@!.${'!.'.repeat(50_000)}`)).toBe(false);
     expect(draftFromSearch('mark@example.ph').email).toBe('mark@example.ph');
   });
 
