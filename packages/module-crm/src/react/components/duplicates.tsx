@@ -65,11 +65,14 @@ export function ContactDuplicates({
   duplicates,
   actionLabel,
   onUse,
+  onMerge,
 }: {
   duplicates: readonly CrmContactDuplicateView[];
   /** "Use this one" while adding, "Open" while viewing. */
   actionLabel: string;
   onUse: (entry: CrmPickEntryView) => void;
+  /** Viewing, for `crm:manage`: merge that duplicate into the contact on screen (#256). */
+  onMerge?: ((duplicate: CrmContactDuplicateView) => void) | undefined;
 }) {
   if (duplicates.length === 0) return null;
   return (
@@ -89,6 +92,16 @@ export function ContactDuplicates({
               <span className="min-w-0 flex-1 truncate text-sm font-medium">{duplicate.name}</span>
               {duplicate.archived ? <Chip tone="muted">Archived</Chip> : null}
               <span className="text-xs text-muted-foreground">{duplicateReasonText(duplicate.reasons)}</span>
+              {onMerge ? (
+                <button
+                  type="button"
+                  className={buttonClass('secondary', 'h-8 min-h-0 px-2.5 text-xs')}
+                  aria-label={`Merge ${duplicate.name} into this contact`}
+                  onClick={() => onMerge(duplicate)}
+                >
+                  Merge into this one
+                </button>
+              ) : null}
             </div>
             <ul className="flex flex-col">
               {duplicate.entries.map((entry) => (

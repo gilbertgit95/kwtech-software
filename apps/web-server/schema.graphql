@@ -859,6 +859,7 @@ type CrmContact {
   duplicates: [CrmContactDuplicate!]!
   entries: [CrmPickEntry!]!
   id: String!
+  mergedIntoId: String
   name: String!
   nameHistory: [CrmNamePeriod!]!
   note: String!
@@ -940,6 +941,20 @@ type CrmEvent {
   id: String
   kind: String!
   subject: String
+}
+
+type CrmMerge {
+  completed: Boolean!
+  done: [CrmMergeStep!]!
+  id: String!
+  keptContactId: String!
+  mergedContactId: String!
+  waitingFor: String
+}
+
+type CrmMergeStep {
+  app: String!
+  moved: Int!
 }
 
 type CrmNamePeriod {
@@ -1258,6 +1273,7 @@ type Mutation {
   markNotificationsRead(ids: [String!]!): Int!
   markNotificationsUnread(ids: [String!]!): Int!
   markQueueTicketNoShow(organizationId: String!, ticketId: String!, workspaceId: String!): QueueTicket!
+  mergeCrmContacts(keptContactId: String!, mergedContactId: String!, organizationId: String!, workspaceId: String!): CrmMerge!
   moderateChatMessage(messageId: String!): ChatMessage!
   moveNote(afterNoteId: String, noteId: String!, organizationId: String!, workspaceId: String!): Boolean!
   moveTask(afterTaskId: String, boardId: String, columnId: String!, organizationId: String!, taskId: String!, workspaceId: String!): Task!
@@ -2892,6 +2908,7 @@ type Query {
   crmContact(contactId: String!, organizationId: String!, workspaceId: String!): CrmContact
   crmContacts(archived: Boolean, cursor: String, limit: Int, organizationId: String!, search: String, workspaceId: String!): CrmContactPage!
   crmPossibleDuplicates(input: CrmDuplicateProbeInput!, organizationId: String!, workspaceId: String!): CrmDuplicates!
+  crmUnfinishedMerges(contactId: String!, organizationId: String!, workspaceId: String!): [CrmMerge!]!
   fileSettings(organizationId: String!, workspaceId: String!): FileSettings!
   fileShareableMembers(organizationId: String!, workspaceId: String!): [FilePerson!]!
   files(organizationId: String!, workspaceId: String!): [FileEntry!]!

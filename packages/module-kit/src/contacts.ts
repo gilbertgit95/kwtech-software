@@ -400,3 +400,19 @@ export function isEmailShaped(text: string): boolean {
   const dot = domain.lastIndexOf('.');
   return dot > 0 && dot < domain.length - 1;
 }
+
+/**
+ * ONE APP'S PART OF A CRM MERGE (#256): move every link this app holds from
+ * one contact to another, in every workspace of the organization. The values
+ * at the time on each record are left exactly as they are.
+ *
+ * Each app that links people implements one (`app` names it: `pos`, `books`,
+ * `booking`, `stock`), and the CRM's merge asks them in turn, marking each
+ * done — so it must be SAFE TO RUN AGAIN: a second call finds nothing left to
+ * move. Answers how many rows it moved. A row it may not move (one investor
+ * per contact) stays on the merged contact, which still reads as the kept one.
+ */
+export interface ContactRelinker {
+  readonly app: string;
+  relink(organizationId: string, fromContactId: string, toContactId: string): Promise<number>;
+}

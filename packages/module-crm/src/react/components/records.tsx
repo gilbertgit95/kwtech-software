@@ -9,14 +9,17 @@ import { CRM_REFUSAL_MESSAGES, isCrmConflict } from '../../domain/refusals.js';
 import type {
   CrmChangeView,
   CrmCompanyView,
+  CrmContactDuplicateView,
   CrmContactView,
   CrmDetailInput,
   CrmDetailOwnerInput,
   CrmDetailView,
+  CrmMergeView,
   CrmNamePeriodView,
 } from '../crm-client.js';
 import type { CrmState } from '../use-crm.js';
 import { changeSentence } from '../view/crm-view.js';
+import { mergeOutcomeText } from '../view/merge.js';
 import { Avatar, buttonClass, Chip, Field, inputClass, Section, SkeletonRows } from './controls.js';
 import { DetailList } from './details.js';
 import { CompanyDuplicates, ContactDuplicates } from './duplicates.js';
@@ -249,7 +252,37 @@ export function ContactPage({ state, contact }: { state: CrmState; contact: CrmC
   const [showLog, setShowLog] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [unlinking, setUnlinking] = useState<CrmContactView['companies'][number] | null>(null);
+  /** The duplicate about to be merged into this contact (#256). */
+  const [merging, setMerging] = useState<CrmContactDuplicateView | null>(null);
+  const [mergeNote, setMergeNote] = useState<string | null>(null);
+  const [unfinished, setUnfinished] = useState<readonly CrmMergeView[]>([]);
   const live = contact.archivedAt === null;
+
+  // Merges this contact is part of that still wait for an app: offered to finish. `crm:manage` only.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read again whenever the contact changes (its version).
+  useEffect(() => {
+    if (!state.canManage) return;
+    let cancelled = false;
+    state.client
+      .unfinishedMerges(state.scope, contact.id)
+      .then((rows) => {
+        if (!cancelled) setUnfinished(rows);
+      })
+      // A hint, never a blocker: without it the page works as before.
+      .catch(() => {
+        if (!cancelled) setUnfinished([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [state.client, state.scope, state.canManage, contact.id, contact.version]);
+
+  const merge = (keptContactId: string, mergedContactId: string) =>
+    state.run(async (api) => {
+      const outcome = await api.mergeContacts(state.scope, keptContactId, mergedContactId);
+      setMergeNote(mergeOutcomeText(outcome));
+      setUnfinished(outcome.completed ? [] : [outcome]);
+    });
   const linked = contact.companies.filter((link) => link.archivedAt === null);
   const unlinked = contact.companies.filter((link) => link.archivedAt !== null);
   const canAdd = state.canUse && live;
@@ -305,7 +338,46 @@ export function ContactPage({ state, contact }: { state: CrmState; contact: CrmC
         }
       />
 
-      {!live ? (
+      {contact.mergedIntoId ? (
+        <p className="flex flex-wrap items-center gap-2 rounded-lg bg-muted p-2 text-sm text-muted-foreground">
+          Merged into another contact: their details, companies and every record that named them are there now.
+          <button
+            type="button"
+            className={buttonClass('secondary', 'h-8 min-h-0 px-2.5 text-xs')}
+            onClick={() => state.open({ kind: 'contact', id: contact.mergedIntoId ?? contact.id })}
+          >
+            Open it
+          </button>
+        </p>
+      ) : null}
+
+      {mergeNote ? (
+        <p role="status" className="rounded-lg border border-border bg-card p-2 text-sm">
+          {mergeNote}
+        </p>
+      ) : null}
+
+      {state.canManage && unfinished.length > 0 ? (
+        <div className="flex flex-col gap-1.5 rounded-lg border border-status-warning/40 bg-status-warning/10 p-2 text-sm">
+          <p>
+            A merge is not finished: some app has not moved its records yet. Until it does, they still show the kept
+            contact.
+          </p>
+          {unfinished.map((row) => (
+            <button
+              key={row.id}
+              type="button"
+              className={cn(buttonClass('secondary', 'h-8 min-h-0 px-2.5 text-xs'), 'self-start')}
+              disabled={state.busy}
+              onClick={() => void merge(row.keptContactId, row.mergedContactId)}
+            >
+              Finish merging
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      {!live && !contact.mergedIntoId ? (
         <p className="rounded-lg bg-muted p-2 text-sm text-muted-foreground">
           Archived: not offered when picking a customer, borrower or supplier. Records that already name them still show
           them.{state.canManage ? '' : ' Someone who manages the CRM can restore them.'}
@@ -434,10 +506,25 @@ export function ContactPage({ state, contact }: { state: CrmState; contact: CrmC
         duplicates={contact.duplicates}
         actionLabel="Open"
         onUse={(entry) => state.open({ kind: 'contact', id: entry.contactId })}
+        onMerge={state.canManage && live ? (duplicate) => setMerging(duplicate) : undefined}
       />
 
       {showLog && state.canManage ? <ChangeLog state={state} target={{ contactId: contact.id }} /> : null}
 
+      <ConfirmDialog
+        open={merging !== null}
+        title={merging ? `Merge ${merging.name} into ${contact.name}?` : 'Merge?'}
+        description={`${merging?.name ?? 'They'}'s phones, e-mails, addresses and companies move to ${contact.name}, and every order, loan, investor, booking and delivery that names them will name ${contact.name}. What those records said at the time stays as it was. ${merging?.name ?? 'The other contact'} is archived, pointing here. A merge cannot be undone.`}
+        confirmLabel="Merge"
+        danger
+        pending={state.busy}
+        onCancel={() => setMerging(null)}
+        onConfirm={() => {
+          const duplicate = merging;
+          if (!duplicate) return;
+          void merge(contact.id, duplicate.contactId).then(() => setMerging(null));
+        }}
+      />
       <ConfirmDialog
         open={confirmArchive}
         title={`Archive ${contact.name}?`}

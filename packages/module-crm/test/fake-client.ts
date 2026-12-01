@@ -20,7 +20,15 @@ import type { CrmWriteClient } from '../src/server/crm.repository.js';
 type Row = Record<string, unknown>;
 type Where = Record<string, unknown>;
 
-export const TABLES = ['crmContact', 'crmCompany', 'crmCompanyContact', 'crmDetail', 'crmChange'] as const;
+export const TABLES = [
+  'crmContact',
+  'crmCompany',
+  'crmCompanyContact',
+  'crmDetail',
+  'crmChange',
+  'crmMerge',
+  'crmMergeStep',
+] as const;
 export type TableName = (typeof TABLES)[number];
 export type FakeState = Record<TableName, Row[]>;
 
@@ -30,6 +38,8 @@ const UNIQUES: Record<TableName, string[][]> = {
   crmCompanyContact: [['id'], ['contactId', 'companyId']],
   crmDetail: [['id']],
   crmChange: [['id']],
+  crmMerge: [['id'], ['mergedContactId']],
+  crmMergeStep: [['mergeId', 'app']],
 };
 
 const STAMPED = (id: string, now: Date): Row => ({
@@ -41,15 +51,17 @@ const STAMPED = (id: string, now: Date): Row => ({
 });
 
 const DEFAULTS: Record<TableName, (id: string, now: Date) => Row> = {
-  crmContact: (id, now) => ({ ...STAMPED(id, now), note: '' }),
+  crmContact: (id, now) => ({ ...STAMPED(id, now), note: '', mergedIntoId: null }),
   crmCompany: (id, now) => ({ ...STAMPED(id, now), note: '' }),
   crmCompanyContact: (id, now) => ({ ...STAMPED(id, now), title: '' }),
   crmDetail: (id, now) => ({ ...STAMPED(id, now), label: '', primary: false }),
   crmChange: (id, now) => ({ id, createdAt: now }),
+  crmMerge: (id, now) => ({ id, completedAt: null, createdAt: now }),
+  crmMergeStep: (_id, now) => ({ moved: 0, doneAt: now }),
 };
 
 export function emptyState(): FakeState {
-  return { crmContact: [], crmCompany: [], crmCompanyContact: [], crmDetail: [], crmChange: [] };
+  return Object.fromEntries(TABLES.map((table) => [table, []])) as unknown as FakeState;
 }
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
@@ -203,6 +215,8 @@ export function fakeClient(state: FakeState = emptyState()): FakeClient {
     crmCompanyContact: delegate('crmCompanyContact'),
     crmDetail: delegate('crmDetail'),
     crmChange: delegate('crmChange'),
+    crmMerge: delegate('crmMerge'),
+    crmMergeStep: delegate('crmMergeStep'),
     async $transaction<T>(fn: (tx: unknown) => Promise<T>): Promise<T> {
       const snapshot = Object.fromEntries(TABLES.map((table) => [table, state[table].map(copy)])) as FakeState;
       try {

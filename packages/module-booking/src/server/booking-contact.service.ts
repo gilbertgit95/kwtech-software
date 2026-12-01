@@ -11,8 +11,8 @@ import {
 } from '@kwtech/module-kit';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { refusalError } from './booking.errors.js';
-import type { BookingAppointmentRow, BookingPrismaClient, InScope } from './booking.repository.js';
-import { BOOKING_CUSTOMER_DIRECTORY, BOOKING_PRISMA } from './booking.tokens.js';
+import type { BookingAppointmentRow, BookingPrismaClient, BookingWriteClient, InScope } from './booking.repository.js';
+import { BOOKING_CUSTOMER_DIRECTORY, BOOKING_PRISMA, BOOKING_PRISMA_WRITE } from './booking.tokens.js';
 import type { BookingCustomerDirectory } from './ports.js';
 
 /** How many bookings the desk reads to find its recently used customers. */
@@ -43,6 +43,7 @@ export class BookingContactService {
 
   constructor(
     @Inject(BOOKING_PRISMA) private readonly prisma: BookingPrismaClient,
+    @Inject(BOOKING_PRISMA_WRITE) private readonly writes: BookingWriteClient,
     /** Unbound: names are typed in — see `BOOKING_CUSTOMER_DIRECTORY`. */
     @Optional() @Inject(BOOKING_CUSTOMER_DIRECTORY) directory?: BookingCustomerDirectory,
   ) {
@@ -90,6 +91,19 @@ export class BookingContactService {
   /** Today's names for these bookings, in ONE call. Never throws: a screen shows the names on the bookings instead. */
   async lookup(scope: InScope, refs: readonly (ContactRef | null)[]): Promise<ContactLookup> {
     return this.picking.lookup(scope.organizationId, refs);
+  }
+
+  /**
+   * A CRM merge (#256): every row in the organization that names `from`
+   * names `to` instead; the values at the time are untouched. Safe to run
+   * again: a second call finds none left.
+   */
+  async relink(organizationId: string, from: string, to: string): Promise<number> {
+    const moved = await this.writes.bookingAppointment.updateMany({
+      where: { organizationId, crmContactId: from },
+      data: { crmContactId: to },
+    });
+    return moved.count;
   }
 
   private async recentIds(scope: InScope): Promise<readonly (string | null)[]> {

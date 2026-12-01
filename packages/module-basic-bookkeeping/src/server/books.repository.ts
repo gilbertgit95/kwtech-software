@@ -188,9 +188,17 @@ export interface BooksSettingsMarks {
 
 export interface BooksTransaction {
   booksInvestor: {
-    findFirst(args: { where: InScope & ({ id: string } | { nameKey: string }) }): Promise<BooksInvestorRow | null>;
+    findFirst(args: {
+      where:
+        | (InScope & ({ id: string } | { nameKey: string }))
+        /** A merge (#256): is `crmContactId` already this workspace's investor, at this company? */
+        | { workspaceId: string; crmContactId: string; crmCompanyKey: string };
+    }): Promise<BooksInvestorRow | null>;
     findMany(args: {
-      where: InScope & { crmContactId?: { not: null } };
+      where:
+        | (InScope & { crmContactId?: { not: null } })
+        /** A merge (#256): the organization's investors naming one contact. */
+        | { organizationId: string; crmContactId: string };
       orderBy: Array<{ name: SortOrder } | { id: SortOrder } | { updatedAt: SortOrder }>;
       take: number;
     }): Promise<BooksInvestorRow[]>;
@@ -230,7 +238,12 @@ export interface BooksTransaction {
       take: number;
     }): Promise<BooksLoanRow[]>;
     create(args: { data: InScope & BooksLoanBorrower & { createdById: string } }): Promise<BooksLoanRow>;
-    updateMany(args: { where: InScope & { id: string }; data: Partial<BooksLoanBorrower> }): Promise<{ count: number }>;
+    updateMany(
+      args:
+        | { where: InScope & { id: string }; data: Partial<BooksLoanBorrower> }
+        /** A CRM merge (#256): every row naming one contact, across the organization, now names another. */
+        | { where: { organizationId: string; crmContactId: string }; data: { crmContactId: string } },
+    ): Promise<{ count: number }>;
   };
 
   booksEntry: {

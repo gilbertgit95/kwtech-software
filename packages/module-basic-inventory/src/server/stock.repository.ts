@@ -271,6 +271,11 @@ export interface StockTransaction {
      * instead, so a double press is caught and answered with the first.
      */
     createMany(args: { data: StockMoveFields[]; skipDuplicates?: boolean }): Promise<{ count: number }>;
+    /** A CRM merge (#256): every row naming one contact, across the organization, now names another. */
+    updateMany(args: {
+      where: { organizationId: string; crmContactId: string };
+      data: { crmContactId: string };
+    }): Promise<{ count: number }>;
   };
 
   stockTake: {

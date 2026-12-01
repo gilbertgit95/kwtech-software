@@ -90,6 +90,42 @@ export class BooksContactService {
     return this.picking.lookup(scope.organizationId, refs);
   }
 
+  /**
+   * A CRM merge (#256): every loan and investor in the organization that names
+   * `from` names `to` instead; the values at the time are untouched.
+   *
+   * ⚠ ONE INVESTOR PER CONTACT AND COMPANY: an investor whose workspace
+   * already has `to` as the same investor (same company) is left on `from` —
+   * moving it would make two of one. `from` still reads as `to` (the CRM
+   * follows `mergedIntoId`), and the books owner sees both rows. Safe to run
+   * again.
+   */
+  async relink(organizationId: string, from: string, to: string): Promise<number> {
+    const loans = await this.prisma.booksLoan.updateMany({
+      where: { organizationId, crmContactId: from },
+      data: { crmContactId: to },
+    });
+    let investors = 0;
+    const theirs = await this.prisma.booksInvestor.findMany({
+      where: { organizationId, crmContactId: from },
+      orderBy: [{ id: 'asc' }],
+      take: 500,
+    });
+    // One at a time: each checks its own workspace for the same investor first.
+    for (const investor of theirs) {
+      const taken = await this.prisma.booksInvestor.findFirst({
+        where: { workspaceId: investor.workspaceId, crmContactId: to, crmCompanyKey: investor.crmCompanyKey },
+      });
+      if (taken) continue;
+      const moved = await this.prisma.booksInvestor.updateMany({
+        where: { organizationId, workspaceId: investor.workspaceId, id: investor.id },
+        data: { crmContactId: to },
+      });
+      investors += moved.count;
+    }
+    return loans.count + investors;
+  }
+
   /** The people on the latest loans and investors, newest first. */
   private async recentIds(scope: InScope): Promise<readonly (string | null)[]> {
     const [loans, investors] = await Promise.all([

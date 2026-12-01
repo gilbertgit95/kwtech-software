@@ -124,7 +124,7 @@ export function harness(options: HarnessOptions = {}) {
   const source = options.source === null ? undefined : { itemsOf: async () => options.source ?? POS_ITEMS };
   const catalogue = new StockCatalogueService(prisma, events, options.limits, source);
   const crm = options.crm === undefined ? fakeContacts() : options.crm;
-  const suppliers = new StockSupplierService(prisma, crm ?? undefined);
+  const suppliers = new StockSupplierService(prisma, prisma, crm ?? undefined);
   const moves = new StockMoveService(prisma, events, directory, suppliers);
   const takes = new StockTakeService(prisma, events, directory);
   const intake = new StockIntakeService(prisma, events);

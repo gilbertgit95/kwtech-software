@@ -106,7 +106,7 @@ export function harness(options: HarnessOptions = {}) {
   const access = new PosAccessService(accessPort);
   const catalogue = new PosCatalogueService(prisma, events, options.limits);
   const crm = options.crm === undefined ? fakeContacts() : options.crm;
-  const contacts = new PosContactService(prisma, crm ?? undefined);
+  const contacts = new PosContactService(prisma, prisma, crm ?? undefined);
   const zones = new PosTimeZoneService(
     options.timeZone === undefined ? undefined : { timeZoneOf: async () => options.timeZone ?? null },
   );

@@ -14,6 +14,7 @@ export * from './crm.repository.js';
 export * from './crm.service.js';
 export * from './crm.tokens.js';
 export * from './crm-directory.service.js';
+export * from './crm-merge.service.js';
 export * from './crm-write.service.js';
 export * from './graphql/crm.resolver.js';
 export * from './graphql/crm.types.js';

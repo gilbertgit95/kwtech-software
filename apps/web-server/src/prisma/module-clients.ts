@@ -31,7 +31,13 @@ import {
   type ChatTransaction,
   type ChatWriteClient,
 } from '@kwtech/module-chat/server';
-import { CRM_PRISMA, CRM_PRISMA_WRITE, type CrmTransaction, type CrmWriteClient } from '@kwtech/module-crm/server';
+import {
+  CRM_PRISMA,
+  CRM_PRISMA_WRITE,
+  type CrmMergeDelegates,
+  type CrmTransaction,
+  type CrmWriteClient,
+} from '@kwtech/module-crm/server';
 import {
   FILE_PRISMA,
   FILE_PRISMA_WRITE,
@@ -262,16 +268,20 @@ export const crmWritePrismaProvider: Provider = {
   provide: CRM_PRISMA_WRITE,
   inject: [PrismaService],
   useFactory: (prisma: PrismaService): CrmWriteClient =>
-    withTransaction<CrmTransaction, CrmWriteClient>(prisma, {
+    withTransaction<CrmTransaction & CrmMergeDelegates, CrmWriteClient>(prisma, {
       /*
        * ⚠ Every CRM edit is a compare-and-set on `version`, and its change-log
        * row is written in the same transaction `withTransaction` dispatches.
+       * A merge's own row is written in the transaction that moves the
+       * CRM's part (#256).
        */
       crmContact: prisma.crmContact,
       crmCompany: prisma.crmCompany,
       crmCompanyContact: prisma.crmCompanyContact,
       crmDetail: prisma.crmDetail,
       crmChange: prisma.crmChange,
+      crmMerge: prisma.crmMerge,
+      crmMergeStep: prisma.crmMergeStep,
     }),
 };
 

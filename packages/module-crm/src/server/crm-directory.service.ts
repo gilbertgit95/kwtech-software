@@ -74,10 +74,21 @@ export class CrmDirectoryService {
    * caller shows its values at the time.
    */
   async current(org: CrmOrg, refs: readonly CrmDirectoryRef[]): Promise<readonly CrmDirectoryCurrent[]> {
-    const wanted = refs.slice(0, CRM_DIRECTORY_LOOKUP_MAX);
-    if (wanted.length === 0) return [];
+    const asked = refs.slice(0, CRM_DIRECTORY_LOOKUP_MAX);
+    if (asked.length === 0) return [];
+    /*
+     * ⚠ A MERGED CONTACT READS AS THE ONE IT WAS MERGED INTO (#256): a record
+     * an app could not move (or has not moved yet) still shows the kept
+     * contact's name and numbers. The answer keeps the reference as asked, so
+     * the caller finds it again by its own key.
+     */
+    const into = await this.mergedInto(
+      org,
+      asked.map((ref) => ref.contactId),
+    );
+    const wanted = asked.map((ref) => ({ asked: ref, contactId: into.get(ref.contactId) ?? ref.contactId }));
     const contactIds = [...new Set(wanted.map((ref) => ref.contactId))];
-    const companyIds = [...new Set(wanted.flatMap((ref) => (ref.companyId ? [ref.companyId] : [])))];
+    const companyIds = [...new Set(wanted.flatMap((ref) => (ref.asked.companyId ? [ref.asked.companyId] : [])))];
     const [contacts, companies, links] = await Promise.all([
       this.reads.contactsById(org, contactIds),
       this.reads.companiesById(org, companyIds),
@@ -90,15 +101,15 @@ export class CrmDirectoryService {
         OR: [{ contactId: { in: contactIds } }, { companyContactId: { in: links.map((link) => link.id) } }],
       },
     });
-    return wanted.flatMap((ref): CrmDirectoryCurrent[] => {
-      const contact = contacts.get(ref.contactId);
+    return wanted.flatMap(({ asked: ref, contactId }): CrmDirectoryCurrent[] => {
+      const contact = contacts.get(contactId);
       if (!contact) return [];
       const company = ref.companyId ? companies.get(ref.companyId) : undefined;
       const link = ref.companyId
-        ? links.find((row) => row.contactId === ref.contactId && row.companyId === ref.companyId)
+        ? links.find((row) => row.contactId === contactId && row.companyId === ref.companyId)
         : undefined;
       const live = details.filter((detail) => detail.archivedAt === null);
-      const personal = live.filter((detail) => detail.contactId === ref.contactId).map(directoryDetail);
+      const personal = live.filter((detail) => detail.contactId === contactId).map(directoryDetail);
       const atCompany = link ? live.filter((d) => d.companyContactId === link.id).map(directoryDetail) : null;
       const chosen = crmChosenDetail(crmEntryDetails(personal, atCompany), ref.detailId);
       return [
@@ -178,6 +189,25 @@ export class CrmDirectoryService {
   }
 
   // ── internals ─────────────────────────────────────────────────────────────
+
+  /** Merged contacts among these, to the contact each was merged into — followed to the end of a chain. */
+  private async mergedInto(org: CrmOrg, ids: readonly string[]): Promise<Map<string, string>> {
+    const into = new Map<string, string>();
+    let ask = [...new Set(ids)];
+    // A few hops at most: A merged into B, later B into C. Bounded, so a bad row can never loop.
+    for (let hop = 0; hop < 5 && ask.length > 0; hop += 1) {
+      const rows = await this.reads.contactsById(org, ask);
+      const next: string[] = [];
+      for (const row of rows.values()) {
+        if (!row.mergedIntoId) continue;
+        for (const [from, to] of into) if (to === row.id) into.set(from, row.mergedIntoId);
+        if (!into.has(row.id)) into.set(row.id, row.mergedIntoId);
+        next.push(row.mergedIntoId);
+      }
+      ask = next;
+    }
+    return into;
+  }
 
   /** A live company of exactly this name (case and spacing aside), or a new one. */
   private async companyNamed(org: CrmOrg & { workspaceId: string }, actorId: string, name: string): Promise<string> {
