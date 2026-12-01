@@ -27,6 +27,19 @@ export class PosEventPublisher {
       orderId,
       actorId,
     };
+    await this.publish(event);
+  }
+
+  /**
+   * A customer changed in the CRM (#252): every store of the organization
+   * re-reads the names it shows. Told by the app's CRM listener, after the
+   * CRM's commit; it carries no names — the screens read again.
+   */
+  async customersChanged(organizationId: string, actorId: string): Promise<void> {
+    await this.publish({ organizationId, workspaceId: null, change: 'customers', orderId: null, actorId });
+  }
+
+  private async publish(event: PosEvent): Promise<void> {
     try {
       await (this.pubsub ?? NULL_POS_PUBSUB).publish(POS_EVENT.changed, event);
     } catch (error) {

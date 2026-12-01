@@ -5,6 +5,7 @@ import { type CSSProperties, useEffect, useId, useRef, useState } from 'react';
 import { useNow } from '../use-now.js';
 import { useOrderAlerts } from '../use-order-alerts.js';
 import type { TillState } from '../use-till.js';
+import { posCustomerLine } from '../view/customer.js';
 import { formatPeso } from '../view/money.js';
 import { WAITING_COLUMN_RULES, WAITING_COLUMN_STORAGE_KEY } from '../view/order-panel.js';
 import {
@@ -158,7 +159,7 @@ export function Cashier({ state }: { state: TillState }) {
                     </span>
                     <span className="flex items-center justify-between gap-2 text-xs">
                       <span className="truncate text-muted-foreground">
-                        {held.label && held.customerName ? `${held.customerName} · ` : ''}
+                        {held.label && posCustomerLine(held) ? `${posCustomerLine(held)} · ` : ''}
                         {heldOrderDetail(held)}
                         {current ? ' · on the till' : ''}
                       </span>

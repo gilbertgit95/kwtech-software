@@ -6,11 +6,10 @@ import type { PosSetupInput } from '../../domain/setup.js';
 import { PosWriteError } from '../pos.errors.js';
 import type { PosModuleOptions } from '../pos.options.js';
 import { isPosEventFor, NULL_POS_PUBSUB, POS_EVENT, type PosEvent, type PosPubSub } from '../pos.pubsub.js';
-import type { PosCategoryRow, PosCustomerRow, PosItemVariantRow, PosOrderTypeRow } from '../pos.repository.js';
+import type { PosCategoryRow, PosItemVariantRow, PosOrderTypeRow } from '../pos.repository.js';
 import { POS_OPTIONS, POS_PUBSUB } from '../pos.tokens.js';
 import { PosAccessService } from '../pos-access.service.js';
 import { type PosCatalogueItem, PosCatalogueService } from '../pos-catalogue.service.js';
-import { PosCustomerService } from '../pos-customer.service.js';
 import { type PosMyAlertTones, PosSettingsService, type PosStoreSettings } from '../pos-settings.service.js';
 import { PosSetupService } from '../pos-setup.service.js';
 import { PosStockService } from '../pos-stock.service.js';
@@ -19,7 +18,6 @@ import {
   PosAvailabilityChangeType,
   PosCatalogueType,
   PosCategoryType,
-  PosCustomerType,
   PosEventType,
   PosItemType,
   PosMyAlertTonesType,
@@ -29,7 +27,6 @@ import {
   PosSetupOutcomeType,
   PosStockLevelsType,
   PosVariantType,
-  SavePosCustomerInputType,
   SavePosItemInputType,
 } from './pos.types.js';
 
@@ -54,7 +51,6 @@ import {
 export class PosCatalogueResolver {
   constructor(
     private readonly catalogue: PosCatalogueService,
-    private readonly customers: PosCustomerService,
     private readonly settings: PosSettingsService,
     private readonly access: PosAccessService,
     private readonly stock: PosStockService,
@@ -237,55 +233,6 @@ export class PosCatalogueResolver {
     const scope = { organizationId, workspaceId };
     const saved = await this.catalogue.setDefaultOrderType(scope, this.actor(gql.req), orderTypeId ?? null);
     return saved ? renderOrderTypeOption(saved) : null;
-  }
-
-  // ── customers ─────────────────────────────────────────────────────────────
-
-  /** The till's customer picker: by name, phone, e-mail or Facebook link. */
-  @Query(() => [PosCustomerType], { name: 'posCustomers' })
-  async posCustomers(
-    @Args('organizationId') organizationId: string,
-    @Args('workspaceId') workspaceId: string,
-    @Args('search', { type: () => String, nullable: true }) search?: string | null,
-    @Args('includeArchived', { type: () => Boolean, nullable: true }) includeArchived?: boolean | null,
-  ): Promise<PosCustomerType[]> {
-    const rows = await this.customers.search({ organizationId, workspaceId }, search ?? '', includeArchived ?? false);
-    return rows.map(renderCustomer);
-  }
-
-  /** Null for a customer that is not in this store. */
-  @Query(() => PosCustomerType, { name: 'posCustomer', nullable: true })
-  async posCustomer(
-    @Args('organizationId') organizationId: string,
-    @Args('workspaceId') workspaceId: string,
-    @Args('customerId') customerId: string,
-  ): Promise<PosCustomerType | null> {
-    const row = await this.customers.get({ organizationId, workspaceId }, customerId);
-    return row ? renderCustomer(row) : null;
-  }
-
-  @Mutation(() => PosCustomerType, { name: 'savePosCustomer' })
-  async savePosCustomer(
-    @Context() gql: { req?: unknown },
-    @Args('organizationId') organizationId: string,
-    @Args('workspaceId') workspaceId: string,
-    @Args('input', { type: () => SavePosCustomerInputType }) input: SavePosCustomerInputType,
-  ): Promise<PosCustomerType> {
-    return renderCustomer(
-      await this.customers.save({ organizationId, workspaceId }, this.actor(gql.req), { ...input }),
-    );
-  }
-
-  @Mutation(() => PosCustomerType, { name: 'setPosCustomerArchived' })
-  async setPosCustomerArchived(
-    @Context() gql: { req?: unknown },
-    @Args('organizationId') organizationId: string,
-    @Args('workspaceId') workspaceId: string,
-    @Args('customerId') customerId: string,
-    @Args('archived') archived: boolean,
-  ): Promise<PosCustomerType> {
-    const scope = { organizationId, workspaceId };
-    return renderCustomer(await this.customers.setArchived(scope, this.actor(gql.req), customerId, archived));
   }
 
   // ── settings ──────────────────────────────────────────────────────────────
@@ -563,18 +510,6 @@ export function renderItem(entry: PosCatalogueItem, costsVisible: boolean): PosI
     archivedAt: iso(item.archivedAt),
     unavailableAt: iso(item.unavailableAt),
     variants: entry.variants.map((variant) => renderVariant(variant, costsVisible)),
-  };
-}
-
-export function renderCustomer(row: PosCustomerRow): PosCustomerType {
-  return {
-    id: row.id,
-    name: row.name,
-    phone: row.phone,
-    email: row.email,
-    facebookUrl: row.facebookUrl,
-    note: row.note,
-    archivedAt: iso(row.archivedAt),
   };
 }
 

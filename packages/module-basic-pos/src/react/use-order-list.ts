@@ -99,7 +99,7 @@ export function useOrderList(state: TillState, openOrderId: string | null = null
     if (problem) return [];
     return client.orders(scope, filter, settled || null, null, fromDay && toDay ? { fromDay, toDay } : null);
   }, [client, scope, filter, settled, fromDay, toDay, problem]);
-  const list = usePosData(scope, load, ['order'], 'Could not load the orders.');
+  const list = usePosData(scope, load, ['order', 'customers'], 'Could not load the orders.');
   const rows = list.data ?? [];
 
   // How many of an outstanding status there are on ANY date, to say what the days showing leave out.

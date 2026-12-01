@@ -1,6 +1,7 @@
 import { CrmEventPublisher } from '../src/server/crm.events.js';
 import type { CrmPubSub } from '../src/server/crm.pubsub.js';
 import { CrmService } from '../src/server/crm.service.js';
+import { CrmDirectoryService } from '../src/server/crm-directory.service.js';
 import { CrmWriteService } from '../src/server/crm-write.service.js';
 import { type FakeClient, fakeClient } from './fake-client.js';
 
@@ -12,6 +13,7 @@ export interface Harness {
   client: FakeClient;
   reads: CrmService;
   writes: CrmWriteService;
+  directory: CrmDirectoryService;
   published: unknown[];
 }
 
@@ -37,5 +39,6 @@ export function harness(options: { cap?: number } = {}): Harness {
           },
         };
   const writes = new CrmWriteService(client, new CrmEventPublisher(pubsub), limits);
-  return { client, reads: new CrmService(client), writes, published };
+  const reads = new CrmService(client);
+  return { client, reads, writes, directory: new CrmDirectoryService(client, reads, writes), published };
 }

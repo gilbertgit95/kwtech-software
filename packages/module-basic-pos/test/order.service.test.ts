@@ -400,30 +400,114 @@ describe('what the API answers', () => {
     expect(cart.heldAt).toEqual(new Date('2026-10-03T01:00:00Z'));
   });
 
-  it('copies ONE contact line onto a linked order: the phone, else the e-mail, else the Facebook link', async () => {
-    const { writes, customers } = await shop();
-    const facebookOnly = await customers.save(SCOPE, BEN, { name: 'Ana', facebookUrl: 'm.me/ana.cruz' });
-    const both = await customers.save(SCOPE, BEN, { name: 'Juan', phone: '0917', email: 'juan@example.com' });
+  /** "Juan" in the CRM: personal, and at Acme with a phone of his own there. */
+  function juanInCrm(crm: NonNullable<Awaited<ReturnType<typeof shop>>['crm']>) {
+    crm.put({
+      contactId: 'juan',
+      contactName: 'Juan',
+      companyId: null,
+      companyName: null,
+      details: [
+        { id: 'juan-mail', kind: 'email', value: 'juan@example.com', label: '', primary: true },
+        { id: 'juan-mobile', kind: 'mobile', value: '0917', label: '', primary: true },
+      ],
+    });
+    crm.put({
+      contactId: 'juan',
+      contactName: 'Juan',
+      companyId: 'acme',
+      companyName: 'Acme',
+      details: [{ id: 'juan-acme', kind: 'telephone', value: '02 8123', label: '', primary: true }],
+    });
+  }
+
+  it('links a CRM entry (#252): the references AND the values at the time', async () => {
+    const { writes, contacts, crm } = await shop();
+    if (!crm) throw new Error('the harness binds a CRM by default');
+    juanInCrm(crm);
     let order = await writes.create(SCOPE, BEN, null);
-    order = await writes.setCustomer(SCOPE, BEN, ref(order), { customerId: facebookOnly.id });
-    expect(order.customerContact).toBe('https://m.me/ana.cruz');
-    order = await writes.setCustomer(SCOPE, BEN, ref(order), { customerId: both.id });
-    expect(order.customerContact).toBe('0917');
+    const link = await contacts.link(SCOPE, { contactId: 'juan', companyId: 'acme', detailId: null });
+    order = await writes.setCustomer(SCOPE, BEN, ref(order), { link });
+    expect(order).toMatchObject({
+      crmContactId: 'juan',
+      crmCompanyId: 'acme',
+      crmDetailId: 'juan-acme',
+      customerName: 'Juan',
+      customerCompanyName: 'Acme',
+      customerContact: '02 8123',
+    });
+
+    // The e-mail picked by hand, personally; a detail that is not the entry's falls back to its primary phone.
+    const personal = await contacts.link(SCOPE, { contactId: 'juan', companyId: null, detailId: 'juan-mail' });
+    expect(personal.customerContact).toBe('juan@example.com');
+    const stray = await contacts.link(SCOPE, { contactId: 'juan', companyId: null, detailId: 'juan-acme' });
+    expect(stray.customerContact).toBe('0917');
+
+    // A walk-in afterwards clears every reference.
+    order = await writes.setCustomer(SCOPE, BEN, ref(order), { name: 'Ana', contact: null });
+    expect(order).toMatchObject({ crmContactId: null, crmCompanyId: null, crmDetailId: null, customerName: 'Ana' });
+  });
+
+  it('shows today’s name on a renamed customer’s order, and the values at the time beside it', async () => {
+    const { writes, contacts, crm, orderResolver, magnet } = await shop();
+    if (!crm) throw new Error('the harness binds a CRM by default');
+    juanInCrm(crm);
+    let order = await writes.create(SCOPE, BEN, null);
+    order = await writes.addLine(SCOPE, BEN, ref(order), { itemId: magnet.id, quantity: 1 });
+    const link = await contacts.link(SCOPE, { contactId: 'juan', companyId: null, detailId: null });
+    order = await writes.setCustomer(SCOPE, BEN, ref(order), { link });
+    crm.rename('juan', 'Juan Dela Cruz');
+
+    const shown = await orderResolver.posOrder(as(BEN), SCOPE.organizationId, SCOPE.workspaceId, order.id);
+    expect(shown).toMatchObject({
+      customerName: 'Juan',
+      customerNow: { name: 'Juan Dela Cruz', companyName: null, contact: '0917', archived: false },
+      customerNowUnavailable: false,
+    });
+  });
+
+  it('⚠ refuses to link an archived contact, and says the CRM is unreachable rather than failing', async () => {
+    const { contacts, crm } = await shop();
+    if (!crm) throw new Error('the harness binds a CRM by default');
+    juanInCrm(crm);
+    crm.archive('juan');
+    expect(await refusal(contacts.link(SCOPE, { contactId: 'juan', companyId: null, detailId: null }))).toBe(
+      'contact_archived',
+    );
+    crm.fail();
+    expect(await refusal(contacts.link(SCOPE, { contactId: 'juan', companyId: null, detailId: null }))).toBe(
+      'crm_unavailable',
+    );
+    // A list still reads: the values at the time, marked unavailable.
+    const lookup = await contacts.lookup(SCOPE, [{ contactId: 'juan', companyId: null, detailId: null }]);
+    expect(lookup.available).toBe(false);
+  });
+
+  it('⚠ sells without a CRM at all: walk-ins work, picking says why it cannot', async () => {
+    const h = harness({ crm: null });
+    const order = await h.writes.create(SCOPE, BEN, null);
+    const walkIn = await h.writes.setCustomer(SCOPE, BEN, ref(order), { name: 'Ana', contact: '0917' });
+    expect(walkIn.customerName).toBe('Ana');
+    expect(await refusal(h.contacts.search(SCOPE, 'ana'))).toBe('crm_unavailable');
   });
 
   it('⚠ lists one customer’s orders by the LINK, not by a walk-in who typed the same name', async () => {
-    const { writes, orders, customers, magnet } = await shop();
-    const juan = await customers.save(SCOPE, BEN, { name: 'Juan', phone: '0917' });
+    const { writes, orders, contacts, crm, magnet } = await shop();
+    if (!crm) throw new Error('the harness binds a CRM by default');
+    juanInCrm(crm);
     let linked = await writes.create(SCOPE, BEN, null);
     linked = await writes.addLine(SCOPE, BEN, ref(linked), { itemId: magnet.id, quantity: 1 });
-    linked = await writes.setCustomer(SCOPE, BEN, ref(linked), { customerId: juan.id });
+    const link = await contacts.link(SCOPE, { contactId: 'juan', companyId: 'acme', detailId: null });
+    linked = await writes.setCustomer(SCOPE, BEN, ref(linked), { link });
     let walkIn = await writes.create(SCOPE, BEN, null);
     walkIn = await writes.setCustomer(SCOPE, BEN, ref(walkIn), { name: 'Juan' });
     // Held, so both are orders the store lists: a cart still on a till is in nobody's history yet.
     linked = await writes.hold(SCOPE, BEN, ref(linked), null, new Date());
     walkIn = await writes.hold(SCOPE, BEN, ref(walkIn), null, new Date());
-    const history = await orders.list(SCOPE, 'all', '', null, juan.id);
+    const history = await orders.list(SCOPE, 'all', '', null, 'juan');
     expect(history.map((row) => row.order.id)).toEqual([linked.id]);
+    // And the till's recently used customers start with him.
+    expect((await contacts.recent(SCOPE)).map((group) => group.contactId)).toEqual(['juan']);
   });
 
   it('reports the day: sales on the day they are paid', async () => {

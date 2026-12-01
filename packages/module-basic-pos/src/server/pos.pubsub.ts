@@ -18,7 +18,9 @@ export const POS_EVENT = {
  * What changed, so a till knows what to read again:
  *
  *   catalogue — items, variants or categories: the till's search reloads (D19)
- *   customers — the customer list
+ *   customers — a customer changed in the CRM (#252): names on open orders,
+ *               lists and reports reload. Sent for the whole ORGANIZATION
+ *               (`workspaceId` null), because CRM contacts are the organization's.
  *   settings  — the time zone or the keymap
  *   order     — one order (`orderId`): pending, unpaid and today's lists reload
  *   stock     — the stock app's counts moved: the till's "3 left" reloads
@@ -36,7 +38,8 @@ export type PosChange = 'catalogue' | 'customers' | 'settings' | 'order' | 'stoc
  */
 export interface PosEvent {
   organizationId: string;
-  workspaceId: string;
+  /** Null: every store of the organization — only ever for `customers` (a CRM change). */
+  workspaceId: string | null;
   change: PosChange;
   orderId: string | null;
   /** Who did it, so a till can tell its own change coming back. */
@@ -49,7 +52,10 @@ export interface PosEvent {
  * workspace is the whole filter.
  */
 export function isPosEventFor(event: PosEvent, viewer: { organizationId: string; workspaceId: string }): boolean {
-  return event.organizationId === viewer.organizationId && event.workspaceId === viewer.workspaceId;
+  if (event.organizationId !== viewer.organizationId) return false;
+  // ⚠ Organization-wide ONLY for a CRM change: anything else with no workspace reaches nobody (fail closed).
+  if (event.workspaceId === null) return event.change === 'customers';
+  return event.workspaceId === viewer.workspaceId;
 }
 
 /**

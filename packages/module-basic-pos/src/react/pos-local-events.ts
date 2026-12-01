@@ -45,8 +45,7 @@ export const POS_WRITE_ECHOES = {
   savePosOrderTypeOption: ['catalogue'],
   setPosOrderTypeOptionArchived: ['catalogue'],
   setPosDefaultOrderType: ['catalogue'],
-  savePosCustomer: ['customers'],
-  setPosCustomerArchived: ['customers'],
+  addPosContact: ['customers'],
   savePosSettings: ['settings'],
   savePosReferenceOptions: ['settings'],
   // Order sounds (issue #68): a Cashier screen beside the Settings tab hears the new choice at once.

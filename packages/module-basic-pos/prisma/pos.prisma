@@ -187,7 +187,10 @@ model PosItemVariant {
   @@map("pos_item_variant")
 }
 
-/// A recorded customer (D5). A walk-in has no row: only free text on the order.
+/// A recorded customer (D5) — ⚠ LEGACY since #252: customers are the CRM's
+/// contacts now, picked by reference (`PosOrder.crmContactId`). Rows are kept,
+/// never deleted, and moved into the CRM by the app's `crm-pos-customers` sync
+/// step, which records where each went in `crmContactId`. Nothing writes here.
 model PosCustomer {
   id             String  @id @default(cuid())
   organizationId String
@@ -201,6 +204,10 @@ model PosCustomer {
   /// Their Facebook profile, page or Messenger link: always an https Facebook address (`preparePosFacebookUrl`).
   facebookUrl String?
   note  String?
+
+  /// The CRM contact this row became (#252), set by the sync step that moved
+  /// it. Null: not moved yet. A bare id, no foreign key: the CRM is another module.
+  crmContactId String?
 
   archivedAt  DateTime?
   createdById String
@@ -241,12 +248,26 @@ model PosOrder {
   orderTypeId   String?
   orderTypeName String?
 
-  /// A recorded customer, if one was linked, and the COPIES shown on the
-  /// receipt — for a walk-in, the free text. Editing the customer never
-  /// changes an old receipt.
+  /// ⚠ LEGACY (before #252): the POS's own customer list. Kept on old orders.
   customerId      String?
-  customerName    String?
-  customerContact String?
+
+  /// WHO IT IS FOR, AS A CRM REFERENCE (#252): the contact, the company when
+  /// picked as "Mark (Company A)", and the exact phone or e-mail picked. Bare
+  /// ids, no foreign keys — the CRM is another module. Screens, reports and a
+  /// reprinted receipt show what these read as TODAY (a rename shows
+  /// everywhere at once); all null for a walk-in.
+  crmContactId String?
+  crmCompanyId String?
+  crmDetailId  String?
+
+  /// THE VALUES AT THE TIME, never updated afterwards: the contact's name, the
+  /// company's name and the picked detail's value when the order was linked —
+  /// and for a walk-in, the free text typed. Shown beside the current values
+  /// when they differ ("was Mark Santos at the time"), and on their own when
+  /// the CRM cannot be reached.
+  customerName        String?
+  customerCompanyName String?
+  customerContact     String?
 
   /// `computeOrderTotals`, stored by the server on every change. The browser's
   /// figures are never trusted.
@@ -312,6 +333,8 @@ model PosOrder {
   /// The stock feed: voids since its cursor (INVENTORY-PLAN §5).
   @@index([workspaceId, voidedAt])
   @@index([customerId])
+  /// A contact's orders, newest first; and the till's recently used customers.
+  @@index([workspaceId, crmContactId, createdAt])
   @@index([organizationId])
   @@map("pos_order")
 }

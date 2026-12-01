@@ -7,7 +7,7 @@ import { PosEventPublisher } from '../src/server/pos.events.js';
 import type { PosEvent, PosPubSub } from '../src/server/pos.pubsub.js';
 import { PosAccessService } from '../src/server/pos-access.service.js';
 import { PosCatalogueService } from '../src/server/pos-catalogue.service.js';
-import { PosCustomerService } from '../src/server/pos-customer.service.js';
+import { PosContactService } from '../src/server/pos-contact.service.js';
 import { PosOrderService } from '../src/server/pos-order.service.js';
 import { PosOrderWriteService } from '../src/server/pos-order-write.service.js';
 import { PosRankItemsProcess } from '../src/server/pos-rank.process.js';
@@ -18,6 +18,7 @@ import { PosSetupService } from '../src/server/pos-setup.service.js';
 import { PosStockService } from '../src/server/pos-stock.service.js';
 import { PosTimeZoneService } from '../src/server/pos-time-zone.service.js';
 import { type FakeClient, fakeClient } from './fake-client.js';
+import { type FakeContacts, fakeContacts } from './fake-contacts.js';
 
 /** Shared set-up for the service and resolver suites. */
 
@@ -79,6 +80,8 @@ export interface HarnessOptions {
   holders?: Partial<Record<PosFeatureKey, readonly string[]>>;
   /** The stock app. Omitted: both stock ports UNBOUND — the store counts no stock. */
   stock?: { events?: PosStockEvents; levels?: PosStockLevels };
+  /** The CRM (#252). Omitted: an in-memory one; `null`: the port is UNBOUND — walk-ins only. */
+  crm?: FakeContacts | null;
 }
 
 /** A stock app that keeps every event it is told, or throws when told to. */
@@ -102,7 +105,8 @@ export function harness(options: HarnessOptions = {}) {
     : undefined;
   const access = new PosAccessService(accessPort);
   const catalogue = new PosCatalogueService(prisma, events, options.limits);
-  const customers = new PosCustomerService(prisma, events);
+  const crm = options.crm === undefined ? fakeContacts() : options.crm;
+  const contacts = new PosContactService(prisma, crm ?? undefined);
   const zones = new PosTimeZoneService(
     options.timeZone === undefined ? undefined : { timeZoneOf: async () => options.timeZone ?? null },
   );
@@ -110,23 +114,14 @@ export function harness(options: HarnessOptions = {}) {
   const moduleOptions = { resolveActorId: (request: unknown) => (request as { userId?: string } | undefined)?.userId };
   const stock = new PosStockService(prisma, options.stock?.events, options.stock?.levels);
   const setup = new PosSetupService(prisma, events, catalogue);
-  const resolver = new PosCatalogueResolver(
-    catalogue,
-    customers,
-    settings,
-    access,
-    stock,
-    setup,
-    moduleOptions,
-    pubsub,
-  );
+  const resolver = new PosCatalogueResolver(catalogue, settings, access, stock, setup, moduleOptions, pubsub);
   const orders = new PosOrderService(prisma, zones);
   const writes = new PosOrderWriteService(prisma, events, access, stock);
   const refunds = new PosRefundService(prisma, events, stock);
   const reports = new PosReportService(prisma, zones, {
     describe: async (ids) => ids.map((userId) => ({ userId, displayName: userId.replace('user-', '') })),
   });
-  const orderResolver = new PosOrderResolver(orders, writes, refunds, reports, access, moduleOptions);
+  const orderResolver = new PosOrderResolver(orders, writes, refunds, reports, access, contacts, moduleOptions);
   const ranker = new PosRankItemsProcess(prisma);
   return {
     prisma,
@@ -134,7 +129,8 @@ export function harness(options: HarnessOptions = {}) {
     events,
     access,
     catalogue,
-    customers,
+    crm,
+    contacts,
     settings,
     resolver,
     orders,

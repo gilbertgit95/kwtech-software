@@ -31,6 +31,24 @@ export {
   WEEKDAY_LABELS,
 } from './calendar.js';
 export { ConfirmDialog, type ConfirmDialogProps } from './confirm-dialog.js';
+export { ContactPicker, type ContactPickerAdding, type ContactPickerProps } from './contact-picker.js';
+export {
+  CONTACT_PICKER_PERSONAL,
+  CONTACT_PICKER_REACH_KINDS,
+  type ContactPickerDetail,
+  type ContactPickerDraft,
+  type ContactPickerDuplicate,
+  type ContactPickerEntry,
+  type ContactPickerGroup,
+  type ContactPickerValue,
+  chosenDetail,
+  contactInitials,
+  draftFromSearch,
+  entryChip,
+  entryHint,
+  highlightParts,
+  reachDetails,
+} from './contact-picker-rules.js';
 export {
   DataGrid,
   type DataGridColumn,

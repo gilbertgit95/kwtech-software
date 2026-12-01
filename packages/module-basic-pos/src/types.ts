@@ -81,4 +81,8 @@ export type PosRefusal =
   | 'invalid_reference_options'
   /** Order sounds (issue #68) that cannot be stored: the message names each problem. */
   | 'invalid_alert_tones'
-  | 'invalid_period';
+  | 'invalid_period'
+  /** The CRM cannot be reached, or is not part of this install (#252): the order can go on as a walk-in. */
+  | 'crm_unavailable'
+  /** The contact, their company or the link between them was archived in the CRM: it cannot be picked for a new order. */
+  | 'contact_archived';

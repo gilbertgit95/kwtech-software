@@ -53,3 +53,10 @@ export const POS_STOCK_EVENTS = 'kwtech:pos-stock-events';
 
 /** A `PosStockLevels`. Unbound means the till shows no "3 left" and no "Out of stock". */
 export const POS_STOCK_LEVELS = 'kwtech:pos-stock-levels';
+
+/**
+ * A `PosContactDirectory`: the organization's CRM, for the till's customer
+ * picker (#252). Unbound: walk-ins only, and a linked order shows the values it
+ * was saved with.
+ */
+export const POS_CONTACT_DIRECTORY = 'kwtech:pos-contact-directory';

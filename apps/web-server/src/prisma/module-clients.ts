@@ -414,7 +414,6 @@ export const posWritePrismaProvider: Provider = {
       posOrderType: prisma.posOrderType,
       posItem: prisma.posItem,
       posItemVariant: prisma.posItemVariant,
-      posCustomer: prisma.posCustomer,
       posOrder: prisma.posOrder,
       posOrderLine: prisma.posOrderLine,
       posRefund: prisma.posRefund,

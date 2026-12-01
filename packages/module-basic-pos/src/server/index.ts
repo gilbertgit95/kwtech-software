@@ -20,7 +20,7 @@ export * from './pos.repository.js';
 export * from './pos.tokens.js';
 export * from './pos-access.service.js';
 export * from './pos-catalogue.service.js';
-export * from './pos-customer.service.js';
+export * from './pos-contact.service.js';
 export * from './pos-order.service.js';
 export * from './pos-order-write.service.js';
 export * from './pos-rank.process.js';

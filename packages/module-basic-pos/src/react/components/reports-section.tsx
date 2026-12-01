@@ -7,6 +7,7 @@ import { type ReactNode, useCallback, useState } from 'react';
 import type { PosBreakdownRowView, PosOwedView, PosReportView } from '../pos-client.js';
 import { usePosData } from '../use-pos-data.js';
 import type { TillState } from '../use-till.js';
+import { posCustomerLine } from '../view/customer.js';
 import { formatPercent, formatPeso } from '../view/money.js';
 import { METHOD_LABELS } from '../view/receipt.js';
 import {
@@ -90,7 +91,7 @@ export function ReportsSection({ state, onOpenOrder }: { state: TillState; onOpe
     return client.report(scope, fromDay, toDay);
   }, [client, scope, fromDay, toDay]);
   const live = toDay !== null && toDay >= today;
-  const report = usePosData(scope, load, live ? ['order'] : [], 'Could not load the report.');
+  const report = usePosData(scope, load, live ? ['order', 'customers'] : [], 'Could not load the report.');
   // A report for another period may still be on screen while the new one loads: never show it as this one.
   const shown = report.data && report.data.fromDay === fromDay && report.data.toDay === toDay ? report.data : null;
 
@@ -922,7 +923,7 @@ function OwedTable({
                 <span className="flex min-w-0 flex-col">
                   <span className="truncate font-medium">
                     {row.number === null ? 'Order' : `#${row.number}`}
-                    {row.customerName ? ` · ${row.customerName}` : ''}
+                    {posCustomerLine(row) ? ` · ${posCustomerLine(row)}` : ''}
                   </span>
                   <span className="text-xs text-muted-foreground">for {ageText(row.since, now)}</span>
                 </span>

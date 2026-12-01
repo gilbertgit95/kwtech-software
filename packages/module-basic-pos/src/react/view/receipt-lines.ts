@@ -1,5 +1,6 @@
 import { type PrinterReceiptLine, type ReceiptPick, type ReceiptPrinterChoice, zonedDayKey } from '@kwtech/module-kit';
 import type { PosOrderView } from '../pos-client.js';
+import { posCustomerLabel, posCustomerShown } from './customer.js';
 import { formatPercent, formatPeso } from './money.js';
 import { isOrderSummary, METHOD_LABELS, NOT_A_RECEIPT, receiptTime, receiptTitle, SUMMARY_FOOTER } from './receipt.js';
 import { lineLabel } from './till.js';
@@ -41,9 +42,11 @@ export function receiptLines(
   // How it was served, as copied onto the order: a renamed type never changes a receipt.
   if (order.orderTypeName) out.push({ kind: 'text', text: order.orderTypeName, align: 'center' });
   if (order.label) out.push({ kind: 'text', text: `Order ref: ${order.label}`, align: 'center', bold: true });
-  if (order.customerName) {
-    const contact = order.customerContact ? ` - ${order.customerContact}` : '';
-    out.push({ kind: 'text', text: `${order.customerName}${contact}`, align: 'center' });
+  // The customer as the CRM has them TODAY (#252): a reprint after a rename shows the new name.
+  const customer = posCustomerShown(order);
+  if (customer.name) {
+    const contact = customer.contact ? ` - ${customer.contact}` : '';
+    out.push({ kind: 'text', text: `${posCustomerLabel(customer.name, customer.company)}${contact}`, align: 'center' });
   }
   if (options.reprintedAt && !summary) {
     out.push({

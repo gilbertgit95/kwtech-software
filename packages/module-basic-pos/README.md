@@ -30,6 +30,36 @@ The web server only needs the registry, for `db:sync`:
 { key: 'pos', features: POS_FEATURE_REGISTRY },
 ```
 
+## Customers are the CRM's contacts (#252)
+
+Who an order is for is a contact from the organization's CRM (`module-crm`),
+picked with web-ui's `ContactPicker` — "Mark (Personal)", "Mark (Company A)",
+or added on the spot — or a walk-in with whatever was typed, or nobody. The
+POS's own customer list (`pos_customer`, D5) is **legacy**: a sync step
+(`crm:pos-customers` in the app) moved its rows into the CRM, matched by
+phone or e-mail only, and linked their orders. Nothing writes it any more.
+
+- **An order stores the references and the values at the time**:
+  `crmContactId`, `crmCompanyId` (a company pick), `crmDetailId` (the number
+  picked), and `customerName`, `customerCompanyName`, `customerContact` as they
+  were. Screens, reports and a reprinted receipt show what the references read
+  TODAY (`customerNow`, one batched lookup per page), with "was Mark Santos at
+  the time" beside them when they differ (`posCustomerShown`).
+- **The port**: `POS_CONTACT_DIRECTORY` (`PosContactDirectory`), bound by the
+  app to the CRM's `CrmDirectoryService`. Its operations are the POS's:
+  `posContacts` (`pos:read`), `posContactDuplicates` and `addPosContact`
+  (`pos:sell`) — no CRM key is needed to pick or add a customer.
+- **The CRM is never needed to sell.** Unbound or unreachable, picking says why
+  (`crm_unavailable`) and a walk-in still works; a list shows the values at
+  the time marked "current name unavailable". An archived contact cannot be
+  picked for a new order (`contact_archived`).
+- **Live**: a CRM change arrives as the POS's own `customers` event, for every
+  store of the organization (`workspaceId` null — only ever for `customers`,
+  `isPosEventFor`); open orders, lists and reports re-read their names.
+- **The Customers section** lists the contacts who ordered here lately, finds
+  anybody in the CRM, and shows a contact's details and their orders here.
+  Their details are edited in the CRM app.
+
 ## On a phone (issue #22)
 
 `@kwtech/module-basic-pos/mobile` offers the phone layout the **Point of sale**
@@ -157,7 +187,7 @@ and a **cashier**, who takes the payment. Each is a key of its own:
 
 | Key | Covers | Preset |
 |---|---|---|
-| `pos:sell` | create orders, add, edit and remove lines, customer, reference, hold, resume; customers | `pos-order-taker` (read, sell) |
+| `pos:sell` | create orders, add, edit and remove lines, customer, reference, hold, resume; pick and add customers (CRM contacts) | `pos-order-taker` (read, sell) |
 | `pos:take_payment` | `payPosOrder`, `payLaterPosOrder`, `cancelPosOrder`, `settlePosChangeOwed` | `pos-cashier`, `pos-supervisor` and `pos-manager` add it |
 
 - ⚠ **No operation is bound to both.** The guard requires every key bound to
@@ -537,8 +567,9 @@ items. Built on `module-kit`'s spreadsheet engine and `web-ui`'s wizard.
 ## Live updates (issue #50)
 
 Every write publishes one `posEvents` change after its commit — `catalogue`,
-`customers`, `settings` or `order` (with the order's id), and `stock` from the
-stock app — carrying ids, never content. The subscription sends `sync` first
+`settings` or `order` (with the order's id), `stock` from the stock app, and
+`customers` from the CRM for the whole organization (#252) — carrying ids,
+never content. The subscription sends `sync` first
 and filters to the workspace (`isPosEventFor`, `test/pos.realtime.test.ts`).
 The till (`useTill`) and every section (`usePosData`) debounce what they hear
 and re-read through the guarded queries; which reads an event calls for is

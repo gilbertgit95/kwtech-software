@@ -6,6 +6,7 @@ import type {
   PosOrderSummaryView,
   PosOrderTypeOptionView,
 } from '../pos-client.js';
+import { type PosCustomerFacts, posCustomerLine } from './customer.js';
 import type { PosRankMap } from './popularity.js';
 import { gridItems, sellOrder } from './till.js';
 
@@ -94,9 +95,10 @@ export function heldOrderDetail(order: Pick<PosOrderSummaryView, 'orderTypeName'
 }
 
 /** What a held order is called on its chip: the reference, else the customer, else its number. */
-export function heldOrderTitle(order: Pick<PosOrderSummaryView, 'label' | 'customerName' | 'number'>): string {
+export function heldOrderTitle(order: Pick<PosOrderSummaryView, 'label' | 'number'> & PosCustomerFacts): string {
   if (order.label) return order.label;
-  if (order.customerName) return order.customerName;
+  const customer = posCustomerLine(order);
+  if (customer) return customer;
   return order.number === null ? 'No reference' : `Order ${order.number}`;
 }
 

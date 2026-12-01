@@ -37,6 +37,8 @@ export function tillEventKind(event: { kind: string; orderId: string | null }, t
  *               tab's reference dialog after references are edited on Items)
  *   order     → the pending list
  *   current   → the pending list AND the order on this till
+ *   customers → the pending list AND the order on this till: a customer was
+ *               renamed in the CRM, and both show today's name (#252)
  */
 export function tillRereads(kinds: ReadonlySet<string>): TillRereads {
   const all = kinds.has('sync');
@@ -44,7 +46,7 @@ export function tillRereads(kinds: ReadonlySet<string>): TillRereads {
     catalogue: all || kinds.has('catalogue'),
     stock: all || kinds.has('catalogue') || kinds.has('stock'),
     settings: all || kinds.has('settings'),
-    pending: all || kinds.has('order') || kinds.has('current'),
-    order: all || kinds.has('current'),
+    pending: all || kinds.has('order') || kinds.has('current') || kinds.has('customers'),
+    order: all || kinds.has('current') || kinds.has('customers'),
   };
 }

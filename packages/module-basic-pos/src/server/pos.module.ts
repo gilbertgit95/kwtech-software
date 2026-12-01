@@ -5,6 +5,7 @@ import { PosEventPublisher } from './pos.events.js';
 import type { PosModuleOptions } from './pos.options.js';
 import {
   POS_ACCESS_CHECK,
+  POS_CONTACT_DIRECTORY,
   POS_LIMIT_CHECKER,
   POS_MEMBER_DIRECTORY,
   POS_OPTIONS,
@@ -15,7 +16,7 @@ import {
 } from './pos.tokens.js';
 import { PosAccessService } from './pos-access.service.js';
 import { PosCatalogueService } from './pos-catalogue.service.js';
-import { PosCustomerService } from './pos-customer.service.js';
+import { PosContactService } from './pos-contact.service.js';
 import { PosOrderService } from './pos-order.service.js';
 import { PosOrderWriteService } from './pos-order-write.service.js';
 import { PosRankItemsProcess } from './pos-rank.process.js';
@@ -29,7 +30,7 @@ import { PosTimeZoneService } from './pos-time-zone.service.js';
 const SERVICES = [
   PosAccessService,
   PosCatalogueService,
-  PosCustomerService,
+  PosContactService,
   PosSettingsService,
   PosSetupService,
   PosTimeZoneService,
@@ -68,6 +69,7 @@ export class PosModule {
       [options.pubsubProvider, POS_PUBSUB],
       [options.stockEventsProvider, POS_STOCK_EVENTS],
       [options.stockLevelsProvider, POS_STOCK_LEVELS],
+      [options.contactDirectoryProvider, POS_CONTACT_DIRECTORY],
     ];
     for (const [provider, token] of optional) {
       providers.push(provider ? (provider as Provider) : { provide: token, useValue: undefined });

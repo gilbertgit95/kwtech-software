@@ -27,3 +27,9 @@ export const CRM_PEOPLE_DIRECTORY = 'kwtech:crm-people-directory';
  * ⚠ Bind the app's OWN engine: two engines in one process do not hear each other.
  */
 export const CRM_PUBSUB = 'kwtech:crm-pubsub';
+
+/**
+ * A `CrmChangeListener`: the other apps, told a contact or company changed.
+ * Unbound: they show a rename the next time they read, not at once.
+ */
+export const CRM_CHANGE_LISTENER = 'kwtech:crm-change-listener';

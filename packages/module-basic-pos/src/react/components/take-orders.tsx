@@ -33,6 +33,7 @@ import {
   UNAVAILABLE_TEXT_CLASS,
   UnavailableBadge,
 } from './controls.js';
+import { CustomerText } from './customer-text.js';
 import { CustomerDialog, ReferenceDialog, VariantPicker } from './dialogs.js';
 import { HeldOrderBanner } from './held-order-banner.js';
 import { OrderTypePicker } from './order-type-picker.js';
@@ -439,17 +440,7 @@ export function TakeOrders({ state, phone = false }: { state: TillState; phone?:
                */}
               <button type="button" className={detailBoxClass} onClick={() => setSheet('customer')}>
                 <User aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-                {open.customerName ? (
-                  <span className="min-w-0 truncate">
-                    {open.customerName}
-                    {open.customerContact ? (
-                      <span className="text-muted-foreground"> · {open.customerContact}</span>
-                    ) : null}
-                    {open.customerId ? null : <span className="ml-1 text-xs text-muted-foreground">(walk-in)</span>}
-                  </span>
-                ) : (
-                  <span className="text-muted-foreground">Walk-in — add a customer</span>
-                )}
+                <CustomerText order={open} empty="Walk-in — add a customer" tagWalkIn />
               </button>
               <button type="button" className={detailBoxClass} onClick={() => setSheet('reference')}>
                 <Hash aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />

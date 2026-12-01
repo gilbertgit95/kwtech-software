@@ -1,6 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { checkPosAvailable } from '../domain/availability.js';
-import { posCustomerContactLine } from '../domain/customers.js';
 import { checkPosDiscount, checkPosQuantity, discountSurvivesEdit } from '../domain/money.js';
 import {
   cancelNeedsReason,
@@ -36,6 +35,7 @@ import type {
 import { POS_PRISMA_WRITE } from './pos.tokens.js';
 import { PosAccessService } from './pos-access.service.js';
 import { isUniqueViolation } from './pos-catalogue.service.js';
+import type { PosCustomerLink } from './pos-contact.service.js';
 import { PosStockService } from './pos-stock.service.js';
 
 /** How many lines one order may have. Past this it is a delivery note, not a sale at a counter. */
@@ -285,34 +285,36 @@ export class PosOrderWriteService {
   // ── who and what ──────────────────────────────────────────────────────────
 
   /**
-   * Who the order is for (D5): a recorded customer (copied), or free text, or
-   * nobody (a walk-in). While `open` — and while `unpaid`, so "it's Juan, he'll
-   * pay Friday" can be put right after the fact. A paid order keeps what it had.
+   * Who the order is for (D5, #252): a CRM contact (`link`, prepared by
+   * `PosContactService.link` — the references and the values at the time),
+   * or free text, or nobody (a walk-in). While `open` — and while `unpaid`, so
+   * "it's Juan, he'll pay Friday" can be put right after the fact. A paid
+   * order keeps what it had.
    */
   async setCustomer(
     scope: InScope,
     actorId: string,
     ref: PosOrderRef,
     input: {
-      customerId?: string | null | undefined;
+      link?: PosCustomerLink | null | undefined;
       name?: string | null | undefined;
       contact?: string | null | undefined;
     },
   ): Promise<PosOrderRow> {
-    return this.change(scope, actorId, ref, ['open', 'unpaid'], async (tx, order) => {
-      if (input.customerId) {
-        const customer = await tx.posCustomer.findFirst({ where: { ...scope, id: input.customerId } });
-        if (!customer) throw refusalError('not_found');
-        // One line on the order, from whichever way of reaching them is recorded (`posCustomerContactLine`).
-        const customerContact = posCustomerContactLine(customer);
-        return { data: { customerId: customer.id, customerName: customer.name, customerContact } };
+    return this.change(scope, actorId, ref, ['open', 'unpaid'], async (_tx, order) => {
+      const unlinked = { crmContactId: null, crmCompanyId: null, crmDetailId: null, customerCompanyName: null };
+      if (input.link) {
+        const { link } = input;
+        // ⚠ An unpaid order may not lose the details that made it unpaid (D13).
+        if (order.status === 'unpaid' && !link.customerContact) throw refusalError('customer_required');
+        // The legacy `customerId` goes: the order is the CRM's contact's now.
+        return { data: { customerId: null, ...link } };
       }
       const name = preparePosLine(input.name ?? '', POS_NAME_MAX, { allowEmpty: true });
       if (name === null) throw refusalError('invalid_name');
       const { contact } = unwrap(preparePosContact(input.contact ?? ''));
-      // ⚠ An unpaid order may not lose the details that made it unpaid (D13).
       if (order.status === 'unpaid' && (!name || !contact)) throw refusalError('customer_required');
-      return { data: { customerId: null, customerName: name || null, customerContact: contact } };
+      return { data: { customerId: null, ...unlinked, customerName: name || null, customerContact: contact } };
     });
   }
 

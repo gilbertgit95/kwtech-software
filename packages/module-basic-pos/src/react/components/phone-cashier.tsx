@@ -9,6 +9,7 @@ import type { PosOrderView } from '../pos-client.js';
 import { useNow } from '../use-now.js';
 import { useOrderAlerts } from '../use-order-alerts.js';
 import type { TillState } from '../use-till.js';
+import { posCustomerLine } from '../view/customer.js';
 import { closedHeldOrderNotice, heldOrderOnTill } from '../view/held-order.js';
 import { formatPeso } from '../view/money.js';
 import { heldSheetClose, phoneCashierSheet, settledElsewhereText, waitingSummary } from '../view/phone-cashier.js';
@@ -24,6 +25,7 @@ import { lineLabel } from '../view/till.js';
 import { MySoundsDialog } from './alert-tones-editor.js';
 import { URGENCY_CARD } from './cashier.js';
 import { buttonClass, PhoneDialogs } from './controls.js';
+import { CustomerText } from './customer-text.js';
 import { CustomerDialog, ReferenceDialog, TextDialog } from './dialogs.js';
 import { HeldOrderBanner } from './held-order-banner.js';
 import { ChangeBadge, HIGHLIGHT_CARD, HIGHLIGHT_TRANSITION, SoundsBlockedNote, SoundsButton } from './order-alerts.js';
@@ -196,7 +198,7 @@ export function PhoneCashier({ state }: { state: TillState }) {
                         </span>
                         <span className="flex items-center justify-between gap-2 text-sm">
                           <span className="truncate text-muted-foreground">
-                            {held.label && held.customerName ? `${held.customerName} · ` : ''}
+                            {held.label && posCustomerLine(held) ? `${posCustomerLine(held)} · ` : ''}
                             {heldOrderDetail(held)}
                             {current ? ' · open' : ''}
                           </span>
@@ -365,7 +367,7 @@ function sheetTitle(shows: ReturnType<typeof phoneCashierSheet>, order: PosOrder
   if (!order) return 'Order';
   if (shows === 'receipt') return order.status === 'unpaid' ? 'Released — pay later' : 'Paid';
   if (shows === 'settled_elsewhere') return 'No longer waiting';
-  return heldOrderTitle({ label: order.label, customerName: order.customerName, number: order.number });
+  return heldOrderTitle(order);
 }
 
 /** The list's head: how many wait, what they come to, and how long the oldest has waited. */
@@ -432,15 +434,7 @@ function OrderBody({
 
       <button type="button" className={detailBoxClass} disabled={!canChange} onClick={onCustomer}>
         <User aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-        {order.customerName ? (
-          <span className="min-w-0 truncate">
-            {order.customerName}
-            {order.customerContact ? <span className="text-muted-foreground"> · {order.customerContact}</span> : null}
-            {order.customerId ? null : <span className="ml-1 text-xs text-muted-foreground">(walk-in)</span>}
-          </span>
-        ) : (
-          <span className="text-muted-foreground">{canChange ? 'Walk-in — add a customer' : 'Walk-in'}</span>
-        )}
+        <CustomerText order={order} empty={canChange ? 'Walk-in — add a customer' : 'Walk-in'} tagWalkIn />
       </button>
       <button type="button" className={detailBoxClass} disabled={!canChange} onClick={onReference}>
         <Hash aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />

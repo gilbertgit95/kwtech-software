@@ -103,28 +103,6 @@ export interface PosAvailabilityData {
  */
 export type PosAvailabilityWhere = InScope & { id: { in: string[] }; unavailableAt?: null };
 
-/** What a save writes on a customer. */
-export interface PosCustomerFields {
-  name: string;
-  phone: string | null;
-  email: string | null;
-  facebookUrl: string | null;
-  note: string | null;
-}
-
-export interface PosCustomerRow extends InScope {
-  id: string;
-  name: string;
-  phone: string | null;
-  email: string | null;
-  facebookUrl: string | null;
-  note: string | null;
-  archivedAt: Date | null;
-  createdById: string;
-  createdAt: Date;
-  updatedAt: Date;
-}
-
 export interface PosOrderRow extends InScope {
   id: string;
   status: PosOrderStatus;
@@ -136,8 +114,15 @@ export interface PosOrderRow extends InScope {
   /** How it is served: the type's id, and its name COPIED when set (a receipt never changes). */
   orderTypeId: string | null;
   orderTypeName: string | null;
+  /** ⚠ Legacy (before #252): the POS's own customer list. Never set on a new order. */
   customerId: string | null;
+  /** The CRM references (#252): the contact, the company when picked at one, the detail picked. */
+  crmContactId: string | null;
+  crmCompanyId: string | null;
+  crmDetailId: string | null;
+  /** The values AT THE TIME the order was linked — or a walk-in's free text. Never updated afterwards. */
   customerName: string | null;
+  customerCompanyName: string | null;
   customerContact: string | null;
   gross: number;
   lineDiscounts: number;
@@ -306,7 +291,8 @@ export type PosOrderUpdate = Partial<
 export interface PosOrderListWhere extends InScope {
   status?: PosOrderStatus | { in: PosOrderStatus[] };
   heldAt?: { not: null } | { gte: Date; lt: Date };
-  customerId?: string;
+  /** One contact's orders; `{ not: null }`: every linked order (the till's recently used). */
+  crmContactId?: string | { not: null };
   number?: number;
   changeOwed?: { gt: number };
   changeSettledAt?: null;
@@ -428,28 +414,6 @@ export interface PosTransaction {
           }
         | { where: PosAvailabilityWhere; data: PosAvailabilityData },
     ): Promise<{ count: number }>;
-  };
-
-  posCustomer: {
-    findFirst(args: { where: InScope & { id: string } }): Promise<PosCustomerRow | null>;
-    findMany(args: {
-      where: InScope & {
-        archivedAt?: ArchivedFilter;
-        OR?: Array<
-          | { name: { contains: string; mode: 'insensitive' } }
-          | { phone: { contains: string; mode: 'insensitive' } }
-          | { email: { contains: string; mode: 'insensitive' } }
-          | { facebookUrl: { contains: string; mode: 'insensitive' } }
-        >;
-      };
-      orderBy: Array<{ name: SortOrder } | { id: SortOrder }>;
-      take: number;
-    }): Promise<PosCustomerRow[]>;
-    create(args: { data: InScope & PosCustomerFields & { createdById: string } }): Promise<PosCustomerRow>;
-    updateMany(args: {
-      where: InScope & { id: string };
-      data: Partial<PosCustomerFields> & { archivedAt?: Date | null };
-    }): Promise<{ count: number }>;
   };
 
   posOrder: {

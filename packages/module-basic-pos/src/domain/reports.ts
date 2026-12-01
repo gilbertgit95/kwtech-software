@@ -1,5 +1,6 @@
 import { zonedDayKey, zonedHour, zonedMonthKey } from '@kwtech/module-kit';
 import type { PosOrderStatus, PosPaymentMethod } from '../types.js';
+import type { PosCustomerRef } from './customers.js';
 import type { PosChangeSettlement } from './orders.js';
 
 /**
@@ -33,7 +34,10 @@ export interface PosReportOrder {
   id: string;
   number: number | null;
   status: PosOrderStatus;
+  /** At the time (#252). */
   customerName: string | null;
+  /** The CRM contact the order is for, so a report can show today's name; null for a walk-in. */
+  customer: PosCustomerRef | null;
   /** Σ gross, Σ line discounts, the order discount, and the total, as `computeOrderTotals` stored them. */
   gross: number;
   lineDiscounts: number;
@@ -416,6 +420,7 @@ export interface PosOutstanding {
     orderId: string;
     number: number | null;
     customerName: string | null;
+    customer: PosCustomerRef | null;
     amount: number;
     since: Date;
   }[];
@@ -424,6 +429,7 @@ export interface PosOutstanding {
     orderId: string;
     number: number | null;
     customerName: string | null;
+    customer: PosCustomerRef | null;
     amount: number;
     since: Date;
   }[];
@@ -436,6 +442,7 @@ export function outstanding(orders: readonly PosReportOrder[]): PosOutstanding {
       orderId: order.id,
       number: order.number,
       customerName: order.customerName,
+      customer: order.customer,
       amount: order.total,
       since: order.finalisedAt ?? new Date(0),
     }));
@@ -445,6 +452,7 @@ export function outstanding(orders: readonly PosReportOrder[]): PosOutstanding {
       orderId: order.id,
       number: order.number,
       customerName: order.customerName,
+      customer: order.customer,
       amount: order.changeOwed,
       since: order.paidAt ?? new Date(0),
     }));

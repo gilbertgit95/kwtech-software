@@ -2,6 +2,7 @@ import type { Seeder } from '../types.js';
 import { appRolesSeeder } from './app-roles.js';
 import { booksHistorySeeder } from './books-history.js';
 import { crmPlansSeeder } from './crm-plans.js';
+import { crmPosCustomersSeeder } from './crm-pos-customers.js';
 import { defaultsSeeder } from './defaults.js';
 import { demoUserSeeder } from './demo-user.js';
 import { firstUserSeeder } from './first-user.js';
@@ -62,6 +63,12 @@ export const SEEDERS: readonly Seeder[] = [
    * the CRM to plans that predate it, once each (#250).
    */
   crmPlansSeeder,
+  /*
+   * Independent of the plans: moves POS customers into the CRM and links
+   * their orders (#252), once per customer. A `pos:history` import (seed
+   * phase, below) is moved by the next sync.
+   */
+  crmPosCustomersSeeder,
 
   // ── seed: once per environment, on request ──────────────────────────────
   /*

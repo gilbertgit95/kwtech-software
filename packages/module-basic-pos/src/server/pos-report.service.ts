@@ -1,5 +1,6 @@
 import { nextDayKey, zonedDayKey, zonedStartOfDay } from '@kwtech/module-kit';
 import { Inject, Injectable, Optional } from '@nestjs/common';
+import { posOrderCustomerRef } from '../domain/customers.js';
 import {
   outstanding,
   POS_REPORT_DAYS_MAX,
@@ -232,6 +233,7 @@ function toReportOrder(order: PosOrderRow, lines: readonly PosOrderLineRow[]): P
     number: order.number,
     status: order.status,
     customerName: order.customerName,
+    customer: posOrderCustomerRef(order),
     gross: order.gross,
     lineDiscounts: order.lineDiscounts,
     orderDiscount: order.orderDiscount,

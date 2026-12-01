@@ -130,5 +130,9 @@ function refusalMessage(reason: PosRefusal): string {
       return 'This file has rows that cannot be imported. Nothing was changed.';
     case 'invalid_period':
       return 'A period covers whole store days, from one day to a little over a year';
+    case 'crm_unavailable':
+      return 'The CRM cannot be reached just now, so a customer cannot be picked. Carry on as a walk-in — type their name and contact — or try again in a moment.';
+    case 'contact_archived':
+      return 'That customer was archived in the CRM, so they cannot be picked for a new order. Pick another entry, or ask somebody who manages the CRM to restore them.';
   }
 }

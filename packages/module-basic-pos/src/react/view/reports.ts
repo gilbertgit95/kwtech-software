@@ -6,6 +6,7 @@ import type {
   PosSeriesPointView,
   PosSummaryView,
 } from '../pos-client.js';
+import { posCustomerLine } from './customer.js';
 import { formatPercent, formatPeso } from './money.js';
 import { escapeHtml } from './receipt.js';
 
@@ -590,5 +591,12 @@ function breakdownRows(title: string, rows: readonly PosBreakdownRowView[]): Csv
 }
 
 function owedRows(kind: string, rows: readonly PosOwedView[], now: Date): CsvCell[][] {
-  return rows.map((row) => [kind, row.number, row.customerName, pesos(row.amount), row.since, ageText(row.since, now)]);
+  return rows.map((row) => [
+    kind,
+    row.number,
+    posCustomerLine(row),
+    pesos(row.amount),
+    row.since,
+    ageText(row.since, now),
+  ]);
 }

@@ -1,20 +1,28 @@
 import { declareScope, REQUIRED_SCOPE_METADATA } from '@kwtech/module-kit';
 import { Inject, SetMetadata } from '@nestjs/common';
 import { Args, Context, Int, Mutation, Query, Resolver } from '@nestjs/graphql';
+import { type PosCustomerRef, posOrderCustomerRef } from '../../domain/customers.js';
 import { refundState } from '../../domain/refunds.js';
 import { POS_REPORT_DAYS_MAX, type PosSummary } from '../../domain/reports.js';
+import type { PosContactEntry } from '../ports.js';
 import { PosWriteError, refusalError } from '../pos.errors.js';
 import { storedDiscount } from '../pos.lookup.js';
 import type { PosModuleOptions } from '../pos.options.js';
 import type { InScope, PosOrderLineRow, PosOrderRow } from '../pos.repository.js';
 import { POS_OPTIONS } from '../pos.tokens.js';
 import { PosAccessService } from '../pos-access.service.js';
+import { PosContactService, type PosCustomerLookup } from '../pos-contact.service.js';
 import { isPosOrderTab, type PosOrderDetail, type PosOrderListEntry, PosOrderService } from '../pos-order.service.js';
 import { type PosOrderRef, PosOrderWriteService } from '../pos-order-write.service.js';
 import { PosRefundService } from '../pos-refund.service.js';
 import { type PosReport, PosReportService } from '../pos-report.service.js';
 import {
+  AddPosContactInputType,
   PayPosOrderInputType,
+  PosContactDuplicateType,
+  PosContactEntryType,
+  PosContactGroupType,
+  type PosCustomerNowType,
   PosDiscountInputType,
   type PosDiscountType,
   PosOrderSummaryType,
@@ -46,6 +54,7 @@ export class PosOrderResolver {
     private readonly refunds: PosRefundService,
     private readonly reports: PosReportService,
     private readonly access: PosAccessService,
+    private readonly contacts: PosContactService,
     @Inject(POS_OPTIONS) private readonly options: PosModuleOptions,
   ) {}
 
@@ -62,7 +71,7 @@ export class PosOrderResolver {
     @Args('workspaceId') workspaceId: string,
     @Args('tab') tab: string,
     @Args('search', { type: () => String, nullable: true }) search?: string | null,
-    @Args('customerId', { type: () => String, nullable: true }) customerId?: string | null,
+    @Args('crmContactId', { type: () => String, nullable: true }) crmContactId?: string | null,
     @Args('fromDay', { type: () => String, nullable: true }) fromDay?: string | null,
     @Args('toDay', { type: () => String, nullable: true }) toDay?: string | null,
   ): Promise<PosOrderSummaryType[]> {
@@ -71,8 +80,13 @@ export class PosOrderResolver {
     if ((fromDay == null) !== (toDay == null)) throw refusalError('invalid_period', { maxDays: POS_REPORT_DAYS_MAX });
     const scope = { organizationId, workspaceId };
     const days = fromDay != null && toDay != null ? { fromDay, toDay } : null;
-    const rows = await this.orders.list(scope, tab, search ?? '', days, customerId ?? null);
-    return rows.map(renderSummary);
+    const rows = await this.orders.list(scope, tab, search ?? '', days, crmContactId ?? null);
+    // Today's names for the whole page in ONE call to the CRM, never one per row.
+    const lookup = await this.contacts.lookup(
+      scope,
+      rows.map((row) => posOrderCustomerRef(row.order)),
+    );
+    return rows.map((row) => renderSummary(row, lookup));
   }
 
   /** Null for an order that is not in this store. */
@@ -86,7 +100,11 @@ export class PosOrderResolver {
     const scope = { organizationId, workspaceId };
     const detail = await this.orders.get(scope, orderId);
     if (!detail) return null;
-    return renderOrder(detail, await this.access.seesCosts(scope, this.actor(gql.req)));
+    const [costsVisible, lookup] = await Promise.all([
+      this.access.seesCosts(scope, this.actor(gql.req)),
+      this.contacts.lookup(scope, [posOrderCustomerRef(detail.order)]),
+    ]);
+    return renderOrder(detail, costsVisible, lookup);
   }
 
   // ── selling (pos:sell) ────────────────────────────────────────────────────
@@ -167,7 +185,11 @@ export class PosOrderResolver {
     );
   }
 
-  /** A recorded customer (`customerId`), or free text, or neither for a walk-in. */
+  /**
+   * Who the order is for (#252): a CRM entry — `crmContactId`, with
+   * `crmCompanyId` for "Mark (Company A)" and `crmDetailId` for the number
+   * picked — or free text (`name`, `contact`) for a walk-in, or neither.
+   */
   @Mutation(() => PosOrderType, { name: 'setPosOrderCustomer' })
   async setPosOrderCustomer(
     @Context() gql: { req?: unknown },
@@ -175,13 +197,63 @@ export class PosOrderResolver {
     @Args('workspaceId') workspaceId: string,
     @Args('orderId') orderId: string,
     @Args('version', { type: () => Int }) version: number,
-    @Args('customerId', { type: () => String, nullable: true }) customerId?: string | null,
+    @Args('crmContactId', { type: () => String, nullable: true }) crmContactId?: string | null,
+    @Args('crmCompanyId', { type: () => String, nullable: true }) crmCompanyId?: string | null,
+    @Args('crmDetailId', { type: () => String, nullable: true }) crmDetailId?: string | null,
     @Args('name', { type: () => String, nullable: true }) name?: string | null,
     @Args('contact', { type: () => String, nullable: true }) contact?: string | null,
   ): Promise<PosOrderType> {
-    return this.write(gql, organizationId, workspaceId, { orderId, version }, (scope, actorId, ref) =>
-      this.writes.setCustomer(scope, actorId, ref, { customerId, name, contact }),
-    );
+    return this.write(gql, organizationId, workspaceId, { orderId, version }, async (scope, actorId, ref) => {
+      // Asked of the CRM BEFORE the order's transaction: a slow CRM never holds an order's row.
+      const link = crmContactId
+        ? await this.contacts.link(scope, {
+            contactId: crmContactId,
+            companyId: crmCompanyId ?? null,
+            detailId: crmDetailId ?? null,
+          })
+        : null;
+      return this.writes.setCustomer(scope, actorId, ref, { link, name, contact });
+    });
+  }
+
+  // ── customers: the CRM's contacts (pos:sell) ─────────────────────────────
+
+  /** The customer picker: CRM contacts by name, company, phone or e-mail; blank, the ones used here lately. */
+  @Query(() => [PosContactGroupType], { name: 'posContacts' })
+  async posContacts(
+    @Args('organizationId') organizationId: string,
+    @Args('workspaceId') workspaceId: string,
+    @Args('search', { type: () => String, nullable: true }) search?: string | null,
+  ): Promise<PosContactGroupType[]> {
+    const groups = await this.contacts.search({ organizationId, workspaceId }, search ?? '');
+    return groups.map((group) => ({ ...group, entries: group.entries.map(renderEntry) }));
+  }
+
+  /** Possible duplicates of a quick add, as it is typed. Never a blocker. */
+  @Query(() => [PosContactDuplicateType], { name: 'posContactDuplicates' })
+  async posContactDuplicates(
+    @Args('organizationId') organizationId: string,
+    @Args('workspaceId') workspaceId: string,
+    @Args('input', { type: () => AddPosContactInputType }) input: AddPosContactInputType,
+  ): Promise<PosContactDuplicateType[]> {
+    const found = await this.contacts.duplicates({ organizationId, workspaceId }, { ...input });
+    return found.map((duplicate) => ({
+      ...duplicate,
+      reasons: [...duplicate.reasons],
+      entries: duplicate.entries.map(renderEntry),
+    }));
+  }
+
+  /** A new CRM contact from the till, picked in the same step. Counted against the CRM's caps and throttle. */
+  @Mutation(() => PosContactEntryType, { name: 'addPosContact' })
+  async addPosContact(
+    @Context() gql: { req?: unknown },
+    @Args('organizationId') organizationId: string,
+    @Args('workspaceId') workspaceId: string,
+    @Args('input', { type: () => AddPosContactInputType }) input: AddPosContactInputType,
+  ): Promise<PosContactEntryType> {
+    const scope = { organizationId, workspaceId };
+    return renderEntry(await this.contacts.add(scope, this.actor(gql.req), { ...input }));
   }
 
   @Mutation(() => PosOrderType, { name: 'setPosOrderLabel' })
@@ -363,7 +435,16 @@ export class PosOrderResolver {
     @Args('fromDay') fromDay: string,
     @Args('toDay') toDay: string,
   ): Promise<PosReportType> {
-    return renderReport(await this.reports.report({ organizationId, workspaceId }, fromDay, toDay));
+    const scope = { organizationId, workspaceId };
+    const report = await this.reports.report(scope, fromDay, toDay);
+    const owed = [...report.outstanding.unpaid, ...report.outstanding.changeOwed];
+    return renderReport(
+      report,
+      await this.contacts.lookup(
+        scope,
+        owed.map((row) => row.customer),
+      ),
+    );
   }
 
   // ── plumbing ──────────────────────────────────────────────────────────────
@@ -387,7 +468,7 @@ export class PosOrderResolver {
       this.access.seesCosts(scope, viewerId),
     ]);
     if (!detail) throw refusalError('not_found');
-    return renderOrder(detail, costsVisible);
+    return renderOrder(detail, costsVisible, await this.contacts.lookup(scope, [posOrderCustomerRef(detail.order)]));
   }
 
   private actor(request: unknown): string {
@@ -417,8 +498,35 @@ function renderDiscount(row: {
   };
 }
 
+/**
+ * Who a linked order is for TODAY, from a batch lookup — null for a walk-in,
+ * and `unavailable` when the CRM could not be asked (the screen then shows
+ * the values at the time, saying so).
+ */
+function renderCustomerNow(
+  ref: PosCustomerRef | null,
+  lookup: PosCustomerLookup,
+): { customerNow: PosCustomerNowType | null; customerNowUnavailable: boolean } {
+  if (!ref) return { customerNow: null, customerNowUnavailable: false };
+  const current = lookup.get(ref);
+  if (!current) return { customerNow: null, customerNowUnavailable: true };
+  return {
+    customerNow: {
+      name: current.contactName,
+      companyName: current.companyName,
+      contact: current.contact,
+      archived: current.contactArchived || current.companyArchived,
+    },
+    customerNowUnavailable: false,
+  };
+}
+
+function renderEntry(entry: PosContactEntry): PosContactEntryType {
+  return { ...entry, details: entry.details.map((detail) => ({ ...detail })) };
+}
+
 /** ⚠ `costsVisible` false strips every line's unit cost (guard rules). */
-export function renderOrder(detail: PosOrderDetail, costsVisible: boolean): PosOrderType {
+export function renderOrder(detail: PosOrderDetail, costsVisible: boolean, lookup: PosCustomerLookup): PosOrderType {
   const { order } = detail;
   const refunded = detail.refunds.reduce((sum, refund) => sum + refund.amount, 0);
   const refundedUnits = new Map<string, number>();
@@ -434,8 +542,13 @@ export function renderOrder(detail: PosOrderDetail, costsVisible: boolean): PosO
     orderTypeId: order.orderTypeId,
     orderTypeName: order.orderTypeName,
     customerId: order.customerId,
+    crmContactId: order.crmContactId,
+    crmCompanyId: order.crmCompanyId,
+    crmDetailId: order.crmDetailId,
     customerName: order.customerName,
+    customerCompanyName: order.customerCompanyName,
     customerContact: order.customerContact,
+    ...renderCustomerNow(posOrderCustomerRef(order), lookup),
     lines: detail.lines.map((line) => renderLine(line, costsVisible, refundedUnits.get(line.id) ?? 0)),
     gross: order.gross,
     lineDiscounts: order.lineDiscounts,
@@ -498,7 +611,7 @@ function renderLine(line: PosOrderLineRow, costsVisible: boolean, refundedQuanti
   };
 }
 
-function renderSummary(entry: PosOrderListEntry): PosOrderSummaryType {
+function renderSummary(entry: PosOrderListEntry, lookup: PosCustomerLookup): PosOrderSummaryType {
   const { order } = entry;
   return {
     id: order.id,
@@ -507,7 +620,10 @@ function renderSummary(entry: PosOrderListEntry): PosOrderSummaryType {
     number: order.number,
     label: order.label,
     orderTypeName: order.orderTypeName,
+    crmContactId: order.crmContactId,
     customerName: order.customerName,
+    customerCompanyName: order.customerCompanyName,
+    ...renderCustomerNow(posOrderCustomerRef(order), lookup),
     itemCount: entry.lines.reduce((sum, line) => sum + line.quantity, 0),
     total: order.total,
     changeOwed: order.changeSettledAt ? 0 : order.changeOwed,
@@ -542,9 +658,13 @@ function renderSummaryFigures(summary: PosSummary): PosSummaryType {
   };
 }
 
-function renderReport(report: PosReport): PosReportType {
+function renderReport(report: PosReport, lookup: PosCustomerLookup): PosReportType {
   const owed = (rows: PosReport['outstanding']['unpaid']) =>
-    rows.map((row) => ({ ...row, since: row.since.toISOString() }));
+    rows.map(({ customer, ...row }) => ({
+      ...row,
+      ...renderCustomerNow(customer, lookup),
+      since: row.since.toISOString(),
+    }));
   return {
     fromDay: report.fromDay,
     toDay: report.toDay,
