@@ -1,6 +1,7 @@
 import type { Seeder } from '../types.js';
 import { appRolesSeeder } from './app-roles.js';
 import { booksHistorySeeder } from './books-history.js';
+import { crmBooksPeopleSeeder } from './crm-books-people.js';
 import { crmPlansSeeder } from './crm-plans.js';
 import { crmPosCustomersSeeder } from './crm-pos-customers.js';
 import { defaultsSeeder } from './defaults.js';
@@ -69,6 +70,8 @@ export const SEEDERS: readonly Seeder[] = [
    * phase, below) is moved by the next sync.
    */
   crmPosCustomersSeeder,
+  // The same, for the books' investors and borrowers (#253), once per row.
+  crmBooksPeopleSeeder,
 
   // ── seed: once per environment, on request ──────────────────────────────
   /*

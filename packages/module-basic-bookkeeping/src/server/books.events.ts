@@ -26,6 +26,19 @@ export class BooksEventPublisher {
       change: 'books',
       actorId,
     };
+    await this.publish(event);
+  }
+
+  /**
+   * An investor or borrower changed in the CRM (#253): every workspace of the
+   * organization re-reads the names its books show. Told by the app's CRM
+   * listener, after the CRM's commit; it carries no names.
+   */
+  async contactsChanged(organizationId: string, actorId: string): Promise<void> {
+    await this.publish({ organizationId, workspaceId: null, change: 'contacts', actorId });
+  }
+
+  private async publish(event: BooksEvent): Promise<void> {
     try {
       await (this.pubsub ?? NULL_BOOKS_PUBSUB).publish(BOOKS_EVENT.changed, event);
     } catch (error) {

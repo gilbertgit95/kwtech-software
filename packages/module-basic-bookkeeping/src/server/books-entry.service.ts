@@ -1,3 +1,4 @@
+import type { ContactLink, ContactRef } from '@kwtech/module-kit';
 import { Inject, Injectable } from '@nestjs/common';
 import { investorBalance, investorBalances, loanBalances } from '../domain/balances.js';
 import { booksDayFromDate, booksDayToDate, prepareBooksDay, previousBooksDay } from '../domain/days.js';
@@ -20,6 +21,7 @@ import type { BooksEntryRow, BooksLoanRow, BooksTransaction, BooksWriteClient, I
 import { BOOKS_PRISMA_WRITE } from './books.tokens.js';
 import { type BooksEntryView, type BooksLoanView, renderEntry, renderLoan } from './books.views.js';
 import { BooksAccessService } from './books-access.service.js';
+import { BooksContactService, booksContactRef } from './books-contact.service.js';
 import { BooksTimeZoneService } from './books-time-zone.service.js';
 
 /** A day-to-day entry, as the form sends it. */
@@ -52,11 +54,11 @@ export interface RecordBooksInvestorEntryInput {
   clientId: string;
 }
 
-/** Lending: to a new borrower (`loanId` omitted, `borrowerName` given), or more to one already owing. */
+/** Lending: to a new borrower (`loanId` omitted, `pick` given), or more to one already owing. */
 export interface LendBooksMoneyInput {
   loanId?: string | null | undefined;
-  borrowerName?: string | null | undefined;
-  contact?: string | null | undefined;
+  /** WHO borrows (#253): the CRM entry picked — "Mark (Personal)" or "Mark (Company A)". */
+  pick?: ContactRef | null | undefined;
   note?: string | null | undefined;
   amount: number;
   place: string;
@@ -107,6 +109,7 @@ export class BooksEntryService {
     private readonly events: BooksEventPublisher,
     private readonly zones: BooksTimeZoneService,
     private readonly access: BooksAccessService,
+    private readonly contacts: BooksContactService,
   ) {}
 
   /** Sales, refunds, expenses, purchases, transfers, count adjustments, repayments — `books:record`. */
@@ -188,7 +191,11 @@ export class BooksEntryService {
     const replay = await this.prisma.booksEntry.findFirst({ where: { ...scope, clientId } });
     if (replay?.loanId) return this.loanView(scope, replay.loanId);
 
-    const borrower = input.loanId ? null : prepareBorrower(input);
+    if (!input.loanId && !input.pick) throw refusalError('contact_required');
+    const { text: note } = unwrap(prepareBooksText(input.note));
+    // Asked of the CRM BEFORE the books' lock: a slow CRM never holds the books.
+    const borrower =
+      input.loanId || !input.pick ? null : { ...borrowerFieldsOf(await this.contacts.link(scope, input.pick)), note };
     const entry = await this.prepare(scope, now, {
       kind: 'loan_out',
       amount: input.amount,
@@ -225,14 +232,19 @@ export class BooksEntryService {
     return this.loanView(scope, loanId);
   }
 
-  /** Corrects a borrower's name, contact or note. The money is in the entries, and is never edited. */
+  /**
+   * Corrects who a loan is to — another CRM entry (`pick`), which also takes
+   * that entry's values at the time — and its note. The money is in the
+   * entries, and is never edited. A loan from before #253 is linked this way.
+   */
   async saveLoan(
     scope: InScope,
     actorId: string,
     loanId: string,
-    input: { borrowerName: string; contact?: string | null | undefined; note?: string | null | undefined },
+    input: { pick?: ContactRef | null | undefined; note?: string | null | undefined },
   ): Promise<BooksLoanView> {
-    const borrower = prepareBorrower(input);
+    const { text: note } = unwrap(prepareBooksText(input.note));
+    const borrower = input.pick ? { ...borrowerFieldsOf(await this.contacts.link(scope, input.pick)), note } : { note };
     await this.prisma.$transaction(async (tx) => {
       await lockBooks(tx, scope, actorId);
       const updated = await tx.booksLoan.updateMany({ where: { ...scope, id: loanId }, data: borrower });
@@ -354,8 +366,11 @@ export class BooksEntryService {
 
   private async loanView(scope: InScope, loanId: string): Promise<BooksLoanView> {
     const loan = await loadLoan(this.prisma, scope, loanId);
-    const balance = (await loanBalancesOf(this.prisma, scope, loanId)).get(loanId);
-    return renderLoan(loan, balance ?? { lent: 0, repaid: 0, outstanding: 0, lastDay: null });
+    const [balances, lookup] = await Promise.all([
+      loanBalancesOf(this.prisma, scope, loanId),
+      this.contacts.lookup(scope, [booksContactRef(loan)]),
+    ]);
+    return renderLoan(loan, balances.get(loanId) ?? { lent: 0, repaid: 0, outstanding: 0, lastDay: null }, lookup);
   }
 }
 
@@ -387,17 +402,16 @@ function createEntry(tx: BooksTransaction, scope: InScope, actorId: string, entr
   });
 }
 
-/** A borrower's details as stored, or the refusal. */
-function prepareBorrower(input: {
-  borrowerName?: string | null | undefined;
-  contact?: string | null | undefined;
-  note?: string | null | undefined;
-}): { borrowerName: string; contact: string | null; note: string | null } {
-  const borrowerName = prepareBooksLine(input.borrowerName ?? '', 120);
-  if (borrowerName === null) throw refusalError('invalid_name');
-  const { text: contact } = unwrap(prepareBooksText(input.contact));
-  const { text: note } = unwrap(prepareBooksText(input.note));
-  return { borrowerName, contact, note };
+/** A loan's borrower, from a CRM link: the references, and the values AT THE TIME. */
+export function borrowerFieldsOf(link: ContactLink) {
+  return {
+    crmContactId: link.contactId,
+    crmCompanyId: link.companyId,
+    crmDetailId: link.detailId,
+    borrowerName: link.name,
+    borrowerCompanyName: link.companyName,
+    contact: link.contact,
+  };
 }
 
 async function loadLoan(

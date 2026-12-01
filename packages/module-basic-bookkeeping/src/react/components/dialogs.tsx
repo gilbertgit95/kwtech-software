@@ -1,12 +1,12 @@
 'use client';
 
+import type { ContactPickerValue } from '@kwtech/web-ui/react';
 import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import { previousBooksDay } from '../../domain/days.js';
 import { BOOKS_EXPENSE_CATEGORIES, BOOKS_PURCHASE_CATEGORIES, BOOKS_RECORDED_KINDS } from '../../domain/entries.js';
 import { prepareBooksReason } from '../../domain/text.js';
 import type { BooksEntryKind } from '../../types.js';
 import type {
-  BooksBorrowerView,
   BooksInvestorView,
   BooksLoanView,
   BooksOverviewView,
@@ -36,9 +36,10 @@ import {
 } from '../view/forms.js';
 import { formatDay, formatDays, KIND_HINT, KIND_LABEL } from '../view/labels.js';
 import { formatPercent, formatPeso, parsePeso, percentInputValue } from '../view/money.js';
-import { BorrowerField } from './borrower-field.js';
+import { borrowerShown, investorShown, personLine, pickOf } from '../view/person.js';
 import { Modal } from './controls.js';
 import { AmountField, DayField, Figure, FormActions, PlaceField, SelectField, TextField } from './form-fields.js';
+import { PersonField } from './person-field.js';
 
 /*
  * Every form the books open. Each validates with the same domain checks the
@@ -298,7 +299,7 @@ function InvestorPicker({
         { value: '', label: 'Choose…' },
         ...investors.map((candidate) => ({
           value: candidate.id,
-          label: `${candidate.name} — ${formatPeso(candidate.capital)} in, owed ${formatPeso(candidate.owed)}`,
+          label: `${personLine(investorShown(candidate))} — ${formatPeso(candidate.capital)} in, owed ${formatPeso(candidate.owed)}`,
         })),
       ]}
       error={error}
@@ -344,7 +345,7 @@ function LoanPicker({
         { value: '', label: 'Choose…' },
         ...loans.map((loan) => ({
           value: loan.id,
-          label: `${loan.borrowerName} — owes ${formatPeso(loan.outstanding)}`,
+          label: `${personLine(borrowerShown(loan))} — owes ${formatPeso(loan.outstanding)}`,
         })),
       ]}
       error={error}
@@ -416,7 +417,7 @@ export function InvestorEntryDialog({
   const limit = investorLimit(kind, investor);
 
   return (
-    <Modal open={open} title={`${INVESTOR_TITLE[kind]} — ${investor.name}`} onClose={onClose}>
+    <Modal open={open} title={`${INVESTOR_TITLE[kind]} — ${personLine(investorShown(investor))}`} onClose={onClose}>
       <form className="flex flex-col gap-3" onSubmit={submit} noValidate>
         <p className="text-sm text-muted-foreground">{INVESTOR_HINT[kind]}</p>
         <AmountField
@@ -465,8 +466,6 @@ export function LendDialog({
   open,
   loan,
   books,
-  borrowers,
-  loans,
   today,
   onClose,
   onDone,
@@ -475,20 +474,19 @@ export function LendDialog({
   /** Lend more to this borrower; null for a new loan. */
   loan: BooksLoanView | null;
   books: BooksContext;
-  /** The borrowers already recorded, and their loans: what the Borrower field offers (issue #167). */
-  borrowers: readonly BooksBorrowerView[];
-  loans: readonly BooksLoanView[];
   today: string;
   onClose: () => void;
   onDone: (loanId: string) => void;
 }) {
   const [draft, setDraft] = useState<LendDraft>(() => emptyLendDraft(today, loan?.id ?? ''));
+  const [who, setWho] = useState<ContactPickerValue | null>(null);
   const [errors, setErrors] = useState<FieldErrors<keyof LendDraft>>({});
   const action = useBooksAction();
   const clientId = useClientId(open);
   useEffect(() => {
     if (!open) return;
     setDraft(emptyLendDraft(today, loan?.id ?? ''));
+    setWho(null);
     setErrors({});
     action.dismissError();
   }, [open, today, loan?.id, action.dismissError]);
@@ -509,33 +507,30 @@ export function LendDialog({
   }
 
   return (
-    <Modal open={open} title={loan ? `Lend more to ${loan.borrowerName}` : 'Lend money'} onClose={onClose}>
+    <Modal
+      open={open}
+      title={loan ? `Lend more to ${personLine(borrowerShown(loan))}` : 'Lend money'}
+      onClose={onClose}
+    >
       <form className="flex flex-col gap-3" onSubmit={submit} noValidate>
         {loan ? null : (
-          <>
-            <BorrowerField
-              value={draft.borrowerName}
-              onChange={(borrowerName) => set({ borrowerName })}
-              // Their newest contact only into an empty box: never over one somebody typed.
-              onPick={(picked) =>
-                setDraft((current) => ({
-                  ...current,
-                  borrowerName: picked.borrowerName,
-                  contact: current.contact.trim() === '' ? (picked.contact ?? '') : current.contact,
-                }))
-              }
-              borrowers={borrowers}
-              loans={loans}
-              error={errors.borrowerName}
-              autoFocus
-            />
-            <TextField
-              label="Contact (optional)"
-              value={draft.contact}
-              onChange={(contact) => set({ contact })}
-              error={errors.contact}
-            />
-          </>
+          /*
+           * The borrower is a CRM contact (#253), picked with the same picker
+           * as the till's customers: the people lent to lately come first,
+           * before anything is typed (issue #167), and somebody new is added
+           * on the spot.
+           */
+          <PersonField
+            books={books}
+            label="Borrower"
+            value={who}
+            onChange={(value) => {
+              setWho(value);
+              set({ who: pickOf(value) });
+            }}
+            error={errors.who}
+            hint="Lend to them as themselves, or at their company."
+          />
         )}
         <AmountField
           value={draft.amount}
@@ -736,18 +731,19 @@ export function InvestorDialog({
   onDone: (investorId: string) => void;
 }) {
   const initial = (): InvestorDraft => ({
-    name: investor?.name ?? '',
-    contact: investor?.contact ?? '',
+    who: null,
     note: investor?.note ?? '',
     agreedShare: percentInputValue(investor?.agreedShare ?? null),
   });
   const [draft, setDraft] = useState<InvestorDraft>(initial);
+  const [who, setWho] = useState<ContactPickerValue | null>(null);
   const [errors, setErrors] = useState<FieldErrors<InvestorField>>({});
   const action = useBooksAction();
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset exactly when the dialog opens, from the investor it opened on.
   useEffect(() => {
     if (!open) return;
     setDraft(initial());
+    setWho(null);
     setErrors({});
     action.dismissError();
   }, [open]);
@@ -771,14 +767,32 @@ export function InvestorDialog({
   }
 
   return (
-    <Modal open={open} title={investor ? `Edit ${investor.name}` : 'Add an investor'} onClose={onClose}>
+    <Modal
+      open={open}
+      title={investor ? `Edit ${personLine(investorShown(investor))}` : 'Add an investor'}
+      onClose={onClose}
+    >
       <form className="flex flex-col gap-3" onSubmit={submit} noValidate>
-        <TextField label="Name" value={draft.name} onChange={(name) => set({ name })} error={errors.name} autoFocus />
-        <TextField
-          label="Contact (optional)"
-          value={draft.contact}
-          onChange={(contact) => set({ contact })}
-          error={errors.contact}
+        {/*
+         * Who is a CRM contact (#253): picked for a new investor. On an edit
+         * it stays who it is unless somebody else is picked — how an investor
+         * from before the CRM is linked, or a wrong pick corrected.
+         */}
+        <PersonField
+          books={books}
+          label={investor ? 'Investor' : 'Who'}
+          value={who}
+          onChange={(value) => {
+            setWho(value);
+            set({ who: pickOf(value) });
+          }}
+          error={errors.who}
+          hint={
+            investor
+              ? `Now: ${personLine(investorShown(investor))}. Pick somebody only to change who this investor is. Their name and numbers are edited in the CRM.`
+              : 'As themselves, or at their company: one investor each.'
+          }
+          clearable={investor !== null}
         />
         <TextField label="Note (optional)" value={draft.note} onChange={(note) => set({ note })} error={errors.note} />
         <TextField
@@ -863,7 +877,7 @@ export function ShareProfitDialog({
     onClose();
   }
 
-  const names = new Map(overview.investors.map((investor) => [investor.id, investor.name]));
+  const names = new Map(overview.investors.map((investor) => [investor.id, personLine(investorShown(investor))]));
 
   return (
     <Modal open={open} title="Share profit" onClose={onClose} wide>

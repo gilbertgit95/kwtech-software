@@ -80,8 +80,9 @@ booksServerModule({
   accessCheckProvider,                          // BOOKS_ACCESS_CHECK
   memberDirectoryProvider,                      // BOOKS_MEMBER_DIRECTORY
   workspaceTimeZoneProvider,                    // BOOKS_WORKSPACE_TIME_ZONE
-  imports: [POS_SERVER_MODULE.nestModule],      // for the sales source below
+  imports: [POS_SERVER_MODULE.nestModule, CRM_SERVER_MODULE.nestModule],
   salesSourceProvider,                          // BOOKS_SALES_SOURCE
+  contactDirectoryProvider,                     // BOOKS_CONTACT_DIRECTORY
   pubsubProvider,                               // BOOKS_PUBSUB
   resolveActorId,
 })
@@ -96,16 +97,47 @@ Add `BOOKS_FEATURE_REGISTRY` to `MODULE_DECLARATIONS` in `seed/registry.ts`:
 | `BooksMemberDirectory` | names for who recorded and voided | nobody has a name ("a former member") |
 | `BooksWorkspaceTimeZone` | the workspace's zone, for "today" | Asia/Manila, never UTC |
 | `BooksSalesSource` | a POS's takings for some days: money kept per place, cost of goods, cost coverage, orders, truncated | there is no POS: sales are recorded by hand, and bringing them in is refused |
+| `BooksContactDirectory` | the organization's CRM (module-kit's `ContactDirectory`): search, recently used, today's names, duplicates, add | nobody new can be picked (`crm_unavailable`); names show as saved, marked "current name unavailable" |
 | `BooksPubSub` | the app's one engine | not live: screens see others' entries on reload |
 
 The web server's adapters are in `apps/web-server/src/books/`. The sales source
 calls the POS's own `PosReportService.takings`, so the books count sales exactly
 as the POS dashboard does.
 
+## Investors and borrowers are CRM contacts (#253)
+
+Adding an investor and lending to somebody new pick a person from the
+organization's CRM with web-ui's `ContactPicker` — "Mark (Personal)" or
+"Mark (Company A)", or added on the spot — through the books' own operations
+(`booksContacts`, `booksContactDuplicates`, `addBooksContact`, all
+`books:record`). No CRM key is needed.
+
+- **References and the values at the time**: an investor and a loan hold
+  `crmContactId`, `crmCompanyId`, `crmDetailId`, and the name, company and
+  number as they were (`name`/`companyName`/`contact`,
+  `borrowerName`/`borrowerCompanyName`/`contact`). Screens show today's
+  (`now`, one lookup per overview) and "was … at the time" beside them.
+- **One investor per contact and company** in a workspace:
+  `@@unique([workspaceId, crmContactId, crmCompanyKey])`, where
+  `crmCompanyKey` is the company id or "" — so "Mark (Personal)" is counted
+  once (a NULL company would slip through a plain unique). Names are no longer
+  unique: two different Marks may both invest.
+- **Borrowers group by contact** (`borrowerTotals`): two Marks are two
+  borrowers, one Mark renamed is still one. A loan not linked yet groups by
+  name, as before.
+- **An edit keeps who it is**; picking somebody else on an investor or a loan
+  corrects it, and is how a row from before the CRM is linked.
+- **Moved on update** by the app's `crm:books-people` sync step (matched by
+  phone or e-mail only; same-name loans in one workspace, which the books
+  already counted as one borrower, become one contact).
+
 ## Realtime
 
 One trigger, `books.changed`, carrying `{ organizationId, workspaceId, change:
-'books', actorId }`: no amounts and no names. Published after the commit, never
+'books', actorId }`: no amounts and no names. A CRM change arrives as `change:
+'contacts'` with `workspaceId` null, for every workspace of the organization
+(the only event without a workspace; anything else without one reaches
+nobody, `isBooksEventFor`). Published after the commit, never
 failing the write. `booksEvents` sends `sync` first; every event makes a screen
 read the overview again.
 

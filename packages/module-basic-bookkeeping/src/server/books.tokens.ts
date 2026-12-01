@@ -45,3 +45,10 @@ export const BOOKS_SALES_SOURCE = 'kwtech:books-sales-source';
  * not see each other's publishes.
  */
 export const BOOKS_PUBSUB = 'kwtech:books-pubsub';
+
+/**
+ * A `BooksContactDirectory`: the CRM, for picking investors and borrowers
+ * (#253). Unbound: no new investor or borrower can be picked, and names show
+ * as saved.
+ */
+export const BOOKS_CONTACT_DIRECTORY = 'kwtech:books-contact-directory';

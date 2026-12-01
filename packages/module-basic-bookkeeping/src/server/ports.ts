@@ -1,3 +1,4 @@
+import type { ContactDirectory } from '@kwtech/module-kit';
 import type { BooksFeatureKey } from '../feature-keys.js';
 import type { BooksDay } from '../types.js';
 
@@ -84,3 +85,16 @@ export interface BooksSalesSource {
     toDay: BooksDay,
   ): Promise<BooksSalesFigures>;
 }
+
+/**
+ * The organization's CRM (#253): investors and borrowers are its contacts,
+ * picked as themselves or at a company. module-kit's `ContactDirectory`, the
+ * contract every app that picks people shares; the app binds this token to
+ * the CRM (`apps/web-server/src/crm/contact-directory.ts`). Reached with the
+ * books' own keys — no CRM key is needed to pick an investor or a borrower.
+ *
+ * UNBOUND MEANS NO CRM: the books read and record as before, investors and
+ * loans show the names they were saved with ("current name unavailable"), and
+ * adding an investor or lending to somebody new is refused, saying why.
+ */
+export type BooksContactDirectory = ContactDirectory;

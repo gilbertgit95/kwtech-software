@@ -3,6 +3,7 @@ import { isInvestorEntryKind } from '../../domain/investors.js';
 import type { BooksEntryKind, BooksPlace } from '../../types.js';
 import type { BooksEntryView, BooksOverviewView } from '../books-client.js';
 import { isKnownKind } from './labels.js';
+import { borrowerShown, investorShown, personLine } from './person.js';
 
 /**
  * Entries off the wire, made ready for the statements in `src/domain/` — the
@@ -53,8 +54,9 @@ export function canVoidEntry(
 
 /** Investor and borrower names for ledger lines, from the overview. */
 export function entryNames(overview: Pick<BooksOverviewView, 'investors' | 'loans'>) {
-  const investors = new Map(overview.investors.map((investor) => [investor.id, investor.name]));
-  const borrowers = new Map(overview.loans.map((loan) => [loan.id, loan.borrowerName]));
+  // Today's names (#253): a renamed investor or borrower reads the same in the ledger as everywhere else.
+  const investors = new Map(overview.investors.map((investor) => [investor.id, personLine(investorShown(investor))]));
+  const borrowers = new Map(overview.loans.map((loan) => [loan.id, personLine(borrowerShown(loan))]));
   return {
     of(entry: Pick<BooksEntryView, 'investorId' | 'loanId'>): { investor: string | null; borrower: string | null } {
       return {

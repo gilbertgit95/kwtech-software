@@ -1,11 +1,11 @@
 import type {
-  PosContactCurrent,
-  PosContactDirectory,
-  PosContactDraft,
-  PosContactEntry,
-  PosContactGroup,
-  PosContactRef,
-} from '../src/server/ports.js';
+  ContactCurrent as PosContactCurrent,
+  ContactDirectory as PosContactDirectory,
+  ContactDraft as PosContactDraft,
+  ContactEntry as PosContactEntry,
+  ContactGroup as PosContactGroup,
+  ContactRef as PosContactRef,
+} from '@kwtech/module-kit';
 
 /**
  * An in-memory CRM behind the POS's `PosContactDirectory` port: the shape the

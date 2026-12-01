@@ -1,3 +1,4 @@
+import type { ContactDirectory } from '@kwtech/module-kit';
 import type { PosFeatureKey } from '../feature-keys.js';
 
 /**
@@ -105,97 +106,16 @@ export interface PosStockLevels {
 /**
  * ── CUSTOMERS ARE THE CRM'S (#252) ──────────────────────────────────────────
  *
- * The shapes below COPY `module-crm`'s directory (`CrmDirectoryEntry` and its
- * siblings) structurally: the POS may not import the CRM (PLAN §9), and the
- * app's adapter (`apps/web-server/src/pos/contact-directory.ts`) maps one onto
- * the other.
- */
-
-/** One way a contact can be reached, with its id so an order holds the exact number picked. */
-export interface PosContactDetail {
-  id: string;
-  kind: string;
-  value: string;
-  label: string;
-  primary: boolean;
-}
-
-/** One way to pick a contact: "Mark (Personal)", or "Mark (Company A)" with `companyId`. */
-export interface PosContactEntry {
-  contactId: string;
-  contactName: string;
-  companyId: string | null;
-  companyName: string | null;
-  title: string;
-  label: string;
-  phone: string | null;
-  email: string | null;
-  details: readonly PosContactDetail[];
-}
-
-/** One contact and every way to pick them. */
-export interface PosContactGroup {
-  contactId: string;
-  name: string;
-  entries: readonly PosContactEntry[];
-}
-
-/** A possible duplicate of a quick add: never a blocker, always a hint (#250). */
-export interface PosContactDuplicate {
-  contactId: string;
-  name: string;
-  reasons: readonly string[];
-  entries: readonly PosContactEntry[];
-}
-
-/** What an order points at. */
-export interface PosContactRef {
-  contactId: string;
-  companyId: string | null;
-  detailId: string | null;
-}
-
-/** What a reference reads as TODAY. Archived records still answer, marked. */
-export interface PosContactCurrent extends PosContactRef {
-  contactName: string;
-  contactArchived: boolean;
-  companyName: string | null;
-  companyArchived: boolean;
-  /** The picked detail, else the entry's own contact line; null when it has none. */
-  contact: string | null;
-}
-
-/** A quick add from the till's picker. Only the name is needed. */
-export interface PosContactDraft {
-  name: string;
-  phone?: string | null | undefined;
-  email?: string | null | undefined;
-  companyName?: string | null | undefined;
-}
-
-/**
  * The organization's CRM, as the till needs it: search, the entries of some
  * contacts, what a linked order's customer reads as today, possible
- * duplicates, and a quick add. Reached with the POS's own keys — a cashier
- * needs no CRM key to link a customer (#250, Permissions).
- *
- * Every call names the organization of the workspace the POS's guard checked.
- * Its refusals (the plan's contact cap, the throttle, a bad phone) are thrown
- * as errors whose message is the sentence to show.
+ * duplicates, and a quick add. The shapes are module-kit's `ContactDirectory`
+ * (the contract every app that picks people shares); the app binds this
+ * module's own token to the CRM (`apps/web-server/src/crm/contact-directory.ts`).
+ * Reached with the POS's own keys — a cashier needs no CRM key to link a
+ * customer (#250, Permissions).
  *
  * UNBOUND MEANS NO CRM: an order can still be a walk-in, with a typed name and
  * contact, and a linked order shows the values it was saved with ("current
  * name unavailable"). Picking a customer is refused, saying why.
  */
-export interface PosContactDirectory {
-  search(organizationId: string, term: string): Promise<readonly PosContactGroup[]>;
-  groups(organizationId: string, contactIds: readonly string[]): Promise<readonly PosContactGroup[]>;
-  entry(organizationId: string, contactId: string, companyId: string | null): Promise<PosContactEntry | null>;
-  current(organizationId: string, refs: readonly PosContactRef[]): Promise<readonly PosContactCurrent[]>;
-  duplicates(organizationId: string, draft: PosContactDraft): Promise<readonly PosContactDuplicate[]>;
-  add(
-    scope: { organizationId: string; workspaceId: string },
-    actorId: string,
-    draft: PosContactDraft,
-  ): Promise<PosContactEntry>;
-}
+export type PosContactDirectory = ContactDirectory;

@@ -65,11 +65,27 @@ model BooksInvestor {
   organizationId String
   workspaceId    String
 
-  name    String
-  /// The name lower-cased: what makes two names the same investor.
-  nameKey String
-  contact String?
-  note    String?
+  /// WHO, AS A CRM REFERENCE (#253): the contact, the company when they invest
+  /// as "Mark (Company A)", and the phone or e-mail picked. Bare ids, no
+  /// foreign keys — the CRM is another module. Screens show what these read
+  /// as TODAY. Null only on an investor from before #253 not moved yet.
+  crmContactId String?
+  crmCompanyId String?
+  crmDetailId  String?
+  /// `crmCompanyId`, or "" for a personal pick — never null, so the unique
+  /// below counts "Mark (Personal)" once: Postgres would let two NULL
+  /// companies through a plain unique.
+  crmCompanyKey String @default("")
+
+  /// THE VALUES AT THE TIME the investor was linked, never updated after:
+  /// the contact's name, the company's name and the picked detail's value.
+  name        String
+  /// The name lower-cased, for sorting. ⚠ No longer unique (#253): two
+  /// different Marks may both invest; the CONTACT is what makes two the same.
+  nameKey     String
+  companyName String?
+  contact     String?
+  note        String?
   /// Basis points (5000 = 50%), used when profit is shared by agreement. Null: not agreed.
   agreedShare Int?
 
@@ -82,7 +98,9 @@ model BooksInvestor {
 
   entries BooksEntry[]
 
-  @@unique([workspaceId, nameKey])
+  /// One investor per contact (and company) in a workspace (#250, Acceptance).
+  @@unique([workspaceId, crmContactId, crmCompanyKey])
+  @@index([workspaceId, nameKey])
   @@index([organizationId])
   @@map("books_investor")
 }
@@ -93,9 +111,17 @@ model BooksLoan {
   organizationId String
   workspaceId    String
 
-  borrowerName String
-  contact      String?
-  note         String?
+  /// WHO BORROWED, AS A CRM REFERENCE (#253): as on an investor. Null only on
+  /// a loan from before #253 not moved yet.
+  crmContactId String?
+  crmCompanyId String?
+  crmDetailId  String?
+
+  /// THE VALUES AT THE TIME the loan was linked, never updated after.
+  borrowerName        String
+  borrowerCompanyName String?
+  contact             String?
+  note                String?
 
   createdById String
   createdAt   DateTime @default(now())
@@ -104,6 +130,8 @@ model BooksLoan {
   entries BooksEntry[]
 
   @@index([workspaceId, createdAt])
+  /// A contact's loans, and the books' recently used people.
+  @@index([workspaceId, crmContactId])
   @@index([organizationId])
   @@map("books_loan")
 }

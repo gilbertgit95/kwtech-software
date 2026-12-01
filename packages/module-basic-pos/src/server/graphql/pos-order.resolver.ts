@@ -1,17 +1,23 @@
-import { declareScope, REQUIRED_SCOPE_METADATA } from '@kwtech/module-kit';
+import {
+  type ContactEntry,
+  type ContactLookup,
+  type ContactRef,
+  contactNowOf,
+  declareScope,
+  REQUIRED_SCOPE_METADATA,
+} from '@kwtech/module-kit';
 import { Inject, SetMetadata } from '@nestjs/common';
 import { Args, Context, Int, Mutation, Query, Resolver } from '@nestjs/graphql';
-import { type PosCustomerRef, posOrderCustomerRef } from '../../domain/customers.js';
+import { posOrderCustomerRef } from '../../domain/customers.js';
 import { refundState } from '../../domain/refunds.js';
 import { POS_REPORT_DAYS_MAX, type PosSummary } from '../../domain/reports.js';
-import type { PosContactEntry } from '../ports.js';
 import { PosWriteError, refusalError } from '../pos.errors.js';
 import { storedDiscount } from '../pos.lookup.js';
 import type { PosModuleOptions } from '../pos.options.js';
 import type { InScope, PosOrderLineRow, PosOrderRow } from '../pos.repository.js';
 import { POS_OPTIONS } from '../pos.tokens.js';
 import { PosAccessService } from '../pos-access.service.js';
-import { PosContactService, type PosCustomerLookup } from '../pos-contact.service.js';
+import { PosContactService } from '../pos-contact.service.js';
 import { isPosOrderTab, type PosOrderDetail, type PosOrderListEntry, PosOrderService } from '../pos-order.service.js';
 import { type PosOrderRef, PosOrderWriteService } from '../pos-order-write.service.js';
 import { PosRefundService } from '../pos-refund.service.js';
@@ -504,29 +510,19 @@ function renderDiscount(row: {
  * the values at the time, saying so).
  */
 function renderCustomerNow(
-  ref: PosCustomerRef | null,
-  lookup: PosCustomerLookup,
+  ref: ContactRef | null,
+  lookup: ContactLookup,
 ): { customerNow: PosCustomerNowType | null; customerNowUnavailable: boolean } {
-  if (!ref) return { customerNow: null, customerNowUnavailable: false };
-  const current = lookup.get(ref);
-  if (!current) return { customerNow: null, customerNowUnavailable: true };
-  return {
-    customerNow: {
-      name: current.contactName,
-      companyName: current.companyName,
-      contact: current.contact,
-      archived: current.contactArchived || current.companyArchived,
-    },
-    customerNowUnavailable: false,
-  };
+  const { now, unavailable } = contactNowOf(ref, lookup);
+  return { customerNow: now, customerNowUnavailable: unavailable };
 }
 
-function renderEntry(entry: PosContactEntry): PosContactEntryType {
+function renderEntry(entry: ContactEntry): PosContactEntryType {
   return { ...entry, details: entry.details.map((detail) => ({ ...detail })) };
 }
 
 /** ⚠ `costsVisible` false strips every line's unit cost (guard rules). */
-export function renderOrder(detail: PosOrderDetail, costsVisible: boolean, lookup: PosCustomerLookup): PosOrderType {
+export function renderOrder(detail: PosOrderDetail, costsVisible: boolean, lookup: ContactLookup): PosOrderType {
   const { order } = detail;
   const refunded = detail.refunds.reduce((sum, refund) => sum + refund.amount, 0);
   const refundedUnits = new Map<string, number>();
@@ -611,7 +607,7 @@ function renderLine(line: PosOrderLineRow, costsVisible: boolean, refundedQuanti
   };
 }
 
-function renderSummary(entry: PosOrderListEntry, lookup: PosCustomerLookup): PosOrderSummaryType {
+function renderSummary(entry: PosOrderListEntry, lookup: ContactLookup): PosOrderSummaryType {
   const { order } = entry;
   return {
     id: order.id,
@@ -658,7 +654,7 @@ function renderSummaryFigures(summary: PosSummary): PosSummaryType {
   };
 }
 
-function renderReport(report: PosReport, lookup: PosCustomerLookup): PosReportType {
+function renderReport(report: PosReport, lookup: ContactLookup): PosReportType {
   const owed = (rows: PosReport['outstanding']['unpaid']) =>
     rows.map(({ customer, ...row }) => ({
       ...row,

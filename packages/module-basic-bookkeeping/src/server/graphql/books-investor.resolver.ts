@@ -4,6 +4,7 @@ import { Args, Context, Float, Mutation, Query, Resolver } from '@nestjs/graphql
 import { BooksWriteError } from '../books.errors.js';
 import type { BooksModuleOptions } from '../books.options.js';
 import { BOOKS_OPTIONS } from '../books.tokens.js';
+import { booksPickOf } from '../books-contact.service.js';
 import { BooksEntryService } from '../books-entry.service.js';
 import { BooksInvestorService } from '../books-investor.service.js';
 import {
@@ -38,7 +39,12 @@ export class BooksInvestorResolver {
     @Args('workspaceId') workspaceId: string,
     @Args('input', { type: () => SaveBooksInvestorInputType }) input: SaveBooksInvestorInputType,
   ): Promise<BooksInvestorType> {
-    return this.investors.save({ organizationId, workspaceId }, this.actor(gql.req), { ...input });
+    return this.investors.save({ organizationId, workspaceId }, this.actor(gql.req), {
+      investorId: input.investorId ?? null,
+      pick: booksPickOf(input),
+      note: input.note ?? null,
+      agreedShare: input.agreedShare ?? null,
+    });
   }
 
   /** Former: capital all returned, takes no new share. `former: false` restores them. */

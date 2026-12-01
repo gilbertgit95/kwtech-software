@@ -21,6 +21,8 @@ export interface BooksModuleOptions {
    * refused.
    */
   salesSourceProvider?: unknown;
+  /** A `BooksContactDirectory`: the CRM, for investors and borrowers. Unbound: none can be picked. */
+  contactDirectoryProvider?: unknown;
   /**
    * A `BooksPubSub` provider. ⚠ Omitting it means NOT LIVE: an open screen sees
    * another person's entry only when it reads again. Bind the app's one engine.

@@ -68,3 +68,33 @@ describe('borrowerTotals', () => {
     expect(borrowerTotals([])).toEqual([]);
   });
 });
+
+describe('borrowers by CRM contact (#253)', () => {
+  it('two different Marks are two borrowers; one Mark renamed is still one', () => {
+    const groups = borrowerTotals([
+      loan({ id: 'a', borrowerName: 'Mark', contactKey: 'mark-1', lent: 100, outstanding: 100 }),
+      loan({ id: 'b', borrowerName: 'Mark', contactKey: 'mark-2', lent: 50, outstanding: 50 }),
+      loan({ id: 'c', borrowerName: 'Mark A.', contactKey: 'mark-1', lent: 10, outstanding: 10 }),
+    ]);
+    expect(groups.map((group) => [group.loanCount, group.outstanding])).toEqual([
+      [2, 110],
+      [1, 50],
+    ]);
+  });
+
+  it('a loan from before the CRM still groups by name, apart from the linked ones', () => {
+    const groups = borrowerTotals([
+      loan({ id: 'a', borrowerName: 'Jun', contactKey: 'jun-1' }),
+      loan({ id: 'b', borrowerName: 'jun' }),
+    ]);
+    expect(groups).toHaveLength(2);
+  });
+
+  it('paid-up borrowers are in name order, whatever their key', () => {
+    const groups = borrowerTotals([
+      loan({ id: 'a', borrowerName: 'Zed', contactKey: 'aaa' }),
+      loan({ id: 'b', borrowerName: 'Ana', contactKey: 'zzz' }),
+    ]);
+    expect(groups.map((group) => group.borrowerName)).toEqual(['Ana', 'Zed']);
+  });
+});

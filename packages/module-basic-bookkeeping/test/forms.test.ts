@@ -17,6 +17,11 @@ const CONTEXT = { today: TODAY, clientId: 'c1' };
 function investor(fields: Partial<BooksInvestorView> = {}): BooksInvestorView {
   return {
     id: 'i1',
+    crmContactId: null,
+    crmCompanyId: null,
+    now: null,
+    nowUnavailable: false,
+    companyName: null,
     name: 'Ana',
     contact: null,
     note: null,

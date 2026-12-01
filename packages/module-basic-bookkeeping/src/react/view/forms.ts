@@ -2,11 +2,12 @@ import { checkAgreedShare } from '../../domain/balances.js';
 import { prepareBooksDay } from '../../domain/days.js';
 import { checkBooksAmount, isBooksPlace, prepareBooksEntry } from '../../domain/entries.js';
 import { checkInvestorEntry, checkLoanRepayment } from '../../domain/investors.js';
-import { prepareBooksName, prepareBooksText } from '../../domain/text.js';
+import { prepareBooksText } from '../../domain/text.js';
 import type { BooksEntryKind, BooksRefusal } from '../../types.js';
 import type {
   BooksInvestorView,
   BooksLoanView,
+  BooksPickInput,
   LendBooksMoneyInput,
   RecordBooksEntryInput,
   RecordBooksInvestorEntryInput,
@@ -130,7 +131,12 @@ export function isMoneyTabInvestorKind(kind: BooksEntryKind): kind is MoneyTabIn
 /** Nobody chosen yet: never sent, only checked against. */
 const NO_INVESTOR: BooksInvestorView = {
   id: '',
+  crmContactId: null,
+  crmCompanyId: null,
+  now: null,
+  nowUnavailable: false,
   name: '',
+  companyName: null,
   contact: null,
   note: null,
   agreedShare: null,
@@ -295,13 +301,16 @@ export function validateInvestorEntryDraft(
   };
 }
 
-export type LendField = 'borrowerName' | 'contact' | 'note' | 'amount' | 'place' | 'day' | 'description';
+export type LendField = 'who' | 'note' | 'amount' | 'place' | 'day' | 'description';
+
+/** What a form says when nobody was picked from the CRM. */
+export const PICK_SOMEBODY = 'Pick them from the CRM — search their name, company, phone or e-mail, or add them.';
 
 /** Lending: to a new borrower (`loanId` empty) or more to one already owing. */
 export interface LendDraft {
   loanId: string;
-  borrowerName: string;
-  contact: string;
+  /** Who borrows, picked from the CRM (#253); needed for a new loan. */
+  who: BooksPickInput | null;
   note: string;
   amount: string;
   place: string;
@@ -310,7 +319,7 @@ export interface LendDraft {
 }
 
 export function emptyLendDraft(today: string, loanId = ''): LendDraft {
-  return { loanId, borrowerName: '', contact: '', note: '', amount: '', place: 'cash', day: today, description: '' };
+  return { loanId, who: null, note: '', amount: '', place: 'cash', day: today, description: '' };
 }
 
 export function validateLendDraft(
@@ -319,8 +328,8 @@ export function validateLendDraft(
 ): Validated<LendBooksMoneyInput, LendField> {
   const errors: FieldErrors<LendField> = {};
   const isNew = draft.loanId === '';
-  if (isNew && 'refused' in prepareBooksName(draft.borrowerName)) errors.borrowerName = 'Who is borrowing it?';
-  for (const field of ['contact', 'note', 'description'] as const) {
+  if (isNew && !draft.who) errors.who = PICK_SOMEBODY;
+  for (const field of ['note', 'description'] as const) {
     const error = textError(draft[field]);
     if (error) errors[field] = error;
   }
@@ -332,9 +341,7 @@ export function validateLendDraft(
   if (Object.keys(errors).length > 0 || 'error' in money) return { errors };
   return {
     input: {
-      ...(isNew
-        ? { borrowerName: draft.borrowerName, contact: orNull(draft.contact), note: orNull(draft.note) }
-        : { loanId: draft.loanId }),
+      ...(isNew ? { ...(draft.who ?? {}), note: orNull(draft.note) } : { loanId: draft.loanId }),
       amount: money.amount,
       place: draft.place,
       day: draft.day,
@@ -344,11 +351,14 @@ export function validateLendDraft(
   };
 }
 
-export type InvestorField = 'name' | 'contact' | 'note' | 'agreedShare';
+export type InvestorField = 'who' | 'note' | 'agreedShare';
 
 export interface InvestorDraft {
-  name: string;
-  contact: string;
+  /**
+   * Who, picked from the CRM (#253): needed for a new investor. On an edit,
+   * null keeps who it is; a pick links one from before #253, or corrects it.
+   */
+  who: BooksPickInput | null;
   note: string;
   /** A percentage as typed ("50", "33.33"), or empty for "not agreed". */
   agreedShare: string;
@@ -359,11 +369,9 @@ export function validateInvestorDraft(
   investorId: string | null,
 ): Validated<SaveBooksInvestorInput, InvestorField> {
   const errors: FieldErrors<InvestorField> = {};
-  if ('refused' in prepareBooksName(draft.name)) errors.name = 'Give their name, at most 120 characters.';
-  for (const field of ['contact', 'note'] as const) {
-    const error = textError(draft[field]);
-    if (error) errors[field] = error;
-  }
+  if (!investorId && !draft.who) errors.who = PICK_SOMEBODY;
+  const noteError = textError(draft.note);
+  if (noteError) errors.note = noteError;
   const typed = draft.agreedShare.trim();
   const agreedShare = typed === '' ? null : parsePercent(typed);
   if (typed !== '' && (agreedShare === null || checkAgreedShare(agreedShare))) {
@@ -373,8 +381,7 @@ export function validateInvestorDraft(
   return {
     input: {
       ...(investorId ? { investorId } : {}),
-      name: draft.name,
-      contact: orNull(draft.contact),
+      ...(draft.who ?? {}),
       note: orNull(draft.note),
       agreedShare,
     },

@@ -9,10 +9,12 @@ import type { InvestorEntryDraft } from '../view/forms.js';
 import { entryTitle, formatDay, formatDays, placeLabel, whoName } from '../view/labels.js';
 import { ledgerLines } from '../view/ledger.js';
 import { formatPercent, formatPeso, formatSignedPeso } from '../view/money.js';
+import { investorShown, personLine } from '../view/person.js';
 import { buttonClass } from './controls.js';
 import { InvestorDialog, InvestorEntryDialog, ShareProfitDialog, VoidDialog } from './dialogs.js';
 import { Figure } from './form-fields.js';
 import { Alert, Empty, RowButton, StatusChip } from './layout.js';
+import { PersonText } from './person-text.js';
 
 /**
  * The investors: who put in what, their share, what they have been given and
@@ -63,7 +65,7 @@ export function InvestorsSection({
         {overview.investors.map((investor) => (
           <RowButton key={investor.id} selected={investor.id === selectedId} onClick={() => setSelectedId(investor.id)}>
             <span className="flex min-w-0 flex-col">
-              <span className="truncate font-medium">{investor.name}</span>
+              <PersonText shown={investorShown(investor)} className="font-medium" />
               <span className="text-xs text-muted-foreground">
                 Capital {formatPeso(investor.capital)}
                 {investor.share === null ? '' : ` · ${formatPercent(investor.share)}`}
@@ -166,7 +168,7 @@ function SharesHistory({
   onVoid: (share: BooksProfitShareView) => void;
 }) {
   if (shares.length === 0) return null;
-  const names = new Map(investors.map((investor) => [investor.id, investor.name]));
+  const names = new Map(investors.map((investor) => [investor.id, personLine(investorShown(investor))]));
   return (
     <section aria-labelledby="books-shares" className="flex flex-col gap-1.5">
       <h3 id="books-shares" className="text-xs font-semibold text-muted-foreground">
@@ -232,13 +234,16 @@ function InvestorDetail({
     onChanged();
   };
   const isFormer = investor.formerAt !== null;
-  const about = [investor.contact, investor.note].filter(Boolean).join(' · ');
+  // The number in use TODAY (#253), from the CRM, else the one saved.
+  const about = [investorShown(investor).contact, investor.note].filter(Boolean).join(' · ');
 
   return (
     <div className="flex flex-col gap-3">
       <header className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 className="text-lg font-semibold tracking-tight">{investor.name}</h2>
+          <h2 className="text-lg font-semibold tracking-tight">
+            <PersonText shown={investorShown(investor)} />
+          </h2>
           <p className="text-xs text-muted-foreground">{about === '' ? 'No contact or note.' : about}</p>
         </div>
         {isFormer ? <StatusChip label="Former investor" tone="neutral" /> : null}
@@ -356,7 +361,9 @@ function InvestorDetail({
               })}
             </tbody>
           </table>
-          {page.data && lines.length === 0 ? <Empty>Nothing recorded for {investor.name} yet.</Empty> : null}
+          {page.data && lines.length === 0 ? (
+            <Empty>Nothing recorded for {personLine(investorShown(investor))} yet.</Empty>
+          ) : null}
         </div>
       </section>
 

@@ -63,7 +63,7 @@ The module exports `CrmDirectoryService`: what the point of sale (and the
 books, booking and stock after it) see of the CRM. Each of those apps declares
 **its own** port with these shapes copied structurally (the POS's is
 `POS_CONTACT_DIRECTORY`), and the app's adapter maps one onto the other
-(`apps/web-server/src/pos/contact-directory.ts`). They never import this
+(`apps/web-server/src/crm/contact-directory.ts`). They never import this
 package; their resolvers are guarded by **their own** keys, so a cashier picks
 a customer with `pos:sell`, never a CRM key.
 

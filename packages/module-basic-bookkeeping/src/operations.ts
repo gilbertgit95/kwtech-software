@@ -12,9 +12,11 @@
 
 const MONEY = 'cash ewallet bank total';
 const PROFIT = 'sales refunds costOfGoods expenses profit purchases';
-const INVESTOR =
-  'id name contact note agreedShare formerAt putIn reinvested capitalReturned capital profitShared paidOut owed share';
-const LOAN = 'id borrowerName contact note lent repaid outstanding lastDay createdAt';
+const PERSON_NOW = 'crmContactId crmCompanyId now { name companyName contact archived } nowUnavailable';
+const INVESTOR = `id ${PERSON_NOW} name companyName contact note agreedShare formerAt putIn reinvested capitalReturned capital profitShared paidOut owed share`;
+const LOAN = `id ${PERSON_NOW} borrowerName borrowerCompanyName contact note lent repaid outstanding lastDay createdAt`;
+const CONTACT_ENTRY =
+  'contactId contactName companyId companyName title label phone email details { id kind value label primary }';
 const BORROWER = 'key borrowerName lent repaid outstanding loanCount openCount lastDay loanIds';
 const PART = 'investorId share amount';
 const SHARE = `id fromDay toDay sales refunds costOfGoods expenses profit kept shared parts { ${PART} } recordedById recordedByName recordedAt voidedAt voidReason`;
@@ -62,8 +64,8 @@ export const BOOKS_OPERATIONS = {
     lendBooksMoney(${SCOPE_ARGS}, input: $input) { ${LOAN} }
   }`,
 
-  saveBooksLoan: `mutation SaveBooksLoan(${SCOPE_VARS}, $loanId: String!, $borrowerName: String!, $contact: String, $note: String) {
-    saveBooksLoan(${SCOPE_ARGS}, loanId: $loanId, borrowerName: $borrowerName, contact: $contact, note: $note) { ${LOAN} }
+  saveBooksLoan: `mutation SaveBooksLoan(${SCOPE_VARS}, $loanId: String!, $crmContactId: String, $crmCompanyId: String, $crmDetailId: String, $note: String) {
+    saveBooksLoan(${SCOPE_ARGS}, loanId: $loanId, crmContactId: $crmContactId, crmCompanyId: $crmCompanyId, crmDetailId: $crmDetailId, note: $note) { ${LOAN} }
   }`,
 
   voidBooksEntry: `mutation VoidBooksEntry(${SCOPE_VARS}, $entryId: String!, $reason: String!) {
@@ -82,6 +84,19 @@ export const BOOKS_OPERATIONS = {
   }`,
 
   // ── investors ─────────────────────────────────────────────────────────────
+
+  /** The investor and borrower picker: CRM contacts (#253). Blank `search`: the recently used. */
+  booksContacts: `query BooksContacts(${SCOPE_VARS}, $search: String) {
+    booksContacts(${SCOPE_ARGS}, search: $search) { contactId name entries { ${CONTACT_ENTRY} } }
+  }`,
+
+  booksContactDuplicates: `query BooksContactDuplicates(${SCOPE_VARS}, $input: AddBooksContactInput!) {
+    booksContactDuplicates(${SCOPE_ARGS}, input: $input) { contactId name reasons entries { ${CONTACT_ENTRY} } }
+  }`,
+
+  addBooksContact: `mutation AddBooksContact(${SCOPE_VARS}, $input: AddBooksContactInput!) {
+    addBooksContact(${SCOPE_ARGS}, input: $input) { ${CONTACT_ENTRY} }
+  }`,
 
   saveBooksInvestor: `mutation SaveBooksInvestor(${SCOPE_VARS}, $input: SaveBooksInvestorInput!) {
     saveBooksInvestor(${SCOPE_ARGS}, input: $input) { ${INVESTOR} }

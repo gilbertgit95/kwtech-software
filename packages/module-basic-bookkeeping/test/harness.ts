@@ -1,7 +1,9 @@
+import type { ContactRef } from '@kwtech/module-kit';
 import type { BooksFeatureKey } from '../src/feature-keys.js';
 import { BooksEventPublisher } from '../src/server/books.events.js';
 import type { BooksEvent, BooksPubSub } from '../src/server/books.pubsub.js';
 import { BooksAccessService } from '../src/server/books-access.service.js';
+import { BooksContactService } from '../src/server/books-contact.service.js';
 import { BooksDirectoryService } from '../src/server/books-directory.service.js';
 import { BooksEntryService } from '../src/server/books-entry.service.js';
 import { BooksInvestorService } from '../src/server/books-investor.service.js';
@@ -12,6 +14,7 @@ import { BooksResolver } from '../src/server/graphql/books.resolver.js';
 import { BooksInvestorResolver } from '../src/server/graphql/books-investor.resolver.js';
 import type { BooksAccessCheck, BooksSalesFigures, BooksSalesSource } from '../src/server/ports.js';
 import { type FakeClient, fakeClient } from './fake-client.js';
+import { type FakeContacts, fakeContacts } from './fake-contacts.js';
 
 /** Shared set-up for the service suites. */
 
@@ -65,6 +68,8 @@ export interface HarnessOptions {
   holders?: Partial<Record<BooksFeatureKey, readonly string[]>>;
   /** The point of sale. Omitted: UNBOUND — there is none. */
   sales?: BooksSalesSource;
+  /** The CRM (#253). Omitted: an in-memory one; `null`: the port is UNBOUND. */
+  crm?: FakeContacts | null;
 }
 
 export function harness(options: HarnessOptions = {}) {
@@ -81,14 +86,30 @@ export function harness(options: HarnessOptions = {}) {
   const directory = new BooksDirectoryService({
     describe: async (ids) => ids.map((userId) => ({ userId, displayName: userId.replace('user-', '') })),
   });
-  const ledger = new BooksLedgerService(prisma, zones, directory, options.sales);
-  const entries = new BooksEntryService(prisma, events, zones, access);
-  const investors = new BooksInvestorService(prisma, events, zones);
+  const crm = options.crm === undefined ? fakeContacts() : options.crm;
+  const contacts = new BooksContactService(prisma, crm ?? undefined);
+  const ledger = new BooksLedgerService(prisma, zones, directory, contacts, options.sales);
+  const entries = new BooksEntryService(prisma, events, zones, access, contacts);
+  const investors = new BooksInvestorService(prisma, events, zones, contacts);
   const pos = new BooksPosService(prisma, events, zones, options.sales);
   const moduleOptions = { resolveActorId: (request: unknown) => (request as { userId?: string } | undefined)?.userId };
-  const resolver = new BooksResolver(ledger, entries, pos, moduleOptions, pubsub);
+  const resolver = new BooksResolver(ledger, entries, pos, contacts, moduleOptions, pubsub);
   const investorResolver = new BooksInvestorResolver(investors, entries, moduleOptions);
-  return { prisma, pubsub, events, access, zones, ledger, entries, investors, pos, resolver, investorResolver };
+  return {
+    prisma,
+    pubsub,
+    events,
+    access,
+    zones,
+    crm,
+    contacts,
+    ledger,
+    entries,
+    investors,
+    pos,
+    resolver,
+    investorResolver,
+  };
 }
 
 export type Harness = ReturnType<typeof harness>;
@@ -154,9 +175,27 @@ export function invest(
   );
 }
 
-/** Adds an investor. */
+/**
+ * Somebody in the CRM, as a pick: "Mark", or "Mark" at `company`. The same
+ * name twice is the SAME contact (one id per name here), so a test can lend
+ * twice to one person; a real CRM tells two Marks apart by id.
+ */
+export function person(h: Harness, name: string, company: string | null = null): ContactRef {
+  const contactId = `crm-${name.toLowerCase()}`;
+  const companyId = company ? `co-${company.toLowerCase()}` : null;
+  h.crm?.put({
+    contactId,
+    contactName: name,
+    companyId,
+    companyName: company,
+    details: [{ id: `${contactId}-m`, kind: 'mobile', value: '0917 000 0000', label: '', primary: true }],
+  });
+  return { contactId, companyId, detailId: null };
+}
+
+/** Adds an investor: the CRM contact of that name, personally. */
 export async function addInvestor(h: Harness, name: string, agreedShare: number | null = null) {
-  return h.investors.save(SCOPE, ANA, { name, agreedShare });
+  return h.investors.save(SCOPE, ANA, { pick: person(h, name), agreedShare });
 }
 
 /** Expects `promise` to be refused with `reason`. */

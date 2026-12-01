@@ -6,6 +6,7 @@ import type { BooksOverviewView } from '../books-client.js';
 import { formatDay, formatMonth, PLACE_LABEL } from '../view/labels.js';
 import { formatPercent, formatPeso } from '../view/money.js';
 import { activeMonths, overviewNotices } from '../view/overview.js';
+import { investorShown, personLine } from '../view/person.js';
 import { buttonClass } from './controls.js';
 
 /**
@@ -139,7 +140,7 @@ export function OverviewSection({
                 {current.map((investor) => (
                   <tr key={investor.id} className="border-t border-border">
                     <td className="py-1">
-                      {investor.name}
+                      {personLine(investorShown(investor))}
                       {investor.formerAt ? <span className="text-muted-foreground"> (former)</span> : null}
                     </td>
                     <td className="py-1 text-right tabular-nums">{formatPeso(investor.capital)}</td>

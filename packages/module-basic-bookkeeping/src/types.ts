@@ -113,4 +113,10 @@ export type BooksRefusal =
   | 'already_voided'
   | 'reason_required'
   | 'part_of_share'
-  | 'still_invested';
+  | 'still_invested'
+  /** A new investor or loan needs a person picked from the CRM (#253). */
+  | 'contact_required'
+  /** The CRM cannot be reached, or is not part of this install. */
+  | 'crm_unavailable'
+  /** The contact, their company or the link was archived in the CRM: it cannot be picked. */
+  | 'contact_archived';
