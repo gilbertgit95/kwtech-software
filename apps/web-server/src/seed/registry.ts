@@ -11,6 +11,7 @@ import {
   CHAT_FEATURE_REGISTRY,
   CHAT_LIMIT_REGISTRY,
 } from '@kwtech/module-chat';
+import { CRM_FEATURE_REGISTRY, CRM_LIMIT_REGISTRY } from '@kwtech/module-crm';
 import { FILE_FEATURE_REGISTRY, FILE_LIMIT_REGISTRY, FILE_PROCESS_REGISTRY } from '@kwtech/module-file-manager';
 import { JOBS_FEATURE_REGISTRY } from '@kwtech/module-jobs';
 import type { FeatureContribution } from '@kwtech/module-kit';
@@ -169,6 +170,12 @@ const MODULE_DECLARATIONS: readonly ModuleDeclaration[] = [
    * per-person cap never mirrored for plans.
    */
   { key: 'note', features: NOTE_FEATURE_REGISTRY, limits: NOTE_LIMIT_REGISTRY },
+  /*
+   * ⚠ THE BINDINGS ARE THE CRM'S GUARD. Leave this line out and every contact,
+   * phone and address of every organization is readable by anybody signed in,
+   * and the caps on contacts and companies are never mirrored for plans.
+   */
+  { key: 'crm', features: CRM_FEATURE_REGISTRY, limits: CRM_LIMIT_REGISTRY },
   /*
    * ⚠ And the print studio's — its history names the files people printed,
    * which are often customers' names. Leave this out and that history is

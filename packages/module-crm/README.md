@@ -1,0 +1,110 @@
+# @kwtech/module-crm
+
+The organization's **contacts and companies**, run as a **sub-app** on a
+workspace's Apps page (#250, stage #251). A contact can be **personal**, a
+**member of one or more companies**, or both, and each of those has its own
+**phones, telephones, e-mails, addresses and messaging accounts**
+(Facebook, Messenger, Instagram, WhatsApp, Viber, Telegram). Every field is
+optional except a name.
+
+**The records belong to the ORGANIZATION, not a workspace** (PLAN §13,
+2026-12-01): the same contact is found from every workspace of it. Access
+still goes through the workspace: the keys are workspace level and the guard
+checks them in the workspace in the request.
+
+The other apps (point of sale, books, booking, stock) will pick people from
+here — "Mark (Personal)", "Mark (Company A)" — in #252 to #255. The CRM itself
+shows nothing of theirs: no orders, loans or bookings.
+
+## In a Next.js app
+
+```ts
+// apps/web-app/src/modules.ts
+import { crmWebModule } from '@kwtech/module-crm/react';
+const FEATURE_MODULES = [..., crmWebModule()];
+
+// apps/web-app/src/mobile-modules.ts
+import { crmMobileModule } from '@kwtech/module-crm/mobile';
+```
+
+One sub-app (key `crm`, "CRM", icon `contact`, order 25), no routes, nothing in
+the drawer. Three tabs over one search box: **Company contacts**, **Contacts**,
+**Companies**. Laid out by its BOX (`@container`): wide, the list and the open
+record side by side; narrow, one at a time with "Back to the list". It never
+navigates.
+
+On a phone, `crmMobileModule()` offers one screen, **CRM** (order 40, after the
+three pinned to Home), with the three lists as the frame's section chips. Forms
+keep their Add button pinned to the bottom; phone fields open the number pad.
+
+## In a NestJS app
+
+```ts
+crmServerModule({
+  prismaProvider, prismaWriteProvider,       // CRM_PRISMA, CRM_PRISMA_WRITE
+  limitCheckerProvider,                      // CRM_LIMIT_CHECKER
+  peopleDirectoryProvider,                   // CRM_PEOPLE_DIRECTORY
+  pubsubProvider,                            // CRM_PUBSUB
+  resolveActorId,
+})
+```
+
+| Port | Unbound means |
+|---|---|
+| `CRM_LIMIT_CHECKER` | the declared default caps (200 contacts, 50 companies), never unlimited |
+| `CRM_PEOPLE_DIRECTORY` | the change log says "A member" instead of a name |
+| `CRM_PUBSUB` | not live: other people's changes show on reload |
+
+## Realtime
+
+`crmEvents` (bound to `crm:use`) sends `sync` first, then `changed` with the
+subject, its id, and the contact and company it concerns. **Ids only**, never
+names or numbers. It reaches every workspace of the organization, never another
+organization (`crmEventReaches`). Screens re-read on each event.
+
+## Vocabulary
+
+- **Contact**: a person. **Company**: a business. Names are not unique.
+- **Company contact**: a contact AT a company, with an optional title. Unlinking
+  archives it; linking the same pair again brings it back with its details.
+- **Detail**: one phone, e-mail, address or account, belonging to exactly one
+  owner (contact, company contact, or company) — the `crm_detail_one_owner`
+  CHECK. One **primary** per kind per owner.
+- **Pick entry**: one way to choose a contact elsewhere: personal, or at each
+  company (`crmPickEntries`). A company entry with no phone of its own falls back
+  to the personal one.
+- **Possible duplicates**: the same or a similar name, or a shared phone or
+  e-mail. A hint shown while adding and when viewing; never a block.
+
+## The domain entry point
+
+`@kwtech/module-crm` is framework-free: `prepareCrmName`, `prepareCrmDetail`,
+`crmPhoneKey` (Philippine numbers folded: `+63 917…` = `0917…`),
+`planPrimary`, `crmPickEntries`, `crmNameLikeness`, `rankCrmDuplicates`,
+`crmNameHistory`, the refusal sentences, `CRM_OPERATIONS`.
+
+## Rules
+
+- **Nothing is deleted or erased.** Archive and restore. Erasure on request is
+  PLAN §12.153.
+- **Every change is logged** in `crm_change`, in the same transaction: the name
+  history on each page, the full log for `crm:manage`.
+- **Edits name the version they were made from**; a stale one is refused with
+  `CRM_CONFLICT_MESSAGE` and the screen offers Reload.
+- **Adding is throttled**: 30 contacts and companies a minute per person.
+
+## What it declares
+
+| Key | Level | Who (seeded) | Allows |
+|---|---|---|---|
+| `crm:use` | workspace | every workspace role | open, list, search, view; add contacts, companies, details; link a contact to a company |
+| `crm:manage` (privileged) | workspace | workspace admin, supervisor | edit, archive and restore; the change log |
+
+| Limit | Counted over | Default | Plans |
+|---|---|---|---|
+| `crm:contacts` | organization, archived included | 200 | Free 200 · Basic 2,000 · Pro 20,000 · Enterprise 200,000 |
+| `crm:companies` | organization, archived included | 50 | Free 50 · Basic 500 · Pro 5,000 · Enterprise 50,000 |
+
+Role presets: `crm-user` (`crm:use`), `crm-manager` (both). The CRM is in every
+plan. Tables: `crm_contact`, `crm_company`, `crm_company_contact`,
+`crm_detail`, `crm_change` — all scrubbed from the dev snapshot.

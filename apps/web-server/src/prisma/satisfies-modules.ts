@@ -5,6 +5,7 @@ import type { StockPrismaClient, StockTransaction } from '@kwtech/module-basic-i
 import type { PosPrismaClient, PosTransaction } from '@kwtech/module-basic-pos/server';
 import type { BookingPrismaClient, BookingTransaction } from '@kwtech/module-booking/server';
 import type { ChatPrismaClient, ChatTransaction } from '@kwtech/module-chat/server';
+import type { CrmPrismaClient, CrmTransaction } from '@kwtech/module-crm/server';
 import type { FilePrismaClient, FileTransaction } from '@kwtech/module-file-manager/server';
 import type { JobsSyncClient, JobsTransaction } from '@kwtech/module-jobs/server';
 import type { NotePrismaClient, NoteTransaction } from '@kwtech/module-note/server';
@@ -60,6 +61,9 @@ export const _chatWriteDelegatesFit: ChatTransaction = client;
 
 export const _queueReadClientFits: QueuePrismaClient = client;
 export const _queueWriteDelegatesFit: QueueTransaction = client;
+
+export const _crmReadClientFits: CrmPrismaClient = client;
+export const _crmWriteDelegatesFit: CrmTransaction = client;
 
 export const _noteReadClientFits: NotePrismaClient = client;
 export const _noteWriteDelegatesFit: NoteTransaction = client;

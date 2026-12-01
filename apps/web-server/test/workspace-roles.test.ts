@@ -3,6 +3,7 @@ import { BOOKS_FEATURE, BOOKS_ROLE_PRESETS } from '@kwtech/module-basic-bookkeep
 import { STOCK_ROLE_PRESETS } from '@kwtech/module-basic-inventory';
 import { POS_FEATURE, POS_ROLE_PRESETS } from '@kwtech/module-basic-pos';
 import { BOOKING_ROLE_PRESETS } from '@kwtech/module-booking';
+import { CRM_ROLE_PRESETS } from '@kwtech/module-crm';
 import { FILE_ROLE_PRESETS } from '@kwtech/module-file-manager';
 import { NOTE_FEATURE, NOTE_ROLE_PRESETS } from '@kwtech/module-note';
 import { FEATURE } from '@kwtech/module-permissions';
@@ -24,6 +25,7 @@ import { APP_ROLES } from '../src/seed/app-roles.js';
 const PRESETS: readonly { key: string; features: readonly string[] }[] = [
   ...QUEUE_ROLE_PRESETS,
   ...NOTE_ROLE_PRESETS,
+  ...CRM_ROLE_PRESETS,
   ...TASK_ROLE_PRESETS,
   ...POS_ROLE_PRESETS,
   ...BOOKS_ROLE_PRESETS,
@@ -40,6 +42,7 @@ const TIERS: Readonly<Record<string, { presets: readonly string[]; extra: readon
     presets: [
       'queue-staff',
       'note-user',
+      'crm-user',
       'task-user',
       'pos-cashier',
       'stock-keeper',
@@ -54,6 +57,7 @@ const TIERS: Readonly<Record<string, { presets: readonly string[]; extra: readon
     presets: [
       'queue-supervisor',
       'note-user',
+      'crm-manager',
       'task-admin',
       'pos-supervisor',
       'books-bookkeeper',
@@ -69,6 +73,7 @@ const TIERS: Readonly<Record<string, { presets: readonly string[]; extra: readon
     presets: [
       'queue-admin',
       'note-admin',
+      'crm-manager',
       'task-admin',
       'pos-manager',
       'books-owner',

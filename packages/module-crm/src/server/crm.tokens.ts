@@ -1,0 +1,29 @@
+/**
+ * Injection tokens, in their own file so nothing has to import a Nest module to
+ * name one. Strings, as every module here uses.
+ */
+
+/** The READ client. Host-injected; this module opens no connection. */
+export const CRM_PRISMA = 'kwtech:crm-prisma';
+
+/** The WRITE client, which must expose `$transaction`. */
+export const CRM_PRISMA_WRITE = 'kwtech:crm-prisma-write';
+
+export const CRM_OPTIONS = 'kwtech:crm-options';
+
+/**
+ * The module-kit `LimitChecker`. ⚠ Unbound means the DECLARED DEFAULT caps
+ * (`CRM_LIMIT_REGISTRY`), never unlimited: an unset cap is a floor.
+ */
+export const CRM_LIMIT_CHECKER = 'kwtech:crm-limit-checker';
+
+/** A `CrmPeopleDirectory`. Unbound: the change log says "a member" instead of a name. */
+export const CRM_PEOPLE_DIRECTORY = 'kwtech:crm-people-directory';
+
+/**
+ * The pub/sub engine. Unbound means NOT LIVE: every write still works, and
+ * other people's changes show when a screen reads again.
+ *
+ * ⚠ Bind the app's OWN engine: two engines in one process do not hear each other.
+ */
+export const CRM_PUBSUB = 'kwtech:crm-pubsub';

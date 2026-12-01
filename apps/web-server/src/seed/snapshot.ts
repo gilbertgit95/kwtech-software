@@ -133,6 +133,17 @@ const SCRUBBED_COLUMNS: Record<string, Record<string, string>> = {
   perm_invitation: { tokenHash: `encode(sha256(gen_random_uuid()::text::bytea), 'hex')` },
   // A customer's manage link: the hash of a 256-bit token. Nulled — a restored booking has no working link, as one made by staff has none.
   booking_appointment: { manageTokenHash: 'NULL' },
+  /*
+   * ⚠ PERSONAL DATA (#250): the CRM is every customer's, borrower's and
+   * supplier's name, phone, e-mail and address. Replaced by placeholders that
+   * keep each row unique and recognisable as itself, so a snapshot handed to
+   * someone shows the shape of the CRM and none of the people in it.
+   */
+  crm_contact: { name: `'Contact ' || right(id, 6)`, nameKey: `'contact ' || right(id, 6)`, note: `''` },
+  crm_company: { name: `'Company ' || right(id, 6)`, nameKey: `'company ' || right(id, 6)`, note: `''` },
+  crm_company_contact: { title: `''` },
+  crm_detail: { value: `'redacted ' || right(id, 6)`, valueKey: `'redacted ' || right(id, 6)`, label: `''` },
+  crm_change: { fromValue: 'NULL', toValue: 'NULL' },
 };
 
 const quote = (identifier: string) => `"${identifier.replaceAll('"', '""')}"`;

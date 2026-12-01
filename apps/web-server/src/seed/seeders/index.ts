@@ -1,6 +1,7 @@
 import type { Seeder } from '../types.js';
 import { appRolesSeeder } from './app-roles.js';
 import { booksHistorySeeder } from './books-history.js';
+import { crmPlansSeeder } from './crm-plans.js';
 import { defaultsSeeder } from './defaults.js';
 import { demoUserSeeder } from './demo-user.js';
 import { firstUserSeeder } from './first-user.js';
@@ -56,6 +57,11 @@ export const SEEDERS: readonly Seeder[] = [
    * In this phase because the runner queues nothing that has no row.
    */
   jobsProcessesSeeder,
+  /*
+   * After the registry: a plan cannot carry a key `perm_feature` lacks. Adds
+   * the CRM to plans that predate it, once each (#250).
+   */
+  crmPlansSeeder,
 
   // ── seed: once per environment, on request ──────────────────────────────
   /*

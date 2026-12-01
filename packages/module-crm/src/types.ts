@@ -1,0 +1,58 @@
+/**
+ * Shapes shared by the server half and the web half. Framework-free.
+ */
+
+/** Mirrors `enum CrmDetailKind` in `prisma/crm.prisma`. */
+export type CrmDetailKind =
+  | 'mobile'
+  | 'telephone'
+  | 'email'
+  | 'address'
+  | 'facebook'
+  | 'messenger'
+  | 'instagram'
+  | 'whatsapp'
+  | 'viber'
+  | 'telegram';
+
+/** Mirrors `enum CrmSubject`. */
+export type CrmSubject = 'contact' | 'company' | 'company_contact' | 'detail';
+
+/** What a change-log row records. */
+export type CrmChangeField =
+  | 'created'
+  | 'name'
+  | 'note'
+  | 'title'
+  | 'value'
+  | 'label'
+  | 'primary'
+  | 'archived'
+  | 'restored';
+
+/**
+ * Who a detail belongs to: the contact as themselves, the contact at a
+ * company, or a company. Exactly one — the database's CHECK says the same.
+ */
+export type CrmDetailOwner =
+  | { kind: 'contact'; contactId: string }
+  | { kind: 'company_contact'; companyContactId: string }
+  | { kind: 'company'; companyId: string };
+
+/**
+ * Every reason a CRM operation is refused. Each has ONE sentence in
+ * `CRM_REFUSAL_MESSAGES`, shown on the screen as it is.
+ */
+export type CrmRefusal =
+  | 'not_signed_in'
+  | 'not_found'
+  | 'conflict'
+  | 'archived'
+  | 'limit_reached'
+  | 'throttled'
+  | 'invalid_name'
+  | 'invalid_note'
+  | 'invalid_title'
+  | 'invalid_detail'
+  | 'invalid_owner'
+  | 'already_linked';

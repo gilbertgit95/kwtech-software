@@ -2,6 +2,7 @@ import { BOOKS_FEATURE } from '@kwtech/module-basic-bookkeeping';
 import { STOCK_FEATURE, STOCK_LIMIT } from '@kwtech/module-basic-inventory';
 import { POS_FEATURE, POS_LIMIT } from '@kwtech/module-basic-pos';
 import { BOOKING_FEATURE, BOOKING_LIMIT } from '@kwtech/module-booking';
+import { CRM_LIMIT } from '@kwtech/module-crm';
 import { FILE_FEATURE, FILE_LIMIT } from '@kwtech/module-file-manager';
 import { NOTE_FEATURE, NOTE_LIMIT } from '@kwtech/module-note';
 import { assertPlanFeatureLevels, assertPlanLimits, FEATURE, LIMIT } from '@kwtech/module-permissions';
@@ -134,6 +135,8 @@ describe('the seeded plans', () => {
         [NOTE_LIMIT.notes]: 100,
         [TASK_LIMIT.boards]: 3,
         [TASK_LIMIT.tasks]: 300,
+        [CRM_LIMIT.contacts]: 200,
+        [CRM_LIMIT.companies]: 50,
       },
     ],
     [
@@ -154,6 +157,8 @@ describe('the seeded plans', () => {
         [PRINT_LIMIT.agents]: 1,
         [FILE_LIMIT.fileSize]: 25,
         [FILE_LIMIT.storage]: 500,
+        [CRM_LIMIT.contacts]: 2_000,
+        [CRM_LIMIT.companies]: 500,
       },
     ],
     [
@@ -174,6 +179,8 @@ describe('the seeded plans', () => {
         [PRINT_LIMIT.agents]: 5,
         [FILE_LIMIT.fileSize]: 100,
         [FILE_LIMIT.storage]: 5_000,
+        [CRM_LIMIT.contacts]: 20_000,
+        [CRM_LIMIT.companies]: 5_000,
       },
     ],
     [
@@ -194,6 +201,8 @@ describe('the seeded plans', () => {
         [PRINT_LIMIT.agents]: 20,
         [FILE_LIMIT.fileSize]: 500,
         [FILE_LIMIT.storage]: 50_000,
+        [CRM_LIMIT.contacts]: 200_000,
+        [CRM_LIMIT.companies]: 50_000,
       },
     ],
   ] as const)('%s sets exactly the caps in the #89 table', (key, caps) => {
