@@ -27,6 +27,8 @@ export interface PosModuleOptions {
   stockEventsProvider?: unknown;
   /** A `PosStockLevels` provider: the till's "3 left". Unbound: the till shows no counts. */
   stockLevelsProvider?: unknown;
+  /** A `PosContactDirectory`: the CRM, for the customer picker. Unbound: walk-ins only. */
+  contactDirectoryProvider?: unknown;
   /**
    * A `PosPubSub` provider. ⚠ Omitting it means NOT LIVE: a till sees another
    * till's change only when it reads again. Bind the app's one engine.

@@ -585,6 +585,45 @@ The height is capped at `calc(100dvh - 4rem)` with `overflow-y-auto`, because th
 UA caps a modal's height but does not make the overflow reachable — a long list
 would be clipped with the buttons underneath it out of reach.
 
+## Picking a contact (#252)
+
+`ContactPicker` is how a person is picked anywhere a record is for someone:
+the till's customer, a borrower, an investor, a booking's customer, a
+supplier. One component, so learning it once is enough — and it knows nothing
+about the CRM: each module passes `search(text)` ('' answers the recently
+used) and, when the person may add, `adding: { duplicates, create }`, wired to
+its own GraphQL operations.
+
+```tsx
+<ContactPicker
+  label="Customer"
+  value={picked}                      // { entry, detailId } | null
+  onChange={setPicked}                // a pick, another number chosen, or null when cleared
+  search={(text) => client.contacts(scope, text)}
+  adding={mayAdd ? { duplicates, create } : null}
+/>
+```
+
+- **A computer**: a popover under the field (`Popover`), the search focused;
+  ↑ ↓ move, Enter picks only a row reached with the arrows, Esc closes.
+  **A phone** (narrower than 640 px, or `layout="sheet"`): a `BottomSheet` with
+  the search on top and Add pinned at the bottom.
+- Results are **grouped by person**, one row per entry (Personal, each
+  company) with the match highlighted (`highlightParts`) and the phone or
+  e-mail that tells two Marks apart. Only the latest search's answer lands.
+- **Adding** pre-fills from what was typed (`draftFromSearch`: a number goes in
+  Phone, an address in E-mail), shows possible duplicates with "Use this one",
+  and picks the new contact in the same step.
+- **After picking**: a chip with the name, Personal or the company, and the
+  number in use; "Use:" chooses another when the entry has several
+  (`reachDetails`, `chosenDetail`). × clears.
+- Every state is spoken and shown: loading rows, "No one matches", and a
+  failure in the module's own words with "You can carry on without a …".
+
+ARIA: the search box is a `combobox` owning a `listbox` of `group`s; the
+active row is `aria-activedescendant`, so the focus never leaves the box. The
+pure rules are in `contact-picker-rules.ts` (`test/contact-picker.test.ts`).
+
 ## The printer menu
 
 `<PrinterMenu>` is the "Printers ▾" button every module that prints shows: the

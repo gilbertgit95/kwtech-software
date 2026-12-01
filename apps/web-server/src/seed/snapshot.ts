@@ -144,6 +144,24 @@ const SCRUBBED_COLUMNS: Record<string, Record<string, string>> = {
   crm_company_contact: { title: `''` },
   crm_detail: { value: `'redacted ' || right(id, 6)`, valueKey: `'redacted ' || right(id, 6)`, label: `''` },
   crm_change: { fromValue: 'NULL', toValue: 'NULL' },
+  /*
+   * ⚠ THE SAME PEOPLE, COPIED (#252): a linked order keeps the CRM contact's
+   * name, company and number AT THE TIME, and the POS's legacy customer list
+   * is where they came from. Scrubbing the CRM alone would leave every name on
+   * the orders. Walk-ins' typed names go too: they are the same kind of data.
+   */
+  pos_order: {
+    customerName: `CASE WHEN "customerName" IS NULL THEN NULL ELSE 'Customer ' || right(id, 6) END`,
+    customerCompanyName: `CASE WHEN "customerCompanyName" IS NULL THEN NULL ELSE 'Company' END`,
+    customerContact: `CASE WHEN "customerContact" IS NULL THEN NULL ELSE 'redacted' END`,
+  },
+  pos_customer: {
+    name: `'Customer ' || right(id, 6)`,
+    phone: 'NULL',
+    email: 'NULL',
+    facebookUrl: 'NULL',
+    note: 'NULL',
+  },
 };
 
 const quote = (identifier: string) => `"${identifier.replaceAll('"', '""')}"`;

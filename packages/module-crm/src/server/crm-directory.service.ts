@@ -1,0 +1,255 @@
+import { Inject, Injectable } from '@nestjs/common';
+import {
+  CRM_DIRECTORY_LOOKUP_MAX,
+  CRM_DIRECTORY_SEARCH_MAX,
+  type CrmDirectoryCurrent,
+  type CrmDirectoryDetail,
+  type CrmDirectoryDraft,
+  type CrmDirectoryDuplicate,
+  type CrmDirectoryEntry,
+  type CrmDirectoryGroup,
+  type CrmDirectoryRef,
+  crmChosenDetail,
+  crmEntryDetails,
+} from '../domain/directory.js';
+import { crmPickEntries } from '../domain/entries.js';
+import { crmNameKey, prepareCrmName } from '../domain/names.js';
+import { crmRefusal } from './crm.errors.js';
+import { CRM_NAME_ORDER, type CrmDetailRow, type CrmPrismaClient } from './crm.repository.js';
+import { type CrmContactDuplicate, type CrmOrg, CrmService } from './crm.service.js';
+import { CRM_PRISMA } from './crm.tokens.js';
+import { type CrmDetailDraft, CrmWriteService } from './crm-write.service.js';
+
+/**
+ * THE CRM AS OTHER APPS SEE IT (#252): search, the entries of some contacts,
+ * what a reference reads as today, the possible duplicates of a quick add, and
+ * the quick add itself.
+ *
+ * The app's adapters (`apps/web-server/src/pos/contact-directory.ts`, and the
+ * books', booking's and stock's after it) call this, each behind its own
+ * port and its own app's key: a cashier links a customer with `pos:sell`,
+ * never a CRM key (#250, Permissions).
+ *
+ * ⚠ READ-ONLY EXCEPT `add`, which goes through `CrmWriteService` like the
+ * CRM's own form — the same cap, the same throttle, the same change log.
+ *
+ * ⚠ EVERY CALL NAMES THE ORGANIZATION of the workspace the calling app's
+ * guard checked. An id from another organization reads as nothing.
+ */
+@Injectable()
+export class CrmDirectoryService {
+  constructor(
+    @Inject(CRM_PRISMA) private readonly prisma: CrmPrismaClient,
+    private readonly reads: CrmService,
+    private readonly writes: CrmWriteService,
+  ) {}
+
+  /**
+   * Live contacts matching a name, a company, a phone or an e-mail, each with
+   * every way to pick them. Archived contacts never appear: they are not
+   * offered for new records (#250).
+   */
+  async search(org: CrmOrg, term: string): Promise<readonly CrmDirectoryGroup[]> {
+    const page = await this.reads.listContacts(org, { search: term, limit: CRM_DIRECTORY_SEARCH_MAX });
+    return this.groups(
+      org,
+      page.items.map((item) => item.id),
+    );
+  }
+
+  /** These contacts, in the order given — a picker's "recently used". Archived ones are left out. */
+  async groups(org: CrmOrg, contactIds: readonly string[]): Promise<readonly CrmDirectoryGroup[]> {
+    const ids = [...new Set(contactIds)].slice(0, CRM_DIRECTORY_LOOKUP_MAX);
+    if (ids.length === 0) return [];
+    const loaded = await this.load(org, ids);
+    return ids.flatMap((id) => {
+      const group = loaded.get(id);
+      return group && !group.archived ? [{ contactId: id, name: group.name, entries: group.entries }] : [];
+    });
+  }
+
+  /**
+   * What each reference reads as today, in one batch whatever the number of
+   * rows. A reference to a contact of another organization is left out: the
+   * caller shows its values at the time.
+   */
+  async current(org: CrmOrg, refs: readonly CrmDirectoryRef[]): Promise<readonly CrmDirectoryCurrent[]> {
+    const wanted = refs.slice(0, CRM_DIRECTORY_LOOKUP_MAX);
+    if (wanted.length === 0) return [];
+    const contactIds = [...new Set(wanted.map((ref) => ref.contactId))];
+    const companyIds = [...new Set(wanted.flatMap((ref) => (ref.companyId ? [ref.companyId] : [])))];
+    const [contacts, companies, links] = await Promise.all([
+      this.reads.contactsById(org, contactIds),
+      this.reads.companiesById(org, companyIds),
+      this.prisma.crmCompanyContact.findMany({ where: { ...org, contactId: { in: contactIds } } }),
+    ]);
+    // Every detail of these people — archived ones too, so a picked number archived since still reads.
+    const details = await this.prisma.crmDetail.findMany({
+      where: {
+        ...org,
+        OR: [{ contactId: { in: contactIds } }, { companyContactId: { in: links.map((link) => link.id) } }],
+      },
+    });
+    return wanted.flatMap((ref): CrmDirectoryCurrent[] => {
+      const contact = contacts.get(ref.contactId);
+      if (!contact) return [];
+      const company = ref.companyId ? companies.get(ref.companyId) : undefined;
+      const link = ref.companyId
+        ? links.find((row) => row.contactId === ref.contactId && row.companyId === ref.companyId)
+        : undefined;
+      const live = details.filter((detail) => detail.archivedAt === null);
+      const personal = live.filter((detail) => detail.contactId === ref.contactId).map(directoryDetail);
+      const atCompany = link ? live.filter((d) => d.companyContactId === link.id).map(directoryDetail) : null;
+      const chosen = crmChosenDetail(crmEntryDetails(personal, atCompany), ref.detailId);
+      return [
+        {
+          contactId: ref.contactId,
+          companyId: ref.companyId,
+          detailId: ref.detailId,
+          contactName: contact.name,
+          contactArchived: contact.archivedAt !== null,
+          companyName: company?.name ?? null,
+          // A company entry whose link was undone reads as archived too: Mark no longer works there.
+          companyArchived: company ? company.archivedAt !== null || !link || link.archivedAt !== null : false,
+          contact: chosen?.value ?? null,
+        },
+      ];
+    });
+  }
+
+  /**
+   * The one entry a reference picks, if it can still be picked: the contact
+   * live, and — for a company entry — the company and the link live too. What
+   * a record about to be saved checks, so nobody links an archived contact.
+   */
+  async entry(org: CrmOrg, ref: Pick<CrmDirectoryRef, 'contactId' | 'companyId'>): Promise<CrmDirectoryEntry | null> {
+    const loaded = await this.load(org, [ref.contactId]);
+    const group = loaded.get(ref.contactId);
+    if (!group || group.archived) return null;
+    return group.entries.find((entry) => entry.companyId === ref.companyId) ?? null;
+  }
+
+  /** Possible duplicates of what a quick add has typed so far (#250): never a blocker, always a hint. */
+  async duplicates(org: CrmOrg, draft: CrmDirectoryDraft): Promise<readonly CrmDirectoryDuplicate[]> {
+    const probes = [
+      ...(draft.phone ? [{ kind: 'mobile', value: draft.phone }] : []),
+      ...(draft.email ? [{ kind: 'email', value: draft.email }] : []),
+    ];
+    // An archived contact is not offered from another app: it cannot be linked.
+    const found = (await this.reads.contactDuplicates(org, draft.name, probes)).filter((one) => !one.archived);
+    // Each with its details, so "Use this one" picks an entry as complete as a search result.
+    const groups = new Map(
+      (
+        await this.groups(
+          org,
+          found.map((one) => one.contactId),
+        )
+      ).map((group) => [group.contactId, group]),
+    );
+    return found.flatMap((one: CrmContactDuplicate) => {
+      const group = groups.get(one.contactId);
+      return group ? [{ ...group, reasons: [...one.reasons] }] : [];
+    });
+  }
+
+  /**
+   * A new contact from another app's picker, picked in the same step: "Mark",
+   * or "Mark (Company A)" when a company is named — an existing live company
+   * of exactly that name, else a new one. Counted against the plan's caps and
+   * the per-person throttle like any other add.
+   */
+  async add(
+    org: CrmOrg & { workspaceId: string },
+    actorId: string,
+    draft: CrmDirectoryDraft,
+  ): Promise<CrmDirectoryEntry> {
+    const details: CrmDetailDraft[] = [
+      ...(draft.phone?.trim() ? [{ kind: 'mobile', value: draft.phone, primary: true }] : []),
+      ...(draft.email?.trim() ? [{ kind: 'email', value: draft.email, primary: true }] : []),
+    ];
+    const companyName = draft.companyName?.trim() ?? '';
+    // ⚠ CRM rows have no workspace: reads take the ORGANIZATION alone; only the writes take the workspace (its plan's caps).
+    const only = { organizationId: org.organizationId };
+    const companyId = companyName === '' ? null : await this.companyNamed(org, actorId, companyName);
+    const contactId = await this.writes.createContact(org, actorId, { name: draft.name, details, companyId });
+    const entry = await this.entry(only, { contactId, companyId });
+    if (!entry) throw crmRefusal('not_found');
+    return entry;
+  }
+
+  // ── internals ─────────────────────────────────────────────────────────────
+
+  /** A live company of exactly this name (case and spacing aside), or a new one. */
+  private async companyNamed(org: CrmOrg & { workspaceId: string }, actorId: string, name: string): Promise<string> {
+    const prepared = prepareCrmName(name);
+    if ('refused' in prepared) throw crmRefusal('invalid_name');
+    const key = crmNameKey(prepared.name);
+    const rows = await this.prisma.crmCompany.findMany({
+      where: { organizationId: org.organizationId, archivedAt: null, AND: [{ nameKey: { startsWith: key } }] },
+      orderBy: CRM_NAME_ORDER,
+      take: 20,
+    });
+    const same = rows.find((row) => row.nameKey === key);
+    if (same) return same.id;
+    return this.writes.createCompany(org, actorId, { name: prepared.name });
+  }
+
+  /** Each contact's name, whether archived, and every live entry with its details — four reads. */
+  private async load(
+    org: CrmOrg,
+    ids: readonly string[],
+  ): Promise<Map<string, { name: string; archived: boolean; entries: readonly CrmDirectoryEntry[] }>> {
+    const [contacts, links] = await Promise.all([
+      this.reads.contactsById(org, ids),
+      this.prisma.crmCompanyContact.findMany({ where: { ...org, contactId: { in: [...ids] }, archivedAt: null } }),
+    ]);
+    const [companies, details] = await Promise.all([
+      this.reads.companiesById(
+        org,
+        links.map((link) => link.companyId),
+      ),
+      this.prisma.crmDetail.findMany({
+        where: {
+          ...org,
+          archivedAt: null,
+          OR: [{ contactId: { in: [...ids] } }, { companyContactId: { in: links.map((link) => link.id) } }],
+        },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      }),
+    ]);
+    const result = new Map<string, { name: string; archived: boolean; entries: readonly CrmDirectoryEntry[] }>();
+    for (const id of ids) {
+      const contact = contacts.get(id);
+      if (!contact) continue;
+      const personal = details.filter((detail) => detail.contactId === id).map(directoryDetail);
+      const relationships = links
+        .filter((link) => link.contactId === id)
+        .flatMap((link) => {
+          const company = companies.get(link.companyId);
+          if (!company || company.archivedAt !== null) return [];
+          const own = details.filter((detail) => detail.companyContactId === link.id).map(directoryDetail);
+          return [
+            {
+              companyContactId: link.id,
+              companyId: company.id,
+              companyName: company.name,
+              title: link.title,
+              details: own,
+            },
+          ];
+        });
+      const entries = crmPickEntries(contact, personal, relationships).map((entry): CrmDirectoryEntry => {
+        const own = entry.companyContactId
+          ? (relationships.find((r) => r.companyContactId === entry.companyContactId)?.details ?? [])
+          : null;
+        return { ...entry, details: crmEntryDetails(personal, own) };
+      });
+      result.set(id, { name: contact.name, archived: contact.archivedAt !== null, entries });
+    }
+    return result;
+  }
+}
+
+function directoryDetail(row: CrmDetailRow): CrmDirectoryDetail {
+  return { id: row.id, kind: row.kind, value: row.value, label: row.label, primary: row.primary };
+}

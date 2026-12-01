@@ -90,21 +90,22 @@ export class PosOrderService {
    * cart, not an order the store is waiting on. Listing it made every item
    * tried at the till a "pending order" (the operator, 2026-10-03).
    *
-   * `search` narrows by order number, customer name or label; `customerId` to
-   * one recorded customer's orders (their history, D5). Only a LINKED order
-   * is theirs: a walk-in who typed the same name is somebody else.
+   * `search` narrows by order number, customer name (as it was when the order
+   * was linked) or label; `crmContactId` to one CRM contact's orders here
+   * (their history, D5, #252) — personal and at every company. Only a LINKED
+   * order is theirs: a walk-in who typed the same name is somebody else.
    */
   async list(
     scope: InScope,
     tab: PosOrderTab,
     search: string,
     days: PosOrderDays | null = null,
-    customerId: string | null = null,
+    crmContactId: string | null = null,
   ): Promise<PosOrderListEntry[]> {
     const where = this.whereFor(scope, tab, days ? await this.rangeOf(scope, days) : null);
     // A list that already spends its OR (`all`: the day's four moments, or "not an unheld cart") is searched in memory below.
     const ownOr = where.OR !== undefined;
-    if (customerId) where.customerId = customerId;
+    if (crmContactId) where.crmContactId = crmContactId;
     const term = search.trim();
     if (term) {
       const match = { contains: escapeLikePattern(term), mode: 'insensitive' as const };

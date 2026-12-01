@@ -50,6 +50,7 @@ import {
   UNAVAILABLE_TEXT_CLASS,
   UnavailableBadge,
 } from './controls.js';
+import { CustomerText } from './customer-text.js';
 import {
   CustomerDialog,
   DiscountDialog,
@@ -1026,12 +1027,8 @@ function Cart({
         onClick={() => onDialog({ kind: 'customer' })}
       >
         <User aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-        {order?.customerName ? (
-          <span className="min-w-0 truncate">
-            {order.customerName}
-            {order.customerContact ? <span className="text-muted-foreground"> · {order.customerContact}</span> : null}
-            {order.customerId ? null : <span className="ml-1 text-xs text-muted-foreground">(walk-in)</span>}
-          </span>
+        {order ? (
+          <CustomerText order={order} empty="Walk-in — add a customer" tagWalkIn />
         ) : (
           <span className="text-muted-foreground">Walk-in — add a customer</span>
         )}

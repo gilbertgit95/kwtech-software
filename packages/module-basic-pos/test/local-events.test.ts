@@ -58,7 +58,7 @@ describe('announcePosWrite / onPosWrite', () => {
       throw new Error('broken screen');
     });
     const stop = onPosWrite(SCOPE, (event) => heard.push(event));
-    announcePosWrite(SCOPE, 'savePosCustomer', null);
+    announcePosWrite(SCOPE, 'addPosContact', null);
     stopBroken();
     stop();
     warn.mockRestore();

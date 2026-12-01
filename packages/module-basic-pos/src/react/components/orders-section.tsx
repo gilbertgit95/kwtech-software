@@ -27,6 +27,7 @@ import { METHOD_LABELS } from '../view/receipt.js';
 import { periodText } from '../view/reports.js';
 import { lineLabel } from '../view/till.js';
 import { buttonClass, Field, INPUT_CLASS, Modal } from './controls.js';
+import { CustomerText } from './customer-text.js';
 import { TextDialog } from './dialogs.js';
 import { Alert, Empty, RowButton, StatusChip, Tabs } from './layout.js';
 import { PaymentDialog } from './payment-dialog.js';
@@ -232,7 +233,7 @@ export function OrderDetail({
 }) {
   const { client, scope, timeZone } = state;
   const load = useCallback(() => client.order(scope, orderId), [client, scope, orderId]);
-  const detail = usePosData(scope, load, ['order'], 'Could not load this order.');
+  const detail = usePosData(scope, load, ['order', 'customers'], 'Could not load this order.');
   const [dialog, setDialog] = useState<Pending>({ kind: 'none' });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -299,14 +300,7 @@ export function OrderDetail({
       {detail.error ? <Alert message={`${detail.error} This may not be the order as it is now.`} /> : null}
 
       <p className="text-sm">
-        {order.customerName ? (
-          <>
-            <span className="font-medium">{order.customerName}</span>
-            {order.customerContact ? <span className="text-muted-foreground"> · {order.customerContact}</span> : null}
-          </>
-        ) : (
-          <span className="text-muted-foreground">Walk-in</span>
-        )}
+        <CustomerText order={order} empty="Walk-in" strong className="inline-flex" />
         {order.orderTypeName ? <span className="text-muted-foreground"> · {order.orderTypeName}</span> : null}
         {order.label ? <span className="text-muted-foreground"> · Reference: {order.label}</span> : null}
       </p>

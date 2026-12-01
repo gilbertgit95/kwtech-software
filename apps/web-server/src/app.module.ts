@@ -33,6 +33,7 @@ import {
 } from '@kwtech/module-basic-inventory/server';
 import {
   POS_ACCESS_CHECK,
+  POS_CONTACT_DIRECTORY,
   POS_LIMIT_CHECKER,
   POS_MEMBER_DIRECTORY,
   POS_PUBSUB,
@@ -62,7 +63,14 @@ import {
   ChatPresenceService,
   chatServerModule,
 } from '@kwtech/module-chat/server';
-import { CRM_LIMIT_CHECKER, CRM_PEOPLE_DIRECTORY, CRM_PUBSUB, crmServerModule } from '@kwtech/module-crm/server';
+import {
+  CRM_CHANGE_LISTENER,
+  CRM_LIMIT_CHECKER,
+  CRM_PEOPLE_DIRECTORY,
+  CRM_PUBSUB,
+  CrmDirectoryService,
+  crmServerModule,
+} from '@kwtech/module-crm/server';
 import {
   createFolderFileStore,
   FILE_LIMIT_CHECKER,
@@ -170,6 +178,7 @@ import { ChatPlatformAdmin } from './chat/platform-admin.js';
 import { ChatUserDirectory } from './chat/user-directory.js';
 import { env } from './config/env.js';
 import { LOCAL_NETWORK_CERTIFICATE_PATH } from './config/local-network.js';
+import { CrmToAppsChangeListener } from './crm/change-listener.js';
 import { CrmPeopleDirectoryAdapter } from './crm/people-directory.js';
 import { FileMemberDirectoryAdapter } from './file/member-directory.js';
 import { FileNotifierAdapter } from './file/notifier.js';
@@ -191,6 +200,7 @@ import { PlatformBillingPlansAdapter } from './platform-billing/plans.js';
 import { SubscriptionAuditToBilling } from './platform-billing/subscription-audit.js';
 import { PlatformBillingSubscriptionsAdapter } from './platform-billing/subscriptions.js';
 import { PosKeyAccess } from './pos/access-check.js';
+import { PosCrmContactDirectory } from './pos/contact-directory.js';
 import { PosMemberDirectoryAdapter } from './pos/member-directory.js';
 import { PosWorkspaceTimeZoneAdapter } from './pos/workspace-time-zone.js';
 import {
@@ -479,6 +489,47 @@ const NOTIFICATION_SERVER_MODULE: ServerModuleDescriptor = notificationServerMod
 });
 
 /**
+ * The CRM — a workspace sub-app whose records are the ORGANIZATION's (#250,
+ * PLAN §13 2026-12-01): contacts, companies, who works where, and their
+ * phones, e-mails and addresses. Its one port that reads another module's
+ * table is names for the change log. The adapters are in ./crm/.
+ *
+ * HOISTED out of `SERVER_MODULES`, as the POS is, because the POS imports
+ * this same Nest module object for its customer picker (`CrmDirectoryService`,
+ * #252): Nest dedupes by reference, and a second `crmServerModule()` would be
+ * a second CRM. The books, booking and stock join it in their own stages.
+ */
+const CRM_SERVER_MODULE: ServerModuleDescriptor = crmServerModule({
+  prismaProvider: crmPrismaProvider,
+  prismaWriteProvider: crmWritePrismaProvider,
+
+  // The organization's caps on contacts and companies, from the plan. Omitted, the declared defaults.
+  limitCheckerProvider: { provide: CRM_LIMIT_CHECKER, useExisting: PermissionsLimitChecker },
+
+  peopleDirectoryProvider: {
+    provide: CRM_PEOPLE_DIRECTORY,
+    inject: [PrismaService],
+    useFactory: (prisma: PrismaService) => new CrmPeopleDirectoryAdapter(prisma),
+  },
+
+  /*
+   * A CRM change reaches the other apps' open screens (#252): relayed as each
+   * app's own event, found late (`crm/change-listener.ts`) — the POS imports
+   * this module, so this module cannot import the POS's.
+   */
+  changeListenerProvider: {
+    provide: CRM_CHANGE_LISTENER,
+    inject: [ModuleRef],
+    useFactory: (moduleRef: ModuleRef) => new CrmToAppsChangeListener(moduleRef),
+  },
+
+  resolveActorId: (request: unknown) => resolvePrincipal(request)?.userId,
+
+  // ⚠ THE SAME ENGINE every module publishes into; a second one is a silent address book.
+  pubsubProvider: { provide: CRM_PUBSUB, useValue: realtimePubSub() },
+});
+
+/**
  * The point of sale — a workspace sub-app. Its ports read other modules'
  * tables: grants (costs in an answer, fixed discounts kept on an edit) and
  * names for "by staff". The adapters are in ./pos/.
@@ -529,6 +580,19 @@ const POS_SERVER_MODULE: ServerModuleDescriptor = posServerModule({
     provide: POS_STOCK_LEVELS,
     inject: [ModuleRef],
     useFactory: (moduleRef: ModuleRef) => new PosStockBridge(moduleRef),
+  },
+
+  /*
+   * The till's customers are the organization's CRM contacts (#252), read
+   * through the CRM's own directory (`pos/contact-directory.ts`). ⚠ The CRM's
+   * module instance, imported: Nest dedupes by reference, so this is the one
+   * CRM. Without it, walk-ins only.
+   */
+  imports: [CRM_SERVER_MODULE.nestModule],
+  contactDirectoryProvider: {
+    provide: POS_CONTACT_DIRECTORY,
+    inject: [CrmDirectoryService],
+    useFactory: (crm: CrmDirectoryService) => new PosCrmContactDirectory(crm),
   },
 
   resolveActorId: (request: unknown) => resolvePrincipal(request)?.userId,
@@ -813,31 +877,6 @@ const DECLARING_MODULES: readonly ServerModuleDescriptor[] = [
   }),
 
   /*
-   * The CRM — a workspace sub-app whose records are the ORGANIZATION's (#250,
-   * PLAN §13 2026-12-01): contacts, companies, who works where, and their
-   * phones, e-mails and addresses. Its one port that reads another module's
-   * table is names for the change log. The adapter is in ./crm/.
-   */
-  crmServerModule({
-    prismaProvider: crmPrismaProvider,
-    prismaWriteProvider: crmWritePrismaProvider,
-
-    // The organization's caps on contacts and companies, from the plan. Omitted, the declared defaults.
-    limitCheckerProvider: { provide: CRM_LIMIT_CHECKER, useExisting: PermissionsLimitChecker },
-
-    peopleDirectoryProvider: {
-      provide: CRM_PEOPLE_DIRECTORY,
-      inject: [PrismaService],
-      useFactory: (prisma: PrismaService) => new CrmPeopleDirectoryAdapter(prisma),
-    },
-
-    resolveActorId: (request: unknown) => resolvePrincipal(request)?.userId,
-
-    // ⚠ THE SAME ENGINE every module publishes into; a second one is a silent address book.
-    pubsubProvider: { provide: CRM_PUBSUB, useValue: realtimePubSub() },
-  }),
-
-  /*
    * The print studio — a workspace sub-app. Layouts, calibration profiles and
    * a print history; photos and results never reach this server. Its ports
    * read another module's tables: grants for `studio:manage_all`, `auth_user`
@@ -953,6 +992,7 @@ const DECLARING_MODULES: readonly ServerModuleDescriptor[] = [
     pubsubProvider: { provide: FILE_PUBSUB, useValue: realtimePubSub() },
   }),
 
+  CRM_SERVER_MODULE,
   POS_SERVER_MODULE,
 
   /*

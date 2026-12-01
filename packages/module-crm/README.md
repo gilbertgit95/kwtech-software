@@ -45,6 +45,7 @@ crmServerModule({
   limitCheckerProvider,                      // CRM_LIMIT_CHECKER
   peopleDirectoryProvider,                   // CRM_PEOPLE_DIRECTORY
   pubsubProvider,                            // CRM_PUBSUB
+  changeListenerProvider,                    // CRM_CHANGE_LISTENER
   resolveActorId,
 })
 ```
@@ -54,6 +55,36 @@ crmServerModule({
 | `CRM_LIMIT_CHECKER` | the declared default caps (200 contacts, 50 companies), never unlimited |
 | `CRM_PEOPLE_DIRECTORY` | the change log says "A member" instead of a name |
 | `CRM_PUBSUB` | not live: other people's changes show on reload |
+| `CRM_CHANGE_LISTENER` | the other apps show a rename on their next read, not at once |
+
+### Other apps pick contacts through `CrmDirectoryService` (#252)
+
+The module exports `CrmDirectoryService`: what the point of sale (and the
+books, booking and stock after it) see of the CRM. Each of those apps declares
+**its own** port with these shapes copied structurally (the POS's is
+`POS_CONTACT_DIRECTORY`), and the app's adapter maps one onto the other
+(`apps/web-server/src/pos/contact-directory.ts`). They never import this
+package; their resolvers are guarded by **their own** keys, so a cashier picks
+a customer with `pos:sell`, never a CRM key.
+
+| Method | Answers |
+|---|---|
+| `search(org, term)` | live contacts by name, company, phone or e-mail, each as a group of pick entries with their details |
+| `groups(org, ids)` | these contacts, in the order given (a picker's "recently used") |
+| `entry(org, { contactId, companyId })` | the one entry, if it can still be picked (contact, company and link live) |
+| `current(org, refs)` | what each reference reads as TODAY, in one batch; archived ones still answer, marked |
+| `duplicates(org, draft)` | possible duplicates of a quick add, live ones only, laid out like search results |
+| `add(scope, actor, draft)` | a new contact (at a company by name, existing or new), under the plan's caps and the throttle |
+
+⚠ Reads take the **organization alone**: CRM rows carry no workspace. Only
+`add` takes the workspace, for the caps of its plan. `crmChosenDetail` and
+`crmEntryDetails` (root) decide which number an entry and a linked record use.
+
+The CRM's module is **hoisted** in `app.module.ts` (`CRM_SERVER_MODULE`) and
+imported by the apps that read it. The CRM cannot import them back (a cycle),
+so `CRM_CHANGE_LISTENER` finds their publishers late (`crm/change-listener.ts`)
+and relays each change as their own event — the POS's `customers`, for the
+whole organization.
 
 ## Realtime
 
@@ -80,7 +111,7 @@ organization (`crmEventReaches`). Screens re-read on each event.
 
 `@kwtech/module-crm` is framework-free: `prepareCrmName`, `prepareCrmDetail`,
 `crmPhoneKey` (Philippine numbers folded: `+63 917…` = `0917…`),
-`planPrimary`, `crmPickEntries`, `crmNameLikeness`, `rankCrmDuplicates`,
+`planPrimary`, `crmPickEntries`, `crmChosenDetail`, `crmEntryDetails`, `crmNameLikeness`, `rankCrmDuplicates`,
 `crmNameHistory`, the refusal sentences, `CRM_OPERATIONS`.
 
 ## Rules

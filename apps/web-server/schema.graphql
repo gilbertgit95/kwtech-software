@@ -12,6 +12,13 @@ input AddCrmDetailInput {
   value: String!
 }
 
+input AddPosContactInput {
+  companyName: String
+  email: String
+  name: String!
+  phone: String
+}
+
 input AdjustStockInput {
   clientId: String!
   note: String
@@ -1037,6 +1044,7 @@ type Mutation {
   addBookingException(input: BookingExceptionInput!, organizationId: String!, workspaceId: String!): BookingException!
   addCrmDetail(input: AddCrmDetailInput!, organizationId: String!, workspaceId: String!): CrmDetail!
   addMember(organizationId: String!, userId: String!): PermissionWriteResult!
+  addPosContact(input: AddPosContactInput!, organizationId: String!, workspaceId: String!): PosContactEntry!
   addPosOrderLine(itemId: String!, orderId: String!, organizationId: String!, quantity: Int!, variantId: String, version: Int!, workspaceId: String!): PosOrder!
   addTaskChecklistItem(organizationId: String!, taskId: String!, text: String!, workspaceId: String!): Task!
   addTaskColumn(afterColumnId: String, boardId: String!, done: Boolean, name: String!, organizationId: String!, workspaceId: String!): TaskBoard!
@@ -1185,7 +1193,6 @@ type Mutation {
   saveMyAppHubLayout(layout: String!, organizationId: String!, workspaceId: String!): Boolean!
   savePosAlertTones(organizationId: String!, tones: String!, workspaceId: String!): PosSettings!
   savePosCategory(categoryId: String, name: String!, organizationId: String!, sortOrder: Int, workspaceId: String!): PosCategory!
-  savePosCustomer(input: SavePosCustomerInput!, organizationId: String!, workspaceId: String!): PosCustomer!
   savePosItem(input: SavePosItemInput!, organizationId: String!, workspaceId: String!): PosItem!
   savePosMyAlertTones(organizationId: String!, tones: String, workspaceId: String!): PosMyAlertTones!
   savePosOrderTypeOption(name: String!, orderTypeId: String, organizationId: String!, sortOrder: Int, workspaceId: String!): PosOrderTypeOption!
@@ -1227,11 +1234,10 @@ type Mutation {
   setPlatformBillingSettings(settings: PlatformBillingSettingsInput!): PlatformBillingSettings!
   setPosAvailability(available: Boolean!, itemIds: [String!]!, organizationId: String!, variantIds: [String!]!, workspaceId: String!): PosAvailabilityChange!
   setPosCategoryArchived(archived: Boolean!, categoryId: String!, organizationId: String!, workspaceId: String!): PosCategory!
-  setPosCustomerArchived(archived: Boolean!, customerId: String!, organizationId: String!, workspaceId: String!): PosCustomer!
   setPosDefaultOrderType(orderTypeId: String, organizationId: String!, workspaceId: String!): PosOrderTypeOption
   setPosItemArchived(archived: Boolean!, itemId: String!, organizationId: String!, workspaceId: String!): PosItem!
   setPosLineDiscount(discount: PosDiscountInput, lineId: String!, orderId: String!, organizationId: String!, version: Int!, workspaceId: String!): PosOrder!
-  setPosOrderCustomer(contact: String, customerId: String, name: String, orderId: String!, organizationId: String!, version: Int!, workspaceId: String!): PosOrder!
+  setPosOrderCustomer(contact: String, crmCompanyId: String, crmContactId: String, crmDetailId: String, name: String, orderId: String!, organizationId: String!, version: Int!, workspaceId: String!): PosOrder!
   setPosOrderDiscount(discount: PosDiscountInput, orderId: String!, organizationId: String!, version: Int!, workspaceId: String!): PosOrder!
   setPosOrderLabel(label: String, orderId: String!, organizationId: String!, version: Int!, workspaceId: String!): PosOrder!
   setPosOrderType(orderId: String!, orderTypeId: String, organizationId: String!, version: Int!, workspaceId: String!): PosOrder!
@@ -2208,19 +2214,49 @@ type PosCategory {
   sortOrder: Int!
 }
 
+type PosContactDetail {
+  id: String!
+  kind: String!
+  label: String!
+  primary: Boolean!
+  value: String!
+}
+
+type PosContactDuplicate {
+  contactId: String!
+  entries: [PosContactEntry!]!
+  name: String!
+  reasons: [String!]!
+}
+
+type PosContactEntry {
+  companyId: String
+  companyName: String
+  contactId: String!
+  contactName: String!
+  details: [PosContactDetail!]!
+  email: String
+  label: String!
+  phone: String
+  title: String!
+}
+
+type PosContactGroup {
+  contactId: String!
+  entries: [PosContactEntry!]!
+  name: String!
+}
+
 type PosCountAmount {
   amount: Float!
   count: Int!
 }
 
-type PosCustomer {
-  archivedAt: String
-  email: String
-  facebookUrl: String
-  id: String!
+type PosCustomerNow {
+  archived: Boolean!
+  companyName: String
+  contact: String
   name: String!
-  note: String
-  phone: String
 }
 
 type PosDiscount {
@@ -2277,9 +2313,15 @@ type PosOrder {
   changeSettlement: String
   createdAt: String!
   createdById: String!
+  crmCompanyId: String
+  crmContactId: String
+  crmDetailId: String
+  customerCompanyName: String
   customerContact: String
   customerId: String
   customerName: String
+  customerNow: PosCustomerNow
+  customerNowUnavailable: Boolean!
   discount: PosDiscount
   finalisedAt: String
   finalisedById: String
@@ -2335,7 +2377,11 @@ type PosOrderSummary {
   cancelReason: String
   changeOwed: Float!
   createdAt: String!
+  crmContactId: String
+  customerCompanyName: String
   customerName: String
+  customerNow: PosCustomerNow
+  customerNowUnavailable: Boolean!
   finalisedAt: String
   finalisedById: String
   id: String!
@@ -2361,6 +2407,8 @@ type PosOrderTypeOption {
 type PosOwed {
   amount: Float!
   customerName: String
+  customerNow: PosCustomerNow
+  customerNowUnavailable: Boolean!
   number: Int
   orderId: String!
   since: String!
@@ -2766,11 +2814,11 @@ type Query {
   platformBillingSettings: PlatformBillingSettings!
   platformBillingStatement(from: String!, organizationId: String!, to: String!): PlatformBillingStatement!
   posCatalogue(includeArchived: Boolean, organizationId: String!, workspaceId: String!): PosCatalogue!
-  posCustomer(customerId: String!, organizationId: String!, workspaceId: String!): PosCustomer
-  posCustomers(includeArchived: Boolean, organizationId: String!, search: String, workspaceId: String!): [PosCustomer!]!
+  posContactDuplicates(input: AddPosContactInput!, organizationId: String!, workspaceId: String!): [PosContactDuplicate!]!
+  posContacts(organizationId: String!, search: String, workspaceId: String!): [PosContactGroup!]!
   posMyAlertTones(organizationId: String!, workspaceId: String!): PosMyAlertTones!
   posOrder(orderId: String!, organizationId: String!, workspaceId: String!): PosOrder
-  posOrders(customerId: String, fromDay: String, organizationId: String!, search: String, tab: String!, toDay: String, workspaceId: String!): [PosOrderSummary!]!
+  posOrders(crmContactId: String, fromDay: String, organizationId: String!, search: String, tab: String!, toDay: String, workspaceId: String!): [PosOrderSummary!]!
   posRanks(organizationId: String!, workspaceId: String!): PosRanks!
   posReport(fromDay: String!, organizationId: String!, toDay: String!, workspaceId: String!): PosReport!
   posSettings(organizationId: String!, workspaceId: String!): PosSettings!
@@ -3032,15 +3080,6 @@ input SaveBooksInvestorInput {
   investorId: String
   name: String!
   note: String
-}
-
-input SavePosCustomerInput {
-  email: String
-  facebookUrl: String
-  id: String
-  name: String!
-  note: String
-  phone: String
 }
 
 input SavePosItemInput {

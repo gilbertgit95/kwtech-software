@@ -39,10 +39,14 @@ describe('the till’s events (#50)', () => {
   });
 
   it('a burst is one set of reads', () => {
-    expect(tillRereads(new Set(['order', 'settings', 'customers']))).toEqual({
+    expect(tillRereads(new Set(['order', 'settings']))).toEqual({
       ...nothing,
       settings: true,
       pending: true,
     });
+  });
+
+  it('a customer renamed in the CRM re-reads the pending list AND the order on the till (#252)', () => {
+    expect(tillRereads(new Set(['customers']))).toEqual({ ...nothing, pending: true, order: true });
   });
 });

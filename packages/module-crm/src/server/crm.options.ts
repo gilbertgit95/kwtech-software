@@ -13,6 +13,8 @@ export interface CrmModuleOptions {
   peopleDirectoryProvider?: unknown;
   /** A `CrmPubSub`. ⚠ Omitted: not live. Bind the app's one engine. */
   pubsubProvider?: unknown;
+  /** A `CrmChangeListener`. Omitted: other apps see a rename on their next read, not at once. */
+  changeListenerProvider?: unknown;
 
   /** Modules the host wants visible inside this one's injector. */
   imports?: unknown[];

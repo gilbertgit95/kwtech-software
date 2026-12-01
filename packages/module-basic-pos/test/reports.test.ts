@@ -21,6 +21,7 @@ function order(overrides: Partial<PosReportOrder> & Pick<PosReportOrder, 'id'>):
     number: 1,
     status: 'paid',
     customerName: null,
+    customer: null,
     gross: 0,
     lineDiscounts: 0,
     orderDiscount: 0,

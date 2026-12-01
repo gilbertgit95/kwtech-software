@@ -1,4 +1,5 @@
 import type { PosOrderView } from '../pos-client.js';
+import { posCustomerLabel, posCustomerShown } from './customer.js';
 import { formatPercent, formatPeso } from './money.js';
 import { lineLabel } from './till.js';
 
@@ -78,8 +79,10 @@ export function receiptHtml(
   const reference = order.label ? `<p class="ref">Order ref: ${escapeHtml(order.label)}</p>` : '';
   // How it was served ("Dine-in"), as copied onto the order when set: a renamed type never changes a receipt.
   const orderType = order.orderTypeName ? `<p class="ref">${escapeHtml(order.orderTypeName)}</p>` : '';
-  const customer = order.customerName
-    ? `<p>${escapeHtml(order.customerName)}${order.customerContact ? ` · ${escapeHtml(order.customerContact)}` : ''}</p>`
+  // The customer as the CRM has them TODAY (#252): a reprint after a rename shows the new name.
+  const shown = posCustomerShown(order);
+  const customer = shown.name
+    ? `<p>${escapeHtml(posCustomerLabel(shown.name, shown.company))}${shown.contact ? ` · ${escapeHtml(shown.contact)}` : ''}</p>`
     : '';
   const reprint =
     options.reprintedAt && !summary

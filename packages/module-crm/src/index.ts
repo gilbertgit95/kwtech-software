@@ -7,6 +7,7 @@
  */
 
 export * from './domain/details.js';
+export * from './domain/directory.js';
 export * from './domain/duplicates.js';
 export * from './domain/entries.js';
 export * from './domain/events.js';

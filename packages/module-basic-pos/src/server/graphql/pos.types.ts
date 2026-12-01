@@ -171,29 +171,112 @@ export class PosRanksType {
   variants!: PosRankType[];
 }
 
-@ObjectType('PosCustomer')
-export class PosCustomerType {
+// ── customers: the CRM's contacts (#252) ────────────────────────────────────
+
+@ObjectType('PosContactDetail')
+export class PosContactDetailType {
   @Field()
   id!: string;
 
+  /** `mobile`, `telephone`, `email`, `address`, `facebook`, `messenger`, `instagram`, `whatsapp`, `viber` or `telegram`. */
   @Field()
-  name!: string;
+  kind!: string;
 
+  @Field()
+  value!: string;
+
+  /** "Home", "Office" — or empty. */
+  @Field()
+  label!: string;
+
+  @Field()
+  primary!: boolean;
+}
+
+/** One way to pick a contact: "Mark (Personal)", or "Mark (Company A)" with `companyId`. */
+@ObjectType('PosContactEntry')
+export class PosContactEntryType {
+  @Field()
+  contactId!: string;
+
+  @Field()
+  contactName!: string;
+
+  /** Null: the contact as themselves. */
+  @Field(() => String, { nullable: true })
+  companyId!: string | null;
+
+  @Field(() => String, { nullable: true })
+  companyName!: string | null;
+
+  /** Their title at the company, or empty. */
+  @Field()
+  title!: string;
+
+  /** "Mark (Personal)", "Mark (Company A)". */
+  @Field()
+  label!: string;
+
+  /** What tells two entries apart in a list. */
   @Field(() => String, { nullable: true })
   phone!: string | null;
 
   @Field(() => String, { nullable: true })
   email!: string | null;
 
-  /** Always an https Facebook or Messenger address, so the screen may draw it as a link. */
-  @Field(() => String, { nullable: true })
-  facebookUrl!: string | null;
+  @Field(() => [PosContactDetailType])
+  details!: PosContactDetailType[];
+}
+
+@ObjectType('PosContactGroup')
+export class PosContactGroupType {
+  @Field()
+  contactId!: string;
+
+  @Field()
+  name!: string;
+
+  @Field(() => [PosContactEntryType])
+  entries!: PosContactEntryType[];
+}
+
+/** A possible duplicate of a quick add. */
+@ObjectType('PosContactDuplicate')
+export class PosContactDuplicateType {
+  @Field()
+  contactId!: string;
+
+  @Field()
+  name!: string;
+
+  /** `same_name`, `similar_name`, `same_phone`, `same_email`, `same_detail`. */
+  @Field(() => [String])
+  reasons!: string[];
+
+  @Field(() => [PosContactEntryType])
+  entries!: PosContactEntryType[];
+}
+
+/**
+ * What a linked order's customer reads as TODAY in the CRM. The order's own
+ * `customerName`, `customerCompanyName` and `customerContact` are the values
+ * at the time.
+ */
+@ObjectType('PosCustomerNow')
+export class PosCustomerNowType {
+  @Field()
+  name!: string;
 
   @Field(() => String, { nullable: true })
-  note!: string | null;
+  companyName!: string | null;
 
+  /** The picked phone or e-mail, else the entry's primary one. */
   @Field(() => String, { nullable: true })
-  archivedAt!: string | null;
+  contact!: string | null;
+
+  /** The contact, their company or the link was archived in the CRM since. */
+  @Field()
+  archived!: boolean;
 }
 
 @ObjectType('PosSettings')
@@ -304,12 +387,9 @@ export class SavePosItemInputType {
   variants?: SavePosVariantInputType[] | null;
 }
 
-@InputType('SavePosCustomerInput')
-export class SavePosCustomerInputType {
-  /** Omitted: a new customer. */
-  @Field(() => String, { nullable: true })
-  id?: string | null;
-
+/** A quick add from the till's customer picker. Only the name is needed. */
+@InputType('AddPosContactInput')
+export class AddPosContactInputType {
   @Field()
   name!: string;
 
@@ -319,11 +399,9 @@ export class SavePosCustomerInputType {
   @Field(() => String, { nullable: true })
   email?: string | null;
 
+  /** "Mark (Company A)": an existing company by name, or a new one. Blank: personal. */
   @Field(() => String, { nullable: true })
-  facebookUrl?: string | null;
-
-  @Field(() => String, { nullable: true })
-  note?: string | null;
+  companyName?: string | null;
 }
 
 // ── orders ──────────────────────────────────────────────────────────────────
@@ -459,15 +537,41 @@ export class PosOrderType {
   @Field(() => String, { nullable: true })
   orderTypeName!: string | null;
 
+  /** ⚠ Legacy (before #252): the POS's own customer list. Null on every new order. */
   @Field(() => String, { nullable: true })
   customerId!: string | null;
 
-  /** The copy on the receipt — for a walk-in, the free text, or null. */
+  /** The CRM contact (#252), null for a walk-in. */
+  @Field(() => String, { nullable: true })
+  crmContactId!: string | null;
+
+  /** The company, when picked as "Mark (Company A)". */
+  @Field(() => String, { nullable: true })
+  crmCompanyId!: string | null;
+
+  /** The exact phone or e-mail picked. */
+  @Field(() => String, { nullable: true })
+  crmDetailId!: string | null;
+
+  /** AT THE TIME: the contact's name when linked — or a walk-in's free text, or null. */
   @Field(() => String, { nullable: true })
   customerName!: string | null;
 
+  /** AT THE TIME: the company's name when linked. */
+  @Field(() => String, { nullable: true })
+  customerCompanyName!: string | null;
+
+  /** AT THE TIME: the picked phone or e-mail — or a walk-in's typed contact. */
   @Field(() => String, { nullable: true })
   customerContact!: string | null;
+
+  /** TODAY, from the CRM. Null for a walk-in, and when the CRM cannot be reached. */
+  @Field(() => PosCustomerNowType, { nullable: true })
+  customerNow!: PosCustomerNowType | null;
+
+  /** A linked order whose customer the CRM could not be asked about: show the values at the time, saying so. */
+  @Field()
+  customerNowUnavailable!: boolean;
 
   @Field(() => [PosOrderLineType])
   lines!: PosOrderLineType[];
@@ -581,7 +685,21 @@ export class PosOrderSummaryType {
   orderTypeName!: string | null;
 
   @Field(() => String, { nullable: true })
+  crmContactId!: string | null;
+
+  /** At the time — see `PosOrder.customerName`. */
+  @Field(() => String, { nullable: true })
   customerName!: string | null;
+
+  @Field(() => String, { nullable: true })
+  customerCompanyName!: string | null;
+
+  /** Today — see `PosOrder.customerNow`. */
+  @Field(() => PosCustomerNowType, { nullable: true })
+  customerNow!: PosCustomerNowType | null;
+
+  @Field()
+  customerNowUnavailable!: boolean;
 
   @Field(() => Int)
   itemCount!: number;
@@ -845,8 +963,16 @@ export class PosOwedType {
   @Field(() => Int, { nullable: true })
   number!: number | null;
 
+  /** At the time — see `PosOrder.customerName`. */
   @Field(() => String, { nullable: true })
   customerName!: string | null;
+
+  /** Today — see `PosOrder.customerNow`. */
+  @Field(() => PosCustomerNowType, { nullable: true })
+  customerNow!: PosCustomerNowType | null;
+
+  @Field()
+  customerNowUnavailable!: boolean;
 
   @Field(() => Float)
   amount!: number;

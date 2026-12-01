@@ -80,8 +80,12 @@ export const POS_FEATURE_REGISTRY: readonly FeatureContribution[] = [
       op('Query.posStockLevels'),
       /* Ranks, never counts (issue #47): every sell view sorts by them. */
       op('Query.posRanks'),
-      op('Query.posCustomers'),
-      op('Query.posCustomer'),
+      /*
+       * Customers are the organization's CRM contacts (#252). Reading them for
+       * the picker and the Customers section is part of using the till: the
+       * POS's own key, never a CRM one (#250, Permissions).
+       */
+      op('Query.posContacts'),
       /* Every till reads the keymap and time zone; only `manage_settings` writes them. */
       op('Query.posSettings'),
       op('Query.posOrders'),
@@ -99,7 +103,7 @@ export const POS_FEATURE_REGISTRY: readonly FeatureContribution[] = [
     module: 'pos',
     level: 'workspace',
     label: 'Take orders',
-    description: 'Ring up orders at the listed price, hold, resume and edit them, and record customers.',
+    description: 'Ring up orders at the listed price, hold, resume and edit them, and pick or add their customers.',
     tags: ['pos'],
     bindings: [
       op('Mutation.createPosOrder'),
@@ -116,9 +120,9 @@ export const POS_FEATURE_REGISTRY: readonly FeatureContribution[] = [
       op('Mutation.setPosOrderLabel'),
       op('Mutation.setPosOrderType'),
       op('Mutation.holdPosOrder'),
-      /* Customers are created where they are met: at the till (D5). */
-      op('Mutation.savePosCustomer'),
-      op('Mutation.setPosCustomerArchived'),
+      /* Customers are added where they are met: at the till (D5) — into the CRM, capped and throttled there. */
+      op('Query.posContactDuplicates'),
+      op('Mutation.addPosContact'),
     ],
   },
   {

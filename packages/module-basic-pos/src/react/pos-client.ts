@@ -77,15 +77,59 @@ export interface PosCatalogueView {
   costsVisible: boolean;
 }
 
-export interface PosCustomerView {
+/** One way a CRM contact can be reached (#252). The same shape as web-ui's `ContactPickerDetail`. */
+export interface PosContactDetailView {
   id: string;
-  name: string;
+  kind: string;
+  value: string;
+  label: string;
+  primary: boolean;
+}
+
+/** One way to pick a CRM contact: "Mark (Personal)", "Mark (Company A)". The same shape as `ContactPickerEntry`. */
+export interface PosContactEntryView {
+  contactId: string;
+  contactName: string;
+  companyId: string | null;
+  companyName: string | null;
+  title: string;
+  label: string;
   phone: string | null;
   email: string | null;
-  /** Always an https Facebook or Messenger address (the server's `preparePosFacebookUrl`). */
-  facebookUrl: string | null;
-  note: string | null;
-  archivedAt: string | null;
+  details: PosContactDetailView[];
+}
+
+export interface PosContactGroupView {
+  contactId: string;
+  name: string;
+  entries: PosContactEntryView[];
+}
+
+export interface PosContactDuplicateView extends PosContactGroupView {
+  reasons: string[];
+}
+
+export interface PosContactDraftView {
+  name: string;
+  phone?: string | null;
+  email?: string | null;
+  companyName?: string | null;
+}
+
+/** What a linked order's customer reads as TODAY in the CRM. */
+export interface PosCustomerNowView {
+  name: string;
+  companyName: string | null;
+  contact: string | null;
+  archived: boolean;
+}
+
+/** Who an order is for: the values at the time, and today's when it is linked (#252). */
+export interface PosCustomerFieldsView {
+  customerName: string | null;
+  customerCompanyName: string | null;
+  customerNow: PosCustomerNowView | null;
+  customerNowUnavailable: boolean;
 }
 
 export interface PosSettingsView {
@@ -157,9 +201,18 @@ export interface PosOrderView {
   /** How it is served: the type's id, and its name as copied when set. */
   orderTypeId: string | null;
   orderTypeName: string | null;
+  /** ⚠ Legacy (before #252). */
   customerId: string | null;
+  crmContactId: string | null;
+  crmCompanyId: string | null;
+  crmDetailId: string | null;
+  /** At the time: the contact's name when linked, or a walk-in's typed name. */
   customerName: string | null;
+  customerCompanyName: string | null;
   customerContact: string | null;
+  /** Today, from the CRM; null for a walk-in or when it cannot be reached. */
+  customerNow: PosCustomerNowView | null;
+  customerNowUnavailable: boolean;
   lines: PosOrderLineView[];
   gross: number;
   lineDiscounts: number;
@@ -199,7 +252,11 @@ export interface PosOrderSummaryView {
   number: number | null;
   label: string | null;
   orderTypeName: string | null;
+  crmContactId: string | null;
   customerName: string | null;
+  customerCompanyName: string | null;
+  customerNow: PosCustomerNowView | null;
+  customerNowUnavailable: boolean;
   itemCount: number;
   total: number;
   changeOwed: number;
@@ -249,6 +306,8 @@ export interface PosOwedView {
   orderId: string;
   number: number | null;
   customerName: string | null;
+  customerNow: PosCustomerNowView | null;
+  customerNowUnavailable: boolean;
   amount: number;
   since: string;
 }
@@ -393,20 +452,10 @@ export interface PosClient {
     archived: boolean,
   ): Promise<PosOrderTypeOptionView>;
   setDefaultOrderType(scope: PosScopeView, orderTypeId: string | null): Promise<PosOrderTypeOptionView | null>;
-  customers(scope: PosScopeView, search: string, includeArchived?: boolean): Promise<PosCustomerView[]>;
-  customer(scope: PosScopeView, customerId: string): Promise<PosCustomerView | null>;
-  saveCustomer(
-    scope: PosScopeView,
-    input: {
-      id?: string | null;
-      name: string;
-      phone?: string | null;
-      email?: string | null;
-      facebookUrl?: string | null;
-      note?: string | null;
-    },
-  ): Promise<PosCustomerView>;
-  setCustomerArchived(scope: PosScopeView, customerId: string, archived: boolean): Promise<PosCustomerView>;
+  /** CRM contacts for the picker (#252); '' answers the ones used here lately. */
+  contacts(scope: PosScopeView, search: string): Promise<PosContactGroupView[]>;
+  contactDuplicates(scope: PosScopeView, draft: PosContactDraftView): Promise<PosContactDuplicateView[]>;
+  addContact(scope: PosScopeView, draft: PosContactDraftView): Promise<PosContactEntryView>;
   settings(scope: PosScopeView): Promise<PosSettingsView>;
   saveSettings(scope: PosScopeView, keymap: string | null): Promise<PosSettingsView>;
   /** The store's setup from Excel (issue #35): typed rows, planned again and written in one transaction. */
@@ -429,7 +478,7 @@ export interface PosClient {
     scope: PosScopeView,
     tab: string,
     search?: string | null,
-    customerId?: string | null,
+    crmContactId?: string | null,
     days?: { fromDay: string; toDay: string } | null,
   ): Promise<PosOrderSummaryView[]>;
   order(scope: PosScopeView, orderId: string): Promise<PosOrderView | null>;
@@ -449,11 +498,7 @@ export interface PosClient {
   ): Promise<PosOrderView>;
   removeLine(scope: PosScopeView, order: PosOrderRefView, lineId: string): Promise<PosOrderView>;
   refreshLine(scope: PosScopeView, order: PosOrderRefView, lineId: string): Promise<PosOrderView>;
-  setCustomer(
-    scope: PosScopeView,
-    order: PosOrderRefView,
-    input: { customerId?: string | null; name?: string | null; contact?: string | null },
-  ): Promise<PosOrderView>;
+  setCustomer(scope: PosScopeView, order: PosOrderRefView, input: PosCustomerInput): Promise<PosOrderView>;
   setLabel(scope: PosScopeView, order: PosOrderRefView, label: string | null): Promise<PosOrderView>;
   /** How the order is served; `null` clears it. */
   setOrderType(scope: PosScopeView, order: PosOrderRefView, orderTypeId: string | null): Promise<PosOrderView>;
@@ -546,11 +591,9 @@ export function createPosClient(options: { graphqlPath?: string } = {}): PosClie
     setOrderTypeOptionArchived: (scope, orderTypeId, archived) =>
       call('setPosOrderTypeOptionArchived', scope, { orderTypeId, archived }),
     setDefaultOrderType: (scope, orderTypeId) => call('setPosDefaultOrderType', scope, { orderTypeId }),
-    customers: (scope, search, includeArchived = false) => call('posCustomers', scope, { search, includeArchived }),
-    customer: (scope, customerId) => call('posCustomer', scope, { customerId }),
-    saveCustomer: (scope, input) => call('savePosCustomer', scope, { input }),
-    setCustomerArchived: (scope, customerId, archived) =>
-      call('setPosCustomerArchived', scope, { customerId, archived }),
+    contacts: (scope, search) => call('posContacts', scope, { search }),
+    contactDuplicates: (scope, draft) => call('posContactDuplicates', scope, { input: contactInput(draft) }),
+    addContact: (scope, draft) => call('addPosContact', scope, { input: contactInput(draft) }),
     settings: (scope) => call('posSettings', scope),
     saveSettings: (scope, keymap) => call('savePosSettings', scope, { keymap }),
     importSetup: (scope, input) => call('importPosSetup', scope, { input }),
@@ -560,8 +603,14 @@ export function createPosClient(options: { graphqlPath?: string } = {}): PosClie
     myAlertTones: (scope) => call('posMyAlertTones', scope),
     saveMyAlertTones: (scope, tones) => call('savePosMyAlertTones', scope, { tones }),
 
-    orders: (scope, tab, search = null, customerId = null, days = null) =>
-      call('posOrders', scope, { tab, search, customerId, fromDay: days?.fromDay ?? null, toDay: days?.toDay ?? null }),
+    orders: (scope, tab, search = null, crmContactId = null, days = null) =>
+      call('posOrders', scope, {
+        tab,
+        search,
+        crmContactId,
+        fromDay: days?.fromDay ?? null,
+        toDay: days?.toDay ?? null,
+      }),
     order: (scope, orderId) => call('posOrder', scope, { orderId }),
     createOrder: (scope, label = null) => call('createPosOrder', scope, { label }),
     addLine: (scope, order, itemId, variantId, quantity) =>
@@ -578,7 +627,9 @@ export function createPosClient(options: { graphqlPath?: string } = {}): PosClie
     setCustomer: (scope, order, input) =>
       call('setPosOrderCustomer', scope, {
         ...ref(order),
-        customerId: input.customerId ?? null,
+        crmContactId: input.crmContactId ?? null,
+        crmCompanyId: input.crmCompanyId ?? null,
+        crmDetailId: input.crmDetailId ?? null,
         name: input.name ?? null,
         contact: input.contact ?? null,
       }),
@@ -595,5 +646,28 @@ export function createPosClient(options: { graphqlPath?: string } = {}): PosClie
     refund: (scope, orderId, input) => call('refundPosOrder', scope, { orderId, input }),
     void: (scope, order, reason) => call('voidPosOrder', scope, { ...ref(order), reason }),
     report: (scope, fromDay, toDay) => call('posReport', scope, { fromDay, toDay }),
+  };
+}
+
+/**
+ * Who an order is for: a CRM entry (`crmContactId`, with `crmCompanyId` for
+ * "Mark (Company A)" and `crmDetailId` for the number picked), or a walk-in's
+ * typed `name` and `contact`, or nothing.
+ */
+export interface PosCustomerInput {
+  crmContactId?: string | null;
+  crmCompanyId?: string | null;
+  crmDetailId?: string | null;
+  name?: string | null;
+  contact?: string | null;
+}
+
+/** A draft as the server's input takes it: every field present. */
+function contactInput(draft: PosContactDraftView) {
+  return {
+    name: draft.name,
+    phone: draft.phone ?? null,
+    email: draft.email ?? null,
+    companyName: draft.companyName ?? null,
   };
 }

@@ -14,17 +14,18 @@ const CATEGORY = 'id name sortOrder archivedAt';
 const ORDER_TYPE_OPTION = 'id name sortOrder isDefault archivedAt';
 const VARIANT = 'id itemId name code price cost sortOrder archivedAt unavailableAt';
 const ITEM = `id kind name code description price cost categoryId archivedAt unavailableAt variants { ${VARIANT} }`;
-const CUSTOMER = 'id name phone email facebookUrl note archivedAt';
+const CONTACT_DETAIL = 'id kind value label primary';
+const CONTACT_ENTRY = `contactId contactName companyId companyName title label phone email details { ${CONTACT_DETAIL} }`;
+const CUSTOMER_NOW = 'customerNow { name companyName contact archived } customerNowUnavailable';
 const SETTINGS = 'timeZone keymap referenceOptions defaultReference alertTones version';
 const DISCOUNT = 'kind value reason givenById givenAt';
 const LINE = `id itemId variantId name kind variantName code categoryName unitPrice unitCost quantity note discount { ${DISCOUNT} } discountAmount gross total net refundedQuantity`;
-const ORDER = `id status version number label orderTypeId orderTypeName customerId customerName customerContact lines { ${LINE} } gross lineDiscounts subtotal discount { ${DISCOUNT} } orderDiscount total paymentMethod received change tip paymentReference changeOwed changeSettlement changeSettledAt refunds { id amount method reason refundedById refundedAt } refunded refundState createdById createdAt finalisedAt finalisedById releasedUnpaid paidAt paidById cancelledAt cancelReason voidedAt voidReason`;
-const ORDER_SUMMARY =
-  'id status version number label orderTypeName customerName itemCount total changeOwed refunded createdAt finalisedAt finalisedById paidAt cancelReason';
+const ORDER = `id status version number label orderTypeId orderTypeName customerId crmContactId crmCompanyId crmDetailId customerName customerCompanyName customerContact ${CUSTOMER_NOW} lines { ${LINE} } gross lineDiscounts subtotal discount { ${DISCOUNT} } orderDiscount total paymentMethod received change tip paymentReference changeOwed changeSettlement changeSettledAt refunds { id amount method reason refundedById refundedAt } refunded refundState createdById createdAt finalisedAt finalisedById releasedUnpaid paidAt paidById cancelledAt cancelReason voidedAt voidReason`;
+const ORDER_SUMMARY = `id status version number label orderTypeName crmContactId customerName customerCompanyName ${CUSTOMER_NOW} itemCount total changeOwed refunded createdAt finalisedAt finalisedById paidAt cancelReason`;
 const COUNT = 'count amount';
 const SUMMARY = `orders gross discounts refunds netSales averageOrder tips cash ewallet card cashExpected profit costCoverage unpaidReleased { ${COUNT} } unpaidCollected { ${COUNT} } changeOwedOutstanding { ${COUNT} } cancelled { ${COUNT} }`;
 const BREAKDOWN = 'key label quantity net cost profit';
-const OWED = 'orderId number customerName amount since';
+const OWED = `orderId number customerName ${CUSTOMER_NOW} amount since`;
 const ZERO_DAYS = 'zeroDays countedDays firstSaleDay';
 const ORDER_VARS = '$orderId: String!, $version: Int!';
 const ORDER_ARGS = 'orderId: $orderId, version: $version';
@@ -93,20 +94,17 @@ export const POS_OPERATIONS = {
 
   // ── customers ─────────────────────────────────────────────────────────────
 
-  posCustomers: `query PosCustomers(${SCOPE_VARS}, $search: String, $includeArchived: Boolean) {
-    posCustomers(${SCOPE_ARGS}, search: $search, includeArchived: $includeArchived) { ${CUSTOMER} }
+  /** The customer picker: CRM contacts (#252). Blank `search`: the ones used here lately. */
+  posContacts: `query PosContacts(${SCOPE_VARS}, $search: String) {
+    posContacts(${SCOPE_ARGS}, search: $search) { contactId name entries { ${CONTACT_ENTRY} } }
   }`,
 
-  posCustomer: `query PosCustomer(${SCOPE_VARS}, $customerId: String!) {
-    posCustomer(${SCOPE_ARGS}, customerId: $customerId) { ${CUSTOMER} }
+  posContactDuplicates: `query PosContactDuplicates(${SCOPE_VARS}, $input: AddPosContactInput!) {
+    posContactDuplicates(${SCOPE_ARGS}, input: $input) { contactId name reasons entries { ${CONTACT_ENTRY} } }
   }`,
 
-  savePosCustomer: `mutation SavePosCustomer(${SCOPE_VARS}, $input: SavePosCustomerInput!) {
-    savePosCustomer(${SCOPE_ARGS}, input: $input) { ${CUSTOMER} }
-  }`,
-
-  setPosCustomerArchived: `mutation SetPosCustomerArchived(${SCOPE_VARS}, $customerId: String!, $archived: Boolean!) {
-    setPosCustomerArchived(${SCOPE_ARGS}, customerId: $customerId, archived: $archived) { ${CUSTOMER} }
+  addPosContact: `mutation AddPosContact(${SCOPE_VARS}, $input: AddPosContactInput!) {
+    addPosContact(${SCOPE_ARGS}, input: $input) { ${CONTACT_ENTRY} }
   }`,
 
   // ── settings ──────────────────────────────────────────────────────────────
@@ -139,10 +137,10 @@ export const POS_OPERATIONS = {
 
   /**
    * The Orders list. `tab` is the status: all, paid, pending, unpaid, change_owed or cancelled.
-   * `fromDay`..`toDay`: the store's days (both or neither; neither is every date). `customerId`: one customer's.
+   * `fromDay`..`toDay`: the store's days (both or neither; neither is every date). `crmContactId`: one CRM contact's.
    */
-  posOrders: `query PosOrders(${SCOPE_VARS}, $tab: String!, $search: String, $customerId: String, $fromDay: String, $toDay: String) {
-    posOrders(${SCOPE_ARGS}, tab: $tab, search: $search, customerId: $customerId, fromDay: $fromDay, toDay: $toDay) { ${ORDER_SUMMARY} }
+  posOrders: `query PosOrders(${SCOPE_VARS}, $tab: String!, $search: String, $crmContactId: String, $fromDay: String, $toDay: String) {
+    posOrders(${SCOPE_ARGS}, tab: $tab, search: $search, crmContactId: $crmContactId, fromDay: $fromDay, toDay: $toDay) { ${ORDER_SUMMARY} }
   }`,
 
   posOrder: `query PosOrder(${SCOPE_VARS}, $orderId: String!) {
@@ -171,8 +169,8 @@ export const POS_OPERATIONS = {
     refreshPosOrderLine(${SCOPE_ARGS}, ${ORDER_ARGS}, lineId: $lineId) { ${ORDER} }
   }`,
 
-  setPosOrderCustomer: `mutation SetPosOrderCustomer(${SCOPE_VARS}, ${ORDER_VARS}, $customerId: String, $name: String, $contact: String) {
-    setPosOrderCustomer(${SCOPE_ARGS}, ${ORDER_ARGS}, customerId: $customerId, name: $name, contact: $contact) { ${ORDER} }
+  setPosOrderCustomer: `mutation SetPosOrderCustomer(${SCOPE_VARS}, ${ORDER_VARS}, $crmContactId: String, $crmCompanyId: String, $crmDetailId: String, $name: String, $contact: String) {
+    setPosOrderCustomer(${SCOPE_ARGS}, ${ORDER_ARGS}, crmContactId: $crmContactId, crmCompanyId: $crmCompanyId, crmDetailId: $crmDetailId, name: $name, contact: $contact) { ${ORDER} }
   }`,
 
   setPosOrderLabel: `mutation SetPosOrderLabel(${SCOPE_VARS}, ${ORDER_VARS}, $label: String) {

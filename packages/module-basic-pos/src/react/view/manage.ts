@@ -1,6 +1,7 @@
 import { POS_KEY_ACTIONS, type PosKeyAction, type PosKeyZone } from '../../domain/keymap.js';
 import { POS_ORDERS_READ_MAX } from '../../domain/orders.js';
 import type { PosCategoryView, PosItemInput, PosItemView, PosOrderSummaryView, PosOrderView } from '../pos-client.js';
+import { type PosCustomerFacts, posCustomerLine } from './customer.js';
 import { parsePeso, pesoInputValue } from './money.js';
 import { dayText } from './reports.js';
 
@@ -170,9 +171,9 @@ export function orderStatusChip(
 }
 
 /** "#12", or the label or customer for an order with no number yet (open, or cancelled while open). */
-export function orderTitle(order: Pick<PosOrderSummaryView, 'number' | 'label' | 'customerName'>): string {
+export function orderTitle(order: Pick<PosOrderSummaryView, 'number' | 'label'> & PosCustomerFacts): string {
   if (order.number !== null) return `#${order.number}`;
-  return order.label ?? order.customerName ?? 'Walk-in';
+  return order.label ?? posCustomerLine(order) ?? 'Walk-in';
 }
 
 /**
@@ -182,13 +183,11 @@ export function orderTitle(order: Pick<PosOrderSummaryView, 'number' | 'label' |
  * WORKSPACE's zone. "Ana · 3 items · 30 Sep 2026, 3:04 PM".
  */
 export function orderRowDetail(
-  row: Pick<
-    PosOrderSummaryView,
-    'number' | 'customerName' | 'label' | 'itemCount' | 'paidAt' | 'finalisedAt' | 'createdAt'
-  >,
+  row: Pick<PosOrderSummaryView, 'number' | 'label' | 'itemCount' | 'paidAt' | 'finalisedAt' | 'createdAt'> &
+    PosCustomerFacts,
   timeZone: string,
 ): string {
-  const who = row.number !== null ? (row.customerName ?? row.label) : null;
+  const who = row.number !== null ? (posCustomerLine(row) ?? row.label) : null;
   const items = `${row.itemCount} ${row.itemCount === 1 ? 'item' : 'items'}`;
   const when = whenText(row.paidAt ?? row.finalisedAt ?? row.createdAt, timeZone);
   return [who, items, when].filter((part): part is string => Boolean(part)).join(' · ');

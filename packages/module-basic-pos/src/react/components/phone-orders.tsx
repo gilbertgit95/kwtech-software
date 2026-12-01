@@ -24,6 +24,7 @@ import { formatPeso } from '../view/money.js';
 import { phoneOrderNextStep } from '../view/phone-orders.js';
 import { lineLabel } from '../view/till.js';
 import { INPUT_CLASS } from './controls.js';
+import { CustomerText } from './customer-text.js';
 import { Alert, StatusChip } from './layout.js';
 import { LineNotes, ListTotal, OrderRefunds, OrderTotals } from './orders-section.js';
 import { PhonePeriodPicker } from './phone-period-picker.js';
@@ -221,7 +222,7 @@ function PhoneOrderSheet({
   const { client, scope, timeZone } = state;
   const { open: openSection } = useMobileSection();
   const load = useCallback(() => client.order(scope, orderId), [client, scope, orderId]);
-  const detail = usePosData(scope, load, ['order'], 'Could not load this order.');
+  const detail = usePosData(scope, load, ['order', 'customers'], 'Could not load this order.');
   const order = detail.data;
   const can = order
     ? orderActions(order, { sell: state.canSell, takePayment: state.canTakePayment, refund: state.canRefund })
@@ -313,14 +314,7 @@ function PhoneOrderBody({
       <div className="flex flex-col gap-1 rounded-xl border border-border px-3 py-2 text-sm">
         <p className="flex items-center gap-2">
           <User aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-          {order.customerName ? (
-            <span className="min-w-0 truncate">
-              {order.customerName}
-              {order.customerContact ? <span className="text-muted-foreground"> · {order.customerContact}</span> : null}
-            </span>
-          ) : (
-            <span className="text-muted-foreground">Walk-in</span>
-          )}
+          <CustomerText order={order} empty="Walk-in" />
         </p>
         {order.label ? (
           <p className="flex items-center gap-2">

@@ -1,10 +1,8 @@
 'use client';
 
-import { cn, LIST_ITEM, LIST_KEYS, useDebouncedValue } from '@kwtech/web-ui/react';
-import { UserPlus } from 'lucide-react';
+import { ContactPicker, type ContactPickerValue, cn, LIST_ITEM, LIST_KEYS } from '@kwtech/web-ui/react';
 import { useEffect, useMemo, useState } from 'react';
 import { isPosVariantAvailable } from '../../domain/availability.js';
-import { posContactAsCustomerFields, posCustomerContactLine } from '../../domain/customers.js';
 import {
   heldReferenceKeys,
   matchReferenceOptions,
@@ -12,14 +10,16 @@ import {
   snapToReferenceOption,
 } from '../../domain/references.js';
 import type {
-  PosCustomerView,
+  PosCustomerInput,
   PosDiscountInput,
   PosDiscountView,
   PosItemView,
   PosOrderSummaryView,
 } from '../pos-client.js';
+import { usePosContactPicker } from '../use-contact-picker.js';
 import { useOptionList } from '../use-option-list.js';
 import type { TillState } from '../use-till.js';
+import { pickerValueOfOrder, posCustomerLine } from '../view/customer.js';
 import { formatPercent, formatPeso, parsePercent, parsePeso, pesoInputValue } from '../view/money.js';
 import type { PosRankMap } from '../view/popularity.js';
 import { leftOf, type PosStockMap } from '../view/stock.js';
@@ -94,199 +94,133 @@ export function VariantPicker({
   );
 }
 
-/** What the customer search last answered, and for which text — so "no match" is never said of a search still on its way. */
-interface CustomerMatches {
-  term: string;
-  rows: readonly PosCustomerView[];
-  failed: boolean;
-}
-
 /**
- * Who the order is for (D5): a walk-in (with optional free text), a recorded
- * customer found by name or contact, or a new one saved from what was typed.
+ * Who the order is for (D5, #252): somebody from the organization's CRM,
+ * picked with the shared `ContactPicker` ("Mark (Personal)", "Mark (Company
+ * A)", or added on the spot), or a walk-in — typed, or nobody at all.
  *
- * The name box is a SEARCH-SELECT: what is typed searches the recorded
- * customers, and the matches drop down under it — ↑ ↓ choose, Enter or a
- * click links that customer (the operator, 2026-10-02; before, the matches
- * were a list further down the dialog, easy to miss). What is typed is still
- * the walk-in's name when nothing is picked.
- *
- * ⚠ ENTER LINKS ONLY A CUSTOMER CHOSEN WITH ↑ ↓. Nothing is pre-chosen: a
- * walk-in called "Ana" must not be rung up to the recorded "Ana Cruz" because
- * she was the first match.
+ * - Picking links the order and closes the dialog: back on the order at once.
+ * - Choosing another of the entry's numbers ("Use:") changes the order's
+ *   contact line and keeps the dialog open.
+ * - ⚠ WALK-IN STAYS ONE TAP, and the CRM is never needed to sell: when it
+ *   cannot be reached the picker says so, and the walk-in boxes still work.
  */
 export function CustomerDialog({ open, state, onClose }: { open: boolean; state: TillState; onClose: () => void }) {
   const [name, setName] = useState('');
   const [contact, setContact] = useState('');
-  const [found, setFound] = useState<CustomerMatches | null>(null);
-  const settled = useDebouncedValue(name, 250);
+  const [picked, setPicked] = useState<ContactPickerValue | null>(null);
   const { client, scope, order } = state;
-  const matches = found?.rows ?? [];
-  const searching = found?.term !== name;
-  // The matches show on typing, ↓ or a click — not when the dialog opens, or they would cover Contact and the buttons before anything was asked.
-  const list = useOptionList({
-    count: matches.length,
-    onChoose: (index) => {
-      const chosen = matches[index];
-      if (chosen) void set({ customerId: chosen.id });
-    },
-  });
-  const { listId, listOpen, active, show, resetActive } = list;
+  const picker = usePosContactPicker(client, scope, state.canSell);
 
+  // Opening on an order: a walk-in's typed text in the boxes, or the linked entry in the picker.
   useEffect(() => {
     if (!open) return;
-    setName(order?.customerId ? '' : (order?.customerName ?? ''));
-    setContact(order?.customerId ? '' : (order?.customerContact ?? ''));
-    show(false);
-  }, [open, order?.customerId, order?.customerName, order?.customerContact, show]);
-
-  useEffect(() => {
-    if (!open) return;
+    const linked = order ? pickerValueOfOrder(order) : null;
+    setPicked(linked);
+    setName(linked ? '' : (order?.customerName ?? ''));
+    setContact(linked ? '' : (order?.customerContact ?? ''));
+    if (!linked) return;
+    // The order is the newest linked one here, so its contact is in the recent list — with every number to choose from.
     let cancelled = false;
-    client
-      .customers(scope, settled)
-      .then((rows) => {
-        if (cancelled) return;
-        setFound({ term: settled, rows, failed: false });
-        // The list under the cursor changed: an index kept would point at somebody else.
-        resetActive();
+    picker
+      .search('')
+      .then((groups) => {
+        const entry = groups
+          .flatMap((group) => group.entries)
+          .find((one) => one.contactId === linked.entry.contactId && one.companyId === linked.entry.companyId);
+        if (!cancelled && entry) setPicked({ entry, detailId: linked.detailId });
       })
-      // The picker is a convenience: without it, typing a walk-in still works.
-      .catch(() => {
-        if (!cancelled) setFound({ term: settled, rows: [], failed: true });
-      });
+      // The order's own copy is enough to show; only "Use:" waits for the fuller entry.
+      .catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, [open, client, scope, settled, resetActive]);
+  }, [open, order, picker]);
 
-  const set = async (input: { customerId?: string | null; name?: string | null; contact?: string | null }) => {
-    const done = await state.act((current) => client.setCustomer(scope, current, input), { create: true });
-    if (done) onClose();
+  const set = (input: PosCustomerInput) =>
+    state.act((current) => client.setCustomer(scope, current, input), { create: true });
+  /** A walk-in: set, and back to the order. */
+  const setAndClose = async (input: PosCustomerInput) => {
+    if (await set(input)) onClose();
   };
 
-  const saveAndLink = async () => {
-    try {
-      // The till has one contact line; a customer has a box for each way of reaching them.
-      const saved = await client.saveCustomer(scope, { name, ...posContactAsCustomerFields(contact) });
-      await set({ customerId: saved.id });
-    } catch (caught) {
-      state.showError(caught, 'Could not save that customer.');
+  const onPick = async (value: ContactPickerValue | null) => {
+    if (!value) {
+      setPicked(null);
+      await setAndClose({});
+      return;
     }
+    const sameEntry =
+      picked !== null &&
+      picked.entry.contactId === value.entry.contactId &&
+      picked.entry.companyId === value.entry.companyId;
+    setPicked(value);
+    const done = await set({
+      crmContactId: value.entry.contactId,
+      crmCompanyId: value.entry.companyId,
+      crmDetailId: value.detailId,
+    });
+    if (done && !sameEntry) onClose();
   };
 
   return (
     <Modal open={open} title="Customer" onClose={onClose}>
-      <Field label="Name" hint="Type to search recorded customers, or type a walk-in’s name.">
-        {(id, describedBy) => (
-          <div className="relative">
+      <div className="flex flex-col gap-1.5">
+        <p className="text-sm font-medium">From the CRM</p>
+        <ContactPicker
+          label="Customer"
+          value={picked}
+          onChange={(value) => void onPick(value)}
+          search={picker.search}
+          adding={picker.adding}
+          disabled={state.busy}
+          placeholder="Search name, company, phone or e-mail"
+        />
+        <p className="text-xs text-muted-foreground">
+          Everybody in the organization’s CRM, from every store. Their details are edited in the CRM app.
+        </p>
+      </div>
+
+      <div className="flex flex-col gap-3 border-t border-border pt-3">
+        <p className="text-sm font-medium">Or a walk-in</p>
+        <Field label="Name" hint="Optional. Kept on this order only, not in the CRM.">
+          {(id, describedBy) => (
             <input
               id={id}
-              {...list.comboboxProps}
               aria-describedby={describedBy}
               className={INPUT_CLASS}
-              placeholder="Search by name, phone or e-mail"
               value={name}
-              // biome-ignore lint/a11y/noAutofocus: a dialog opens where the person will type or choose next (D20: focus always has a home).
-              autoFocus
-              onChange={(event) => {
-                setName(event.target.value);
-                show(true);
-              }}
-              onClick={() => show(true)}
-              onBlur={() => show(false)}
-              onKeyDown={list.onKeyDown}
+              onChange={(event) => setName(event.target.value)}
             />
-            {listOpen ? (
-              // biome-ignore lint/a11y/noStaticElementInteractions: not a control — the handler only keeps the focus in the box; the options inside carry the roles.
-              <div
-                className="absolute inset-x-0 top-full z-10 mt-1 max-h-40 overflow-y-auto rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-lg"
-                // ⚠ A press on the dropdown must not take focus from the box: its blur closes the dropdown before the click lands.
-                onMouseDown={(event) => event.preventDefault()}
-              >
-                <div id={listId} role="listbox" aria-label="Recorded customers" className="flex flex-col gap-0.5">
-                  {matches.map((customer, index) => (
-                    // biome-ignore lint/a11y/useKeyWithClickEvents: the options are chosen from the box, with ↑ ↓ and Enter — the combobox pattern; focus never leaves it.
-                    <div
-                      key={customer.id}
-                      id={list.optionId(index)}
-                      role="option"
-                      // Focusable by script only: Tab goes on to Contact, and the box keeps the focus while choosing.
-                      tabIndex={-1}
-                      aria-selected={index === active}
-                      className={cn(
-                        'flex cursor-pointer items-center justify-between gap-2 rounded px-2 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground',
-                        index === active && 'bg-accent text-accent-foreground',
-                      )}
-                      onClick={() => void set({ customerId: customer.id })}
-                    >
-                      <span className="min-w-0 truncate">
-                        {customer.name}
-                        {order?.customerId === customer.id ? (
-                          <span className="ml-1 text-xs text-muted-foreground">(on this order)</span>
-                        ) : null}
-                      </span>
-                      <span className="max-w-[50%] shrink-0 truncate text-xs text-muted-foreground">
-                        {posCustomerContactLine(customer) ?? ''}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-                {matches.length === 0 ? (
-                  <p role="status" className="px-2 py-1.5 text-sm text-muted-foreground">
-                    {customerListNote(name, searching, found?.failed ?? false)}
-                  </p>
-                ) : null}
-              </div>
-            ) : null}
-          </div>
-        )}
-      </Field>
-      <Field label="Contact" hint="Phone or email. Needed to pay later or to owe change.">
-        {(id, describedBy) => (
-          <input
-            id={id}
-            aria-describedby={describedBy}
-            className={INPUT_CLASS}
-            value={contact}
-            onChange={(event) => setContact(event.target.value)}
-          />
-        )}
-      </Field>
-      <div className="flex flex-wrap justify-end gap-2">
-        <button type="button" className={buttonClass('ghost')} onClick={() => void set({})}>
-          Walk-in, no name
-        </button>
-        <button
-          type="button"
-          className={buttonClass('secondary')}
-          disabled={name.trim() === ''}
-          onClick={() => void set({ name, contact: contact || null })}
-        >
-          Use as typed
-        </button>
-        {state.canSell ? (
+          )}
+        </Field>
+        <Field label="Contact" hint="Phone or email. Needed to pay later or to owe change.">
+          {(id, describedBy) => (
+            <input
+              id={id}
+              aria-describedby={describedBy}
+              className={INPUT_CLASS}
+              value={contact}
+              onChange={(event) => setContact(event.target.value)}
+            />
+          )}
+        </Field>
+        <div className="flex flex-wrap justify-end gap-2">
+          <button type="button" className={buttonClass('ghost')} onClick={() => void setAndClose({})}>
+            Walk-in, no name
+          </button>
           <button
             type="button"
             className={buttonClass('primary')}
-            disabled={name.trim() === '' || state.busy}
-            onClick={() => void saveAndLink()}
+            disabled={name.trim() === '' && contact.trim() === ''}
+            onClick={() => void setAndClose({ name: name || null, contact: contact || null })}
           >
-            <UserPlus aria-hidden="true" className="size-4" />
-            Save as customer
+            Use as typed
           </button>
-        ) : null}
+        </div>
       </div>
     </Modal>
   );
-}
-
-/** The dropdown's one line when it has no customer to offer: still looking, could not look, or nobody matches. */
-function customerListNote(name: string, searching: boolean, failed: boolean): string {
-  if (searching) return 'Searching…';
-  if (failed) return 'Could not search the customers. The name can still be used as typed.';
-  if (name.trim() === '') return 'No customers are recorded yet.';
-  return `No recorded customer matches “${name.trim()}”. Use it as typed, or save it as a customer.`;
 }
 
 /**
@@ -675,7 +609,7 @@ export function PendingDialog({
                 onClick={() => onResume(row.id)}
               >
                 <span className="min-w-0 truncate">
-                  <span className="font-medium">{row.label ?? row.customerName ?? 'Walk-in'}</span>
+                  <span className="font-medium">{row.label ?? posCustomerLine(row) ?? 'Walk-in'}</span>
                   <span className="text-muted-foreground">
                     {' '}
                     · {row.itemCount} {row.itemCount === 1 ? 'item' : 'items'} · {sinceText(row.createdAt)}

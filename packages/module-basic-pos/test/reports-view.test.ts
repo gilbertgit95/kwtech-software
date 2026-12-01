@@ -433,8 +433,28 @@ describe('CSV', () => {
     const rows = reportCsvRows(
       'outstanding',
       report({
-        unpaid: [{ orderId: 'o1', number: 12, customerName: 'Ana', amount: 7_500, since: '2026-09-28T12:00:00Z' }],
-        changeOwed: [{ orderId: 'o2', number: 13, customerName: 'Ben', amount: 2_000, since: '2026-09-30T09:00:00Z' }],
+        unpaid: [
+          {
+            orderId: 'o1',
+            number: 12,
+            customerName: 'Ana',
+            customerNow: null,
+            customerNowUnavailable: false,
+            amount: 7_500,
+            since: '2026-09-28T12:00:00Z',
+          },
+        ],
+        changeOwed: [
+          {
+            orderId: 'o2',
+            number: 13,
+            customerName: 'Ben',
+            customerNow: null,
+            customerNowUnavailable: false,
+            amount: 2_000,
+            since: '2026-09-30T09:00:00Z',
+          },
+        ],
       }),
       now,
     );
