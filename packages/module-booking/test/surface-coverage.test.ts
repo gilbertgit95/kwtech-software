@@ -43,7 +43,7 @@ function handlers(): Array<[string, object]> {
 
 describe('the booking resolver', () => {
   it('publishes operations — the reflection has to work for this suite to mean anything', () => {
-    expect(OPERATIONS.length).toBe(25);
+    expect(OPERATIONS.length).toBe(30);
   });
 
   it('⚠ declares WORKSPACE scope on the class, so no operation can forget it', () => {
@@ -61,8 +61,14 @@ describe('the booking resolver', () => {
     expect(BOUND.get(identifier)).toBeDefined();
   });
 
-  it('binds every read to booking:read, except the member list', () => {
-    const elsewhere: Record<string, string> = { 'Query.bookingMembers': BOOKING_FEATURE.manageServices };
+  it('binds every read to booking:read, except the member list and the CRM picker’s', () => {
+    const elsewhere: Record<string, string> = {
+      'Query.bookingMembers': BOOKING_FEATURE.manageServices,
+      // Customers from the CRM (#254) are for whoever makes and links bookings, never every reader.
+      'Query.bookingContacts': BOOKING_FEATURE.manageAppointments,
+      'Query.bookingContactDuplicates': BOOKING_FEATURE.manageAppointments,
+      'Query.bookingRequestSuggestions': BOOKING_FEATURE.manageAppointments,
+    };
     for (const [identifier, key] of BOUND) {
       if (!identifier.startsWith('Query.') && !identifier.startsWith('Subscription.')) continue;
       expect([identifier, key]).toEqual([identifier, elsewhere[identifier] ?? BOOKING_FEATURE.read]);

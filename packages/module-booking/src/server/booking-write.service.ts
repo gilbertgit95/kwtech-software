@@ -1,3 +1,4 @@
+import type { ContactLink } from '@kwtech/module-kit';
 import { zonedMinuteOfDay } from '@kwtech/module-kit';
 import { Inject, Injectable } from '@nestjs/common';
 import {
@@ -105,8 +106,15 @@ export class BookingWriteService {
    * booked, and a booking outside them is one the slot list would never have
    * offered. Whoever means to open late changes the hours.
    */
-  async create(scope: BookingScope, actorId: string, input: CreateBookingInput): Promise<BookingAppointmentRow> {
-    return this.make(scope, input, staff(actorId), { status: 'confirmed', manageTokenHash: null });
+  async create(
+    scope: BookingScope,
+    actorId: string,
+    input: CreateBookingInput,
+    link: ContactLink | null = null,
+  ): Promise<BookingAppointmentRow> {
+    // A CRM pick (#254): its values at the time ARE the customer's details, and the booking holds the references.
+    const fromCrm = link ? { ...input, ...bookingCustomerOf(link) } : input;
+    return this.make(scope, fromCrm, staff(actorId), { status: 'confirmed', manageTokenHash: null }, link);
   }
 
   /**
@@ -131,6 +139,7 @@ export class BookingWriteService {
     input: CreateBookingInput,
     by: BookingActor,
     as: { status: 'confirmed' | 'pending'; manageTokenHash: string | null },
+    link: ContactLink | null = null,
   ): Promise<BookingAppointmentRow> {
     const { customer } = unwrap(prepareBookingCustomer(input));
     const now = new Date();
@@ -156,6 +165,7 @@ export class BookingWriteService {
             ...times,
             status: as.status,
             ...customer,
+            ...(link ? bookingRefsOf(link) : {}),
             createdById: actorIdOf(by),
             pendingSince: as.status === 'pending' ? now : null,
             manageTokenHash: as.manageTokenHash,
@@ -304,6 +314,41 @@ export class BookingWriteService {
       });
     });
 
+    await this.events.changed(scope, 'appointment', actorId, appointment.id);
+    return loadAppointment(this.prisma, scope, appointment.id);
+  }
+
+  /**
+   * Links a booking to a CRM entry, or unlinks it (`link` null) — STAFF ONLY
+   * (#254). On a staff booking the pick's values at the time become its
+   * details. ⚠ On a PUBLIC REQUEST the typed name, phone and e-mail are never
+   * replaced: they are what the customer typed, the public pages show only
+   * them, and the per-phone pending limit counts them (#250, "Booking").
+   * Linking only adds the references beside them, for staff.
+   */
+  async linkCustomer(
+    scope: BookingScope,
+    actorId: string,
+    appointmentId: string,
+    link: ContactLink | null,
+  ): Promise<BookingAppointmentRow> {
+    const appointment = await loadAppointment(this.prisma, scope, appointmentId);
+    refuse(checkEditDetails(appointment.status));
+    const byCustomer = appointment.createdById === null;
+    const refs = link
+      ? bookingRefsOf(link)
+      : { crmContactId: null, crmCompanyId: null, crmDetailId: null, customerCompanyName: null };
+    const details = link && !byCustomer ? { ...bookingCustomerOf(link), customerCompanyName: link.companyName } : {};
+    await this.prisma.$transaction(async (tx) => {
+      const changed = await tx.bookingAppointment.updateMany({
+        where: { ...scope, id: appointment.id, status: appointment.status },
+        data: byCustomer ? { ...refs, customerCompanyName: null } : { ...refs, ...details },
+      });
+      if (changed.count === 0) throw refusalError('wrong_status');
+      await tx.bookingChange.create({
+        data: { ...scope, appointmentId: appointment.id, kind: 'details', actorKind: 'staff', actorId },
+      });
+    });
     await this.events.changed(scope, 'appointment', actorId, appointment.id);
     return loadAppointment(this.prisma, scope, appointment.id);
   }
@@ -515,4 +560,32 @@ function refuse(refusal: BookingRefusal | null): void {
 function unwrap<T extends object>(result: T | { refused: BookingRefusal }): T {
   if ('refused' in result) throw refusalError(result.refused);
   return result;
+}
+
+/** A booking's CRM references from a link (#254). */
+function bookingRefsOf(link: ContactLink) {
+  return {
+    crmContactId: link.contactId,
+    crmCompanyId: link.companyId,
+    crmDetailId: link.detailId,
+    customerCompanyName: link.companyName,
+  };
+}
+
+/**
+ * The customer's details a STAFF booking takes from a CRM pick, at the time:
+ * the name, and the picked number as the phone or the e-mail by its kind.
+ */
+function bookingCustomerOf(link: ContactLink): {
+  customerName: string;
+  customerPhone: string | null;
+  customerEmail: string | null;
+} {
+  const isEmail = link.contactKind === 'email';
+  const isPhone = link.contactKind === 'mobile' || link.contactKind === 'telephone';
+  return {
+    customerName: link.name,
+    customerPhone: isPhone ? link.contact : null,
+    customerEmail: isEmail ? link.contact : null,
+  };
 }

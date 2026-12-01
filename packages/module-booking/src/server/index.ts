@@ -16,6 +16,7 @@ export * from './booking.repository.js';
 export * from './booking.service.js';
 export * from './booking.tokens.js';
 export * from './booking-catalogue.service.js';
+export * from './booking-contact.service.js';
 export * from './booking-lapse.process.js';
 export * from './booking-public.service.js';
 export * from './booking-reminder.process.js';

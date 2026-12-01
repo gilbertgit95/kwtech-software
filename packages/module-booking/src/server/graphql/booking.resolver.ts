@@ -1,4 +1,12 @@
-import { declareScope, REQUIRED_SCOPE_METADATA, withCatchUp } from '@kwtech/module-kit';
+import {
+  type ContactDuplicate,
+  type ContactEntry,
+  type ContactLookup,
+  contactNowOf,
+  declareScope,
+  REQUIRED_SCOPE_METADATA,
+  withCatchUp,
+} from '@kwtech/module-kit';
 import { Inject, Optional, SetMetadata } from '@nestjs/common';
 import { Args, Context, Mutation, Query, Resolver, Subscription } from '@nestjs/graphql';
 import { bookingEventFor } from '../../domain/events.js';
@@ -16,14 +24,19 @@ import {
 } from '../booking.service.js';
 import { BOOKING_OPTIONS, BOOKING_PUBSUB } from '../booking.tokens.js';
 import { BookingCatalogueService } from '../booking-catalogue.service.js';
+import { BookingContactService, bookingContactRef } from '../booking-contact.service.js';
 import { BookingWriteService } from '../booking-write.service.js';
 import {
+  AddBookingContactInputType,
   BookingAppointmentDetailsInputType,
   BookingAppointmentDetailType,
   BookingAppointmentInputType,
   BookingAppointmentType,
   BookingCatalogueType,
   BookingChangeType,
+  BookingContactDuplicateType,
+  BookingContactEntryType,
+  BookingContactGroupType,
   BookingDayType,
   BookingEventType,
   BookingExceptionInputType,
@@ -74,6 +87,7 @@ export class BookingResolver {
     private readonly reads: BookingReadService,
     private readonly catalogue: BookingCatalogueService,
     private readonly writes: BookingWriteService,
+    private readonly contacts: BookingContactService,
     @Inject(BOOKING_OPTIONS) private readonly options: BookingModuleOptions,
     /** Absent means not live: `bookingEvents` sends `sync` and ends. */
     @Optional() @Inject(BOOKING_PUBSUB) private readonly pubsub?: BookingPubSub,
@@ -133,11 +147,14 @@ export class BookingResolver {
   ): Promise<BookingDayType> {
     const scope = { organizationId, workspaceId };
     const read = await this.reads.day(scope, day);
-    const names = await this.reads.namesFor(scope, read.appointments);
+    const [names, lookup] = await Promise.all([
+      this.reads.namesFor(scope, read.appointments),
+      this.contacts.lookup(scope, read.appointments.map(bookingContactRef)),
+    ]);
     return {
       day: read.day,
       timeZone: read.timeZone,
-      appointments: read.appointments.map((row) => renderAppointment(row, names)),
+      appointments: read.appointments.map((row) => renderAppointment(row, names, lookup)),
       truncated: read.truncated,
     };
   }
@@ -150,8 +167,11 @@ export class BookingResolver {
   ): Promise<BookingAppointmentType[]> {
     const scope = { organizationId, workspaceId };
     const rows = await this.reads.requests(scope);
-    const names = await this.reads.namesFor(scope, rows);
-    return rows.map((row) => renderAppointment(row, names));
+    const [names, lookup] = await Promise.all([
+      this.reads.namesFor(scope, rows),
+      this.contacts.lookup(scope, rows.map(bookingContactRef)),
+    ]);
+    return rows.map((row) => renderAppointment(row, names, lookup));
   }
 
   /** Null for a booking that does not exist AND for one in another workspace — the same answer. */
@@ -164,9 +184,12 @@ export class BookingResolver {
     const scope = { organizationId, workspaceId };
     const found = await this.reads.appointment(scope, appointmentId);
     if (!found) return null;
-    const names = await this.reads.namesFor(scope, [found.appointment], found.changes);
+    const [names, lookup] = await Promise.all([
+      this.reads.namesFor(scope, [found.appointment], found.changes),
+      this.contacts.lookup(scope, [bookingContactRef(found.appointment)]),
+    ]);
     return {
-      ...renderAppointment(found.appointment, names),
+      ...renderAppointment(found.appointment, names, lookup),
       changes: found.changes.map((change) => renderChange(change, names)),
     };
   }
@@ -339,7 +362,93 @@ export class BookingResolver {
     @Args('input', { type: () => BookingAppointmentInputType }) input: BookingAppointmentInputType,
   ): Promise<BookingAppointmentType> {
     const scope = { organizationId, workspaceId };
-    return this.renderOne(scope, await this.writes.create(scope, this.actor(gql.req), { ...input }));
+    const { crmContactId, crmCompanyId, crmDetailId, ...typed } = input;
+    // Asked of the CRM BEFORE the booking's transaction: a slow CRM never holds a slot.
+    const link = crmContactId
+      ? await this.contacts.link(scope, {
+          contactId: crmContactId,
+          companyId: crmCompanyId ?? null,
+          detailId: crmDetailId ?? null,
+        })
+      : null;
+    return this.renderOne(scope, await this.writes.create(scope, this.actor(gql.req), typed, link));
+  }
+
+  // ── customers: the CRM's contacts (#254), staff only ─────────────────────
+
+  /** The customer picker: CRM contacts by name, company, phone or e-mail; blank, the desk's recently used. */
+  @Query(() => [BookingContactGroupType], { name: 'bookingContacts' })
+  async bookingContacts(
+    @Args('organizationId') organizationId: string,
+    @Args('workspaceId') workspaceId: string,
+    @Args('search', { type: () => String, nullable: true }) search?: string | null,
+  ): Promise<BookingContactGroupType[]> {
+    const groups = await this.contacts.search({ organizationId, workspaceId }, search ?? '');
+    return groups.map((group) => ({ ...group, entries: group.entries.map(renderContactEntry) }));
+  }
+
+  /** Possible duplicates of a quick add, as it is typed. Never a blocker. */
+  @Query(() => [BookingContactDuplicateType], { name: 'bookingContactDuplicates' })
+  async bookingContactDuplicates(
+    @Args('organizationId') organizationId: string,
+    @Args('workspaceId') workspaceId: string,
+    @Args('input', { type: () => AddBookingContactInputType }) input: AddBookingContactInputType,
+  ): Promise<BookingContactDuplicateType[]> {
+    return renderDuplicates(await this.contacts.duplicates({ organizationId, workspaceId }, { ...input }));
+  }
+
+  /**
+   * Who a public request may be in the CRM: the same phone or e-mail, or a
+   * similar name — for staff to link on confirming, never decided for them.
+   */
+  @Query(() => [BookingContactDuplicateType], { name: 'bookingRequestSuggestions' })
+  async bookingRequestSuggestions(
+    @Args('organizationId') organizationId: string,
+    @Args('workspaceId') workspaceId: string,
+    @Args('appointmentId') appointmentId: string,
+  ): Promise<BookingContactDuplicateType[]> {
+    const scope = { organizationId, workspaceId };
+    const found = await this.reads.appointment(scope, appointmentId);
+    if (!found) return [];
+    return renderDuplicates(await this.contacts.suggestions(scope, found.appointment));
+  }
+
+  /** A new CRM contact from the desk, picked in the same step. Counted against the CRM's caps and throttle. */
+  @Mutation(() => BookingContactEntryType, { name: 'addBookingContact' })
+  async addBookingContact(
+    @Context() gql: { req?: unknown },
+    @Args('organizationId') organizationId: string,
+    @Args('workspaceId') workspaceId: string,
+    @Args('input', { type: () => AddBookingContactInputType }) input: AddBookingContactInputType,
+  ): Promise<BookingContactEntryType> {
+    const scope = { organizationId, workspaceId };
+    return renderContactEntry(await this.contacts.add(scope, this.actor(gql.req), { ...input }));
+  }
+
+  /**
+   * Links a booking to a CRM entry, or unlinks it (`crmContactId` omitted).
+   * A public request keeps what the customer typed; only the references are
+   * added beside it.
+   */
+  @Mutation(() => BookingAppointmentType, { name: 'linkBookingCustomer' })
+  async linkBookingCustomer(
+    @Context() gql: { req?: unknown },
+    @Args('organizationId') organizationId: string,
+    @Args('workspaceId') workspaceId: string,
+    @Args('appointmentId') appointmentId: string,
+    @Args('crmContactId', { type: () => String, nullable: true }) crmContactId?: string | null,
+    @Args('crmCompanyId', { type: () => String, nullable: true }) crmCompanyId?: string | null,
+    @Args('crmDetailId', { type: () => String, nullable: true }) crmDetailId?: string | null,
+  ): Promise<BookingAppointmentType> {
+    const scope = { organizationId, workspaceId };
+    const link = crmContactId
+      ? await this.contacts.link(scope, {
+          contactId: crmContactId,
+          companyId: crmCompanyId ?? null,
+          detailId: crmDetailId ?? null,
+        })
+      : null;
+    return this.renderOne(scope, await this.writes.linkCustomer(scope, this.actor(gql.req), appointmentId, link));
   }
 
   @Mutation(() => BookingAppointmentType, { name: 'rescheduleBookingAppointment' })
@@ -428,7 +537,11 @@ export class BookingResolver {
     scope: { organizationId: string; workspaceId: string },
     row: BookingAppointmentRow,
   ): Promise<BookingAppointmentType> {
-    return renderAppointment(row, await this.reads.namesFor(scope, [row]));
+    const [names, lookup] = await Promise.all([
+      this.reads.namesFor(scope, [row]),
+      this.contacts.lookup(scope, [bookingContactRef(row)]),
+    ]);
+    return renderAppointment(row, names, lookup);
   }
 
   private async renderOneResource(read: BookingResourceRead): Promise<BookingResourceType> {
@@ -486,7 +599,20 @@ function renderException(row: BookingExceptionRow): BookingExceptionType {
   };
 }
 
-function renderAppointment(row: BookingAppointmentRow, names: BookingNames): BookingAppointmentType {
+function renderContactEntry(entry: ContactEntry): BookingContactEntryType {
+  return { ...entry, details: entry.details.map((detail) => ({ ...detail })) };
+}
+
+function renderDuplicates(found: readonly ContactDuplicate[]): BookingContactDuplicateType[] {
+  return found.map((one) => ({ ...one, reasons: [...one.reasons], entries: one.entries.map(renderContactEntry) }));
+}
+
+function renderAppointment(
+  row: BookingAppointmentRow,
+  names: BookingNames,
+  lookup: ContactLookup,
+): BookingAppointmentType {
+  const { now, unavailable } = contactNowOf(bookingContactRef(row), lookup);
   return {
     id: row.id,
     serviceId: row.serviceId,
@@ -500,6 +626,12 @@ function renderAppointment(row: BookingAppointmentRow, names: BookingNames): Boo
     customerName: row.customerName,
     customerPhone: row.customerPhone,
     customerEmail: row.customerEmail,
+    customerCompanyName: row.customerCompanyName,
+    crmContactId: row.crmContactId,
+    crmCompanyId: row.crmCompanyId,
+    crmDetailId: row.crmDetailId,
+    customerNow: now,
+    customerNowUnavailable: unavailable,
     note: row.note,
     createdById: row.createdById,
     createdByName: row.createdById ? (names.members.get(row.createdById) ?? null) : null,

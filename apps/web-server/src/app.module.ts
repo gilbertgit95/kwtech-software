@@ -47,6 +47,7 @@ import {
   posServerModule,
 } from '@kwtech/module-basic-pos/server';
 import {
+  BOOKING_CUSTOMER_DIRECTORY,
   BOOKING_LIMIT_CHECKER,
   BOOKING_MEMBER_DIRECTORY,
   BOOKING_NOTIFIER,
@@ -1139,11 +1140,22 @@ const DECLARING_MODULES: readonly ServerModuleDescriptor[] = [
      * can be injected — as tasks do, and for the same reason: a second
      * `notificationServerModule()` would build a second, disconnected sender.
      */
-    imports: [NOTIFICATION_SERVER_MODULE.nestModule],
+    imports: [NOTIFICATION_SERVER_MODULE.nestModule, CRM_SERVER_MODULE.nestModule],
     notifierProvider: {
       provide: BOOKING_NOTIFIER,
       inject: [NotificationSender],
       useFactory: (sender: NotificationSender) => new BookingNotifierAdapter(sender),
+    },
+    /*
+     * Staff bookings' customers are the organization's CRM contacts (#254),
+     * through the CRM's own directory from its one module instance, imported
+     * above. ⚠ Staff only: the public resolver never reaches it. Without it,
+     * customers are typed in.
+     */
+    customerDirectoryProvider: {
+      provide: BOOKING_CUSTOMER_DIRECTORY,
+      inject: [CrmDirectoryService],
+      useFactory: (crm: CrmDirectoryService) => new CrmContactDirectory(crm),
     },
 
     resolveActorId: (request: unknown) => resolvePrincipal(request)?.userId,

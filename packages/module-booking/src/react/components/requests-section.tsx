@@ -6,6 +6,7 @@ import { useState } from 'react';
 import type { BookingAppointmentView } from '../booking-client.js';
 import type { BookingAppState } from '../booking-state.js';
 import type { BookingData } from '../use-booking-data.js';
+import { bookingCustomerLine } from '../view/customer.js';
 import { dayAndTime } from '../view/time.js';
 import { Avatar, BookingDetail, type BookingDialog } from './day-section.js';
 import { Alert, Empty, EmptyState, TONE_MARK_CLASS } from './layout.js';
@@ -77,9 +78,9 @@ export function RequestsSection({
                     onClick={() => setSelected(request.id)}
                   >
                     <span aria-hidden="true" className={cn('absolute inset-y-0 left-0 w-1', TONE_MARK_CLASS.warning)} />
-                    <Avatar name={request.customerName} />
+                    <Avatar name={bookingCustomerLine(request)} />
                     <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="truncate text-sm font-medium">{request.customerName}</span>
+                      <span className="truncate text-sm font-medium">{bookingCustomerLine(request)}</span>
                       <span className="truncate text-xs text-muted-foreground">
                         {request.serviceName} · {request.resourceName}
                       </span>

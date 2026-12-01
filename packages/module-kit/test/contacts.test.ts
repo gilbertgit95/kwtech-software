@@ -3,6 +3,7 @@ import {
   CONTACT_LINE_KINDS,
   CONTACT_LOOKUP_UNAVAILABLE,
   CONTACT_UNAVAILABLE_NOTE,
+  type ContactDirectory,
   type ContactEntry,
   chosenContactDetail,
   contactLinkOf,
@@ -10,6 +11,7 @@ import {
   contactNowOf,
   contactRefKey,
   contactShown,
+  createContactPicking,
   recentContactIds,
 } from '../src/contacts.js';
 
@@ -87,6 +89,7 @@ describe('a link and its lookups', () => {
       name: 'Mark',
       companyName: 'Company A',
       contact: 'telephone-t',
+      contactKind: 'telephone',
     });
   });
 
@@ -153,5 +156,67 @@ describe('how a linked person is shown (#250, "Live AND historical")', () => {
   it('archived since: still shown, marked', () => {
     const now = { name: 'Mark Santos', companyName: 'Company A', contact: null, archived: true };
     expect(contactShown({ linked: true, atTime, now }).note).toBe(CONTACT_ARCHIVED_NOTE);
+  });
+});
+
+describe('createContactPicking (#254): what every app’s picker service does', () => {
+  const entry: ContactEntry = {
+    contactId: 'c',
+    contactName: 'Mark',
+    companyId: null,
+    companyName: null,
+    title: '',
+    label: 'Mark (Personal)',
+    phone: '0917',
+    email: null,
+    details: [detail('m', 'mobile', true)],
+  };
+  const refuse = (reason: string) => Object.assign(new Error(reason), { reason });
+  const directory = (over: Partial<ContactDirectory> = {}): ContactDirectory => ({
+    search: async () => [{ contactId: 'c', name: 'Mark', entries: [entry] }],
+    groups: async (_org, ids) => ids.map((id) => ({ contactId: id, name: id, entries: [] })),
+    entry: async (_org, contactId) => (contactId === 'c' ? entry : null),
+    current: async () => [],
+    duplicates: async () => [],
+    add: async () => entry,
+    ...over,
+  });
+
+  it('blank search answers the app’s recently used, distinct and newest first', async () => {
+    const picking = createContactPicking(directory(), { refuse, warn: () => undefined });
+    const groups = await picking.search('org', '  ', async () => ['b', null, 'a', 'b']);
+    expect(groups.map((group) => group.contactId)).toEqual(['b', 'a']);
+  });
+
+  it('⚠ unbound: refuses to pick with crm_unavailable, and a lookup says unavailable instead of failing', async () => {
+    const picking = createContactPicking(undefined, { refuse, warn: () => undefined });
+    await expect(picking.search('org', 'mark', async () => [])).rejects.toMatchObject({ reason: 'crm_unavailable' });
+    const lookup = await picking.lookup('org', [{ contactId: 'c', companyId: null, detailId: null }]);
+    expect(lookup.available).toBe(false);
+  });
+
+  it('a CRM that throws becomes crm_unavailable, logged', async () => {
+    const warned: string[] = [];
+    const picking = createContactPicking(
+      directory({
+        search: async () => {
+          throw new Error('connect ECONNREFUSED');
+        },
+      }),
+      { refuse, warn: (message) => warned.push(message) },
+    );
+    await expect(picking.search('org', 'mark', async () => [])).rejects.toMatchObject({ reason: 'crm_unavailable' });
+    expect(warned).toHaveLength(1);
+  });
+
+  it('links a pickable entry, and refuses one that is gone with contact_archived', async () => {
+    const picking = createContactPicking(directory(), { refuse, warn: () => undefined });
+    expect(await picking.link('org', { contactId: 'c', companyId: null, detailId: null })).toMatchObject({
+      contactId: 'c',
+      contact: 'mobile-m',
+    });
+    await expect(picking.link('org', { contactId: 'gone', companyId: null, detailId: null })).rejects.toMatchObject({
+      reason: 'contact_archived',
+    });
   });
 });

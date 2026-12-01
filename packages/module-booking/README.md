@@ -10,8 +10,9 @@ resources and their opening hours, the day as a list, bookings made, moved and
 cancelled, live updates, and a reminder shortly before a booking starts.
 Customers: a public page to ask for a booking with no account, and a manage
 link to see where it stands, cancel it or move it. Not built yet: the day grid
-(phase 2), messages to customers (4), the shared customer record (5), and the
-hand-offs to the queue and the point of sale (6).
+(phase 2), messages to customers (4), and the hand-offs to the queue and the
+point of sale (6). The shared customer record (5) is the organization's CRM
+(#254): see "Customers from the CRM" below.
 
 Generic on purpose (plan D1): services and resources, never a trade's words.
 
@@ -54,6 +55,8 @@ bookingServerModule({
   memberDirectoryProvider,     // BOOKING_MEMBER_DIRECTORY
   notifierProvider,            // BOOKING_NOTIFIER
   pubsubProvider,              // BOOKING_PUBSUB
+  imports: [CRM_SERVER_MODULE.nestModule],
+  customerDirectoryProvider,   // BOOKING_CUSTOMER_DIRECTORY
   resolveActorId: (request) => resolvePrincipal(request)?.userId,
 });
 ```
@@ -66,24 +69,50 @@ bookingServerModule({
 | `BOOKING_MEMBER_DIRECTORY` | who works the desk (`listDesk`: active members holding `booking:manage_appointments`), and names | no names, no member can be linked to a resource, no reminder reaches anyone |
 | `BOOKING_NOTIFIER` | tell staff: a booking is about to start, a customer asked for one, cancelled theirs or moved it | nobody is told; requests still show as waiting |
 | `BOOKING_PUBSUB` | the app's one engine | not live: changes show on the next read |
+| `BOOKING_CUSTOMER_DIRECTORY` | the organization's CRM (module-kit's `ContactDirectory`), STAFF ONLY | customers are typed in, as before; picking says why it cannot |
 
 The keys, the cap and the process must also be on the module's line in the
 app's `seed/registry.ts`. Without it every booking operation is reachable by
 anybody signed in, and the reminders never run.
 
-The ports the plan names for later (the customer directory and messenger, the
-queue check-in, the point-of-sale hand-off) are not declared yet. The public
+The ports the plan names for later (the customer messenger, the queue
+check-in, the point-of-sale hand-off) are not declared yet. The public
 page needs no port: what a visitor sees of the shop is its own settings.
 
 The app must also declare the notification sources its adapter sends under
 (`booking.upcoming`, `booking.request`, `booking.customer`).
+
+## Customers from the CRM (#254)
+
+- **Staff bookings** pick a customer with web-ui's `ContactPicker` — "Mark
+  (Personal)", "Mark (Company A)", or added on the spot — or type a walk-in.
+  A pick stores `crmContactId`, `crmCompanyId`, `crmDetailId`, and its values
+  at the time as the booking's name, company, phone or e-mail.
+- **A public request keeps what the customer typed, forever.** Its name,
+  phone and e-mail are never replaced: the public pages show only them, and
+  the per-phone pending limit counts them. Staff may link it on its detail —
+  the contacts with the same phone or e-mail, or a similar name, are offered
+  to staff only (`bookingRequestSuggestions`) — or leave it unlinked.
+  Linking only adds the references beside the typed details.
+- **Staff screens and reminders** show what the CRM says today
+  (`customerNow`), with "was … at the time" beside it when the booking's own
+  details differ.
+- **⚠ No public surface reads or writes the CRM.** The public resolver and
+  `BookingPublicService` never reach `BookingContactService`, and no public
+  type carries a CRM field — `test/booking-crm.test.ts` reads their sources
+  to hold that line.
+- Operations `bookingContacts`, `bookingContactDuplicates`,
+  `bookingRequestSuggestions`, `addBookingContact`, `linkBookingCustomer`,
+  all `booking:manage_appointments`; no CRM key is needed.
+- The never-used `customerId` column was dropped for these.
 
 ## Realtime
 
 One trigger, `booking.changed`, for every workspace; `bookingEvents` filters
 each subscriber to its own workspace. An event carries a kind (`appointment`,
 `catalogue`, `settings`), an appointment id and who did it — never a
-customer's name. `sync` is sent first and after every reconnect; the client
+customer's name. A CRM change arrives as `contacts` with `workspaceId` null,
+for every workspace of the organization (the only kind that may have none). `sync` is sent first and after every reconnect; the client
 debounces and reads again.
 
 ## Vocabulary

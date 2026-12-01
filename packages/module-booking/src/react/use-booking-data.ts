@@ -9,7 +9,7 @@ import type { BookingEventView, BookingScopeView } from './booking-client.js';
 const REREAD_DEBOUNCE_MS = 200;
 
 /** Which `bookingEvents` kinds a read listens for. `sync` (a reconnect) always reloads. */
-export type BookingEventKind = 'appointment' | 'catalogue' | 'settings';
+export type BookingEventKind = 'appointment' | 'catalogue' | 'settings' | 'contacts';
 
 export interface BookingData<T> {
   /** Null until the first answer. */

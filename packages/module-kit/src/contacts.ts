@@ -169,6 +169,8 @@ export interface ContactLink {
   name: string;
   companyName: string | null;
   contact: string | null;
+  /** The kind of `contact` (mobile, email, …), for a record that keeps a phone and an e-mail apart. */
+  contactKind: string | null;
 }
 
 /** The link a record stores for this entry and the number picked (a stray one falls back to the primary). */
@@ -181,6 +183,7 @@ export function contactLinkOf(entry: ContactEntry, detailId: string | null): Con
     name: entry.contactName,
     companyName: entry.companyName,
     contact: detail?.value ?? null,
+    contactKind: detail?.kind ?? null,
   };
 }
 
@@ -290,4 +293,91 @@ function atTheTimeText(
   const who = nameChanged || companyChanged ? contactLabel(atTime.name, atTime.company) : null;
   const parts = [who, contactChanged ? atTime.contact : null].filter((part): part is string => Boolean(part));
   return `was ${parts.join(', ')} at the time`;
+}
+
+/**
+ * WHAT EVERY APP'S PICKER SERVICE DOES, written once (#254, the third app):
+ * search with the app's own recently used people, duplicates, the quick add,
+ * the link a record stores, and today's values for a page. An app's Nest
+ * service keeps its injection and its own refusal class, and hands both in.
+ *
+ * ⚠ THE CRM IS NEVER NEEDED TO READ. `lookup` never throws: a CRM that cannot
+ * answer makes a page show the values at the time. Every other call refuses
+ * with the app's `crm_unavailable` when the directory is unbound or failing,
+ * and `link` with `contact_archived` when the entry can no longer be picked.
+ */
+export interface ContactPicking {
+  /** Live contacts matching the term; blank, the ids `recent` gives, newest first. */
+  search(
+    organizationId: string,
+    term: string,
+    recent: () => Promise<readonly (string | null)[]>,
+  ): Promise<readonly ContactGroup[]>;
+  duplicates(organizationId: string, draft: ContactDraft): Promise<readonly ContactDuplicate[]>;
+  add(
+    scope: { organizationId: string; workspaceId: string },
+    actorId: string,
+    draft: ContactDraft,
+  ): Promise<ContactEntry>;
+  link(organizationId: string, pick: ContactRef): Promise<ContactLink>;
+  lookup(organizationId: string, refs: readonly (ContactRef | null)[]): Promise<ContactLookup>;
+}
+
+export function createContactPicking(
+  directory: ContactDirectory | undefined,
+  hooks: {
+    /** The app's own refusal, as its screens show it. */
+    refuse: (reason: 'crm_unavailable' | 'contact_archived') => Error;
+    /** Logged, never shown: counts and causes, never names. */
+    warn: (message: string) => void;
+  },
+): ContactPicking {
+  const crm = (): ContactDirectory => {
+    if (!directory) throw hooks.refuse('crm_unavailable');
+    return directory;
+  };
+  const ask = async <T>(read: () => Promise<T>): Promise<T> => {
+    try {
+      return await read();
+    } catch (error) {
+      hooks.warn(`The CRM could not be read: ${(error as Error).message}`);
+      throw hooks.refuse('crm_unavailable');
+    }
+  };
+  return {
+    async search(organizationId, term, recent) {
+      const found = crm();
+      if (term.trim() !== '') return ask(() => found.search(organizationId, term));
+      const ids = recentContactIds(await recent());
+      if (ids.length === 0) return [];
+      return ask(() => found.groups(organizationId, ids));
+    },
+    async duplicates(organizationId, draft) {
+      const found = crm();
+      if (draft.name.trim() === '' && !draft.phone?.trim() && !draft.email?.trim()) return [];
+      return ask(() => found.duplicates(organizationId, draft));
+    },
+    // The CRM's own refusals (the plan's cap, the throttle, a bad phone) pass through with their sentence.
+    async add(scope, actorId, draft) {
+      return crm().add(scope, actorId, draft);
+    },
+    async link(organizationId, pick) {
+      const found = crm();
+      const entry = await ask(() => found.entry(organizationId, pick.contactId, pick.companyId));
+      if (!entry) throw hooks.refuse('contact_archived');
+      return contactLinkOf(entry, pick.detailId);
+    },
+    async lookup(organizationId, refs) {
+      const wanted = refs.filter((ref): ref is ContactRef => ref !== null);
+      if (wanted.length === 0) return CONTACT_LOOKUP_EMPTY;
+      if (!directory) return CONTACT_LOOKUP_UNAVAILABLE;
+      try {
+        const unique = [...new Map(wanted.map((ref) => [contactRefKey(ref), ref])).values()];
+        return contactLookupOf(await directory.current(organizationId, unique));
+      } catch (error) {
+        hooks.warn(`The CRM could not say who records are about: ${(error as Error).message}`);
+        return CONTACT_LOOKUP_UNAVAILABLE;
+      }
+    },
+  };
 }

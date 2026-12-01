@@ -86,6 +86,10 @@ const REFUSAL_MESSAGES: Record<BookingRefusal, string> = {
   invalid_note: `A note can be at most ${BOOKING_NOTE_MAX} characters`,
   invalid_reason: `Say why, in at most ${BOOKING_REASON_MAX} characters`,
   invalid_settings: 'Those settings are not ones on offer',
+  crm_unavailable:
+    'The CRM cannot be reached just now, so a customer cannot be picked. Type their name and number instead, or try again in a moment',
+  contact_archived:
+    'That customer was archived in the CRM, so they cannot be picked. Pick another entry, or ask somebody who manages the CRM to restore them',
 };
 
 /**

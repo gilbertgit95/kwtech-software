@@ -1,17 +1,13 @@
 import {
-  CONTACT_LOOKUP_EMPTY,
-  CONTACT_LOOKUP_UNAVAILABLE,
   type ContactDraft,
   type ContactDuplicate,
   type ContactEntry,
   type ContactGroup,
   type ContactLink,
   type ContactLookup,
+  type ContactPicking,
   type ContactRef,
-  contactLinkOf,
-  contactLookupOf,
-  contactRefKey,
-  recentContactIds,
+  createContactPicking,
 } from '@kwtech/module-kit';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { refusalError } from './books.errors.js';
@@ -54,23 +50,48 @@ export function booksPickOf(input: {
 @Injectable()
 export class BooksContactService {
   private readonly logger = new Logger('BooksContacts');
+  private readonly picking: ContactPicking;
 
   constructor(
     @Inject(BOOKS_PRISMA_WRITE) private readonly prisma: BooksWriteClient,
     /** Unbound: nobody can be picked — see `BOOKS_CONTACT_DIRECTORY`. */
-    @Optional() @Inject(BOOKS_CONTACT_DIRECTORY) private readonly directory?: BooksContactDirectory,
-  ) {}
-
-  /** Live contacts matching the term; blank, the books' recently used people. */
-  async search(scope: InScope, term: string): Promise<readonly ContactGroup[]> {
-    const directory = this.crm();
-    if (term.trim() === '') return this.recent(scope);
-    return this.ask(() => directory.search(scope.organizationId, term));
+    @Optional() @Inject(BOOKS_CONTACT_DIRECTORY) directory?: BooksContactDirectory,
+  ) {
+    this.picking = createContactPicking(directory, {
+      refuse: (reason) => refusalError(reason),
+      warn: (message) => this.logger.warn(message),
+    });
   }
 
-  /** The people on the latest loans and investors, newest first: lending again is one tap (issue #167). */
-  async recent(scope: InScope): Promise<readonly ContactGroup[]> {
-    const directory = this.crm();
+  /** Live contacts matching the term; blank, the books' recently used people (issue #167). */
+  async search(scope: InScope, term: string): Promise<readonly ContactGroup[]> {
+    return this.picking.search(scope.organizationId, term, () => this.recentIds(scope));
+  }
+
+  async duplicates(scope: InScope, draft: ContactDraft): Promise<readonly ContactDuplicate[]> {
+    return this.picking.duplicates(scope.organizationId, draft);
+  }
+
+  /** A new CRM contact from the books' picker; the CRM's own refusals pass through with their sentence. */
+  async add(scope: InScope, actorId: string, draft: ContactDraft): Promise<ContactEntry> {
+    return this.picking.add(scope, actorId, draft);
+  }
+
+  /**
+   * What an investor or a loan linked to this entry stores. Asked BEFORE the
+   * books' lock: a slow CRM never holds the books.
+   */
+  async link(scope: InScope, pick: ContactRef): Promise<ContactLink> {
+    return this.picking.link(scope.organizationId, pick);
+  }
+
+  /** Today's names for these rows, in ONE call. Never throws: the overview shows the names as saved instead. */
+  async lookup(scope: InScope, refs: readonly (ContactRef | null)[]): Promise<ContactLookup> {
+    return this.picking.lookup(scope.organizationId, refs);
+  }
+
+  /** The people on the latest loans and investors, newest first. */
+  private async recentIds(scope: InScope): Promise<readonly (string | null)[]> {
     const [loans, investors] = await Promise.all([
       this.prisma.booksLoan.findMany({
         where: { ...scope, crmContactId: { not: null } },
@@ -83,61 +104,8 @@ export class BooksContactService {
         take: RECENT_ROWS,
       }),
     ]);
-    const newestFirst = [...loans, ...investors].sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
-    const ids = recentContactIds(newestFirst.map((row) => row.crmContactId));
-    if (ids.length === 0) return [];
-    return this.ask(() => directory.groups(scope.organizationId, ids));
-  }
-
-  async duplicates(scope: InScope, draft: ContactDraft): Promise<readonly ContactDuplicate[]> {
-    const directory = this.crm();
-    if (draft.name.trim() === '' && !draft.phone?.trim() && !draft.email?.trim()) return [];
-    return this.ask(() => directory.duplicates(scope.organizationId, draft));
-  }
-
-  /** A new CRM contact from the books' picker; the CRM's own refusals pass through with their sentence. */
-  async add(scope: InScope, actorId: string, draft: ContactDraft): Promise<ContactEntry> {
-    return this.crm().add(scope, actorId, draft);
-  }
-
-  /**
-   * What an investor or a loan linked to this entry stores. The entry must
-   * still be pickable; a detail that is not the entry's falls back to its
-   * primary contact line. Asked BEFORE the books' lock: a slow CRM never
-   * holds the books.
-   */
-  async link(scope: InScope, pick: ContactRef): Promise<ContactLink> {
-    const directory = this.crm();
-    const entry = await this.ask(() => directory.entry(scope.organizationId, pick.contactId, pick.companyId));
-    if (!entry) throw refusalError('contact_archived');
-    return contactLinkOf(entry, pick.detailId);
-  }
-
-  /** Today's names for these rows, in ONE call. Never throws: the overview shows the names as saved instead. */
-  async lookup(scope: InScope, refs: readonly (ContactRef | null)[]): Promise<ContactLookup> {
-    const wanted = refs.filter((ref): ref is ContactRef => ref !== null);
-    if (wanted.length === 0) return CONTACT_LOOKUP_EMPTY;
-    if (!this.directory) return CONTACT_LOOKUP_UNAVAILABLE;
-    try {
-      const unique = [...new Map(wanted.map((ref) => [contactRefKey(ref), ref])).values()];
-      return contactLookupOf(await this.directory.current(scope.organizationId, unique));
-    } catch (error) {
-      this.logger.warn(`The CRM could not say who investors and borrowers are: ${(error as Error).message}`);
-      return CONTACT_LOOKUP_UNAVAILABLE;
-    }
-  }
-
-  private crm(): BooksContactDirectory {
-    if (!this.directory) throw refusalError('crm_unavailable');
-    return this.directory;
-  }
-
-  private async ask<T>(read: () => Promise<T>): Promise<T> {
-    try {
-      return await read();
-    } catch (error) {
-      this.logger.warn(`The CRM could not be read: ${(error as Error).message}`);
-      throw refusalError('crm_unavailable');
-    }
+    return [...loans, ...investors]
+      .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
+      .map((row) => row.crmContactId);
   }
 }

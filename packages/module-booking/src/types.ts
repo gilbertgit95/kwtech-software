@@ -111,4 +111,8 @@ export type BookingRefusal =
   | 'invalid_email'
   | 'invalid_note'
   | 'invalid_reason'
-  | 'invalid_settings';
+  | 'invalid_settings'
+  /** The CRM cannot be reached, or is not part of this install (#254): the booking can still be typed in. */
+  | 'crm_unavailable'
+  /** The contact, their company or the link was archived in the CRM: it cannot be picked. */
+  | 'contact_archived';

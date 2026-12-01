@@ -58,7 +58,7 @@ export function BookingApp({ organizationId, workspaceId, client }: AppProps & {
 
   // Requests from the public page, waiting for the desk — counted here so the bar can say so from any section.
   const loadRequests = useCallback(() => api.requests(scope), [api, scope]);
-  const requests = useBookingData(scope, loadRequests, ['appointment'], 'Could not load the requests.');
+  const requests = useBookingData(scope, loadRequests, ['appointment', 'contacts'], 'Could not load the requests.');
   const loadSettings = useCallback(() => api.settings(scope), [api, scope]);
   const settings = useBookingData(scope, loadSettings, ['settings'], 'Could not load the settings.');
   const waiting = requests.data?.length ?? 0;

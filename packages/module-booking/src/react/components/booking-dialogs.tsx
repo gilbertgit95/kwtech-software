@@ -1,6 +1,6 @@
 'use client';
 
-import { cn, DatePicker } from '@kwtech/web-ui/react';
+import { ContactPicker, type ContactPickerValue, cn, DatePicker } from '@kwtech/web-ui/react';
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import {
   BOOKING_CUSTOMER_NAME_MAX,
@@ -14,6 +14,8 @@ import type { BookingRefusal } from '../../types.js';
 import type { BookingAppointmentView, BookingDetailsInput, BookingResourceSlotsView } from '../booking-client.js';
 import type { BookingAppState } from '../booking-state.js';
 import { useBookingAction, useBookingData } from '../use-booking-data.js';
+import { useBookingContactPicker } from '../use-contact-picker.js';
+import { bookingCustomerLine, bookingCustomerShown, bookingPickOf } from '../view/customer.js';
 import { clockTime, dayText, durationText } from '../view/time.js';
 import { buttonClass, Field, FORM_FOOTER_CLASS, INPUT_CLASS, Modal } from './controls.js';
 import { Alert, Empty } from './layout.js';
@@ -198,6 +200,9 @@ export function NewBookingDialog({
   const [day, setDay] = useState(startDay);
   const [slot, setSlot] = useState<SlotChoice | null>(null);
   const [draft, setDraft] = useState<BookingDetailsInput>(EMPTY_DETAILS);
+  /** Who it is for, from the CRM (#254); null: typed in as a walk-in. */
+  const [who, setWho] = useState<ContactPickerValue | null>(null);
+  const picker = useBookingContactPicker(state.client, state.scope);
   const [errors, setErrors] = useState<DetailErrors>({});
   const [slotError, setSlotError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -206,13 +211,15 @@ export function NewBookingDialog({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    const found = detailErrors(draft);
+    // A CRM pick brings the name (the server takes the details from the CRM); a walk-in needs one typed.
+    const details = who ? { ...draft, customerName: who.entry.contactName } : draft;
+    const found = detailErrors(details);
     setErrors(found);
     setSlotError(slot ? null : 'Choose a time.');
     if (Object.keys(found).length > 0 || !slot) return;
     let saved: BookingAppointmentView | null = null;
     const ok = await action.run(async () => {
-      saved = await state.client.create(state.scope, { ...draft, serviceId, ...slot });
+      saved = await state.client.create(state.scope, { ...details, ...(bookingPickOf(who) ?? {}), serviceId, ...slot });
     });
     if (ok && saved) onSaved(saved);
   }
@@ -288,7 +295,40 @@ export function NewBookingDialog({
               </p>
             ) : null}
           </div>
-          <DetailFields draft={draft} errors={errors} onChange={(patch) => setDraft({ ...draft, ...patch })} />
+          {/*
+           * Who it is for (#254): somebody from the CRM — "Mark (Personal)",
+           * "Mark (Company A)", or added on the spot — or a walk-in typed below.
+           */}
+          <div className="flex flex-col gap-1">
+            <span className="text-sm font-medium">Customer from the CRM</span>
+            <ContactPicker
+              label="Customer"
+              value={who}
+              onChange={setWho}
+              search={picker.search}
+              adding={picker.adding}
+              placeholder="Search name, company, phone or e-mail"
+            />
+            <p className="text-xs text-muted-foreground">
+              {who ? 'Their name and number come from the CRM.' : 'Or type a walk-in’s details below.'}
+            </p>
+          </div>
+          {who ? (
+            <Field label="Note" hint="Optional.">
+              {(id, describedBy) => (
+                <textarea
+                  id={id}
+                  className={INPUT_CLASS}
+                  rows={2}
+                  aria-describedby={describedBy}
+                  value={draft.note}
+                  onChange={(event) => setDraft({ ...draft, note: event.target.value })}
+                />
+              )}
+            </Field>
+          ) : (
+            <DetailFields draft={draft} errors={errors} onChange={(patch) => setDraft({ ...draft, ...patch })} />
+          )}
           <footer className={FORM_FOOTER_CLASS}>
             <button type="button" className={buttonClass('ghost')} onClick={onClose} disabled={action.busy}>
               Close
@@ -309,10 +349,14 @@ export function NewBookingDialog({
  * that moment, with the phone and e-mail in front of the person about to do it.
  */
 function TellTheCustomer({ booking, doing }: { booking: BookingAppointmentView; doing: string }) {
-  const contacts = [booking.customerPhone, booking.customerEmail].filter((contact) => contact !== null);
+  // A linked booking: the number the CRM has for them TODAY (#254), else what was left on the booking.
+  const now = bookingCustomerShown(booking);
+  const contacts = booking.customerNow
+    ? [now.contact].filter((contact): contact is string => Boolean(contact))
+    : [booking.customerPhone, booking.customerEmail].filter((contact) => contact !== null);
   return (
     <p className="rounded-lg bg-status-warning px-3 py-2.5 text-sm text-status-warning-foreground">
-      {booking.customerName} will not be told by the app. After {doing}, tell them yourself
+      {bookingCustomerLine(booking)} will not be told by the app. After {doing}, tell them yourself
       {contacts.length > 0 ? `: ${contacts.join(' · ')}.` : ' — no phone or e-mail was left on this booking.'}
     </p>
   );
@@ -356,8 +400,8 @@ export function RescheduleDialog({
       <form className="@container flex flex-col gap-3" onSubmit={submit} noValidate>
         <Alert message={action.error} onDismiss={action.dismissError} />
         <p className="text-sm text-muted-foreground">
-          {booking.serviceName} for {booking.customerName}, now at {clockTime(booking.startsAt, state.timeZone)} with{' '}
-          {booking.resourceName}.
+          {booking.serviceName} for {bookingCustomerLine(booking)}, now at {clockTime(booking.startsAt, state.timeZone)}{' '}
+          with {booking.resourceName}.
         </p>
         <Field label="New day">
           {(id) => (
@@ -450,8 +494,8 @@ export function EndBookingDialog({
       <form className="flex flex-col gap-3" onSubmit={submit} noValidate>
         <Alert message={action.error} onDismiss={action.dismissError} />
         <p className="text-sm text-muted-foreground">
-          {booking.serviceName} for {booking.customerName} at {clockTime(booking.startsAt, state.timeZone)}. It stays on
-          the list as {cancelling ? 'cancelled' : 'declined'}, and its time becomes free again.
+          {booking.serviceName} for {bookingCustomerLine(booking)} at {clockTime(booking.startsAt, state.timeZone)}. It
+          stays on the list as {cancelling ? 'cancelled' : 'declined'}, and its time becomes free again.
         </p>
         <Field
           label="Reason"
