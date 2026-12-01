@@ -87,6 +87,13 @@ group. All are read with `queue_read`; inside them the decisions hide without
 `approve` or `void`, and the settings changes without `manage_settings`
 (`useHoldsFeature`; the API refuses again).
 
+**One Billing entry, with tabs inside (#266).** The Administration navigation
+has a single **Billing** entry, opening the queue. Across the top of every
+platform billing page, `AdminBillingTabs` shows **Queue · Organizations ·
+Reports · Settings** — links, each page at its own address below, so links
+and bookmarks still work, and the Billing entry stays marked on all of them
+(and on a request, which is the queue's).
+
 - **The billing queue**, `/admin/billing`: Waiting (ready to check first,
   then the oldest, `sortQueue`) and Decided (newest first,
   `platformBillingDecided`), each card with the organization's name, the bill

@@ -12,6 +12,7 @@ import {
   type BillingSettingsView,
   createBillingAdminClient,
 } from '../billing-admin-client.js';
+import { AdminBillingTabs } from '../components/admin-tabs.js';
 import { buttonClass, ErrorLine, Field, inputClass, Reason, Section } from '../components/ui.js';
 import { BILLING_ADMIN_ROUTE, billingAdminDocumentHref } from '../routes.js';
 import { approvalDraft, checkDecisionReason, decidedByMemberLine, queueChecks } from '../view/admin-view.js';
@@ -158,6 +159,8 @@ export function AdminRequestPage({ requestId, client }: AdminRequestPageProps) {
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-5">
+      {/* A request is the queue's: its tab stays marked, and the link back stays for one step back. */}
+      <AdminBillingTabs current="queue" />
       <a href={BILLING_ADMIN_ROUTE} className="text-sm text-muted-foreground hover:text-foreground">
         ← Back to the queue
       </a>

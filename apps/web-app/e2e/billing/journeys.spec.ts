@@ -174,7 +174,10 @@ test.describe
     test("P12: Organizations' billing shows E2E Billing on Basic", async ({ as }) => {
       const approver = await as('approver');
       await approver.goto('/admin/billing');
-      await approver.getByRole('navigation').getByRole('link', { name: 'Organizations’ billing', exact: true }).click();
+      await approver
+        .getByRole('navigation', { name: 'Billing', exact: true })
+        .getByRole('link', { name: 'Organizations', exact: true })
+        .click();
       const row = approver.getByRole('row', { name: /E2E Billing/ });
       await expect(row).toBeVisible();
       await expect(row.getByText('Basic')).toBeVisible();
@@ -183,7 +186,10 @@ test.describe
     test("P13: the reports count today's approval", async ({ as }) => {
       const approver = await as('approver');
       await approver.goto('/admin/billing');
-      await approver.getByRole('navigation').getByRole('link', { name: 'Billing reports', exact: true }).click();
+      await approver
+        .getByRole('navigation', { name: 'Billing', exact: true })
+        .getByRole('link', { name: 'Reports', exact: true })
+        .click();
       await expect(approver.getByRole('heading', { name: 'Billing reports', exact: true })).toBeVisible();
       await expect(approver.getByText(BASIC).first()).toBeVisible();
     });

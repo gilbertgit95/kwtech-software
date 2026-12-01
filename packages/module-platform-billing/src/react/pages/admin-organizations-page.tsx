@@ -7,8 +7,9 @@ import {
   type BillingOrganizationPageView,
   createBillingAdminClient,
 } from '../billing-admin-client.js';
+import { AdminBillingTabs } from '../components/admin-tabs.js';
 import { buttonClass, ErrorLine, Reason, Section } from '../components/ui.js';
-import { BILLING_ADMIN_REPORTS_ROUTE, billingAdminOrganizationsHref, billingAdminRequestHref } from '../routes.js';
+import { billingAdminOrganizationsHref, billingAdminRequestHref } from '../routes.js';
 import { creditLabel, STANDING_FILTER_OPTIONS, standingLine, standingToneClass } from '../view/report-view.js';
 
 export interface AdminOrganizationsPageProps {
@@ -85,6 +86,7 @@ export function AdminOrganizationsPage({ filter, client }: AdminOrganizationsPag
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-5">
+      <AdminBillingTabs current="organizations" />
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Organizations’ billing</h1>
@@ -92,9 +94,6 @@ export function AdminOrganizationsPage({ filter, client }: AdminOrganizationsPag
             Where every organization stands today, in the billing time zone, and the credit it holds or owes.
           </p>
         </div>
-        <a href={BILLING_ADMIN_REPORTS_ROUTE} className={buttonClass()}>
-          Reports
-        </a>
       </header>
 
       <nav aria-label="Filter organizations" className="flex flex-wrap gap-2">
