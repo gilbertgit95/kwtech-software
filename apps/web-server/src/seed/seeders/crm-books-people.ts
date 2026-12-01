@@ -21,8 +21,8 @@ import {
  *
  * ## The rules (#250, "Migration") — `crm-moving.ts`
  *
- * Matched by phone or e-mail only, never by name across rows the books kept
- * apart; nothing lost; logged; not counted against the cap. And here:
+ * Matched by phone or e-mail, then by the same name when exactly one contact
+ * has it (#264); nothing lost; logged; not counted against the cap. And here:
  *
  * - **A free-text `contact`** becomes a phone or an e-mail when it clearly is
  *   one, and otherwise goes into the contact's note as typed.
@@ -109,7 +109,7 @@ export const crmBooksPeopleSeeder: Seeder = {
       linkedLoans += outcome.linked;
     }
     log(
-      `${investors.length} investors and ${borrowers.size} borrowers (${linkedLoans} loans) moved: ${created} new contacts, ${joined} joined a contact with the same phone or e-mail`,
+      `${investors.length} investors and ${borrowers.size} borrowers (${linkedLoans} loans) moved: ${created} new contacts, ${joined} joined a contact with the same phone, e-mail or name`,
     );
   },
 };
