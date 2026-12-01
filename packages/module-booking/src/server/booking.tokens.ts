@@ -43,3 +43,10 @@ export const BOOKING_NOTIFIER = 'kwtech:booking-notifier';
  * not see each other's publishes.
  */
 export const BOOKING_PUBSUB = 'kwtech:booking-pubsub';
+
+/**
+ * A `BookingCustomerDirectory`: the CRM, for staff bookings and for linking a
+ * public request on confirming it (#254). Unbound: names are typed in, as
+ * before. ⚠ Never injected into anything a public surface reaches.
+ */
+export const BOOKING_CUSTOMER_DIRECTORY = 'kwtech:booking-customer-directory';

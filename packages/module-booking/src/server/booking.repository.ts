@@ -85,7 +85,11 @@ export interface BookingAppointmentRow extends InScope {
   customerName: string;
   customerPhone: string | null;
   customerEmail: string | null;
-  customerId: string | null;
+  customerCompanyName: string | null;
+  /** The CRM reference (#254), staff only; null when not linked. */
+  crmContactId: string | null;
+  crmCompanyId: string | null;
+  crmDetailId: string | null;
   note: string;
   createdById: string | null;
   decidedById: string | null;
@@ -160,6 +164,11 @@ export interface BookingDayWhere extends InScope {
   startsAt: { gte: Date; lt: Date };
 }
 
+/** The desk's latest linked bookings: who the picker offers before anything is typed (#254). */
+export interface BookingLinkedWhere extends InScope {
+  crmContactId: { not: null };
+}
+
 /**
  * What the reminder sweep reads: a workspace's CONFIRMED bookings starting in a
  * window, ⚠ WITH NO REMINDER FOR A START IN THAT WINDOW YET. The last line is
@@ -209,6 +218,10 @@ export interface BookingAppointmentUpdate {
   customerName?: string;
   customerPhone?: string | null;
   customerEmail?: string | null;
+  customerCompanyName?: string | null;
+  crmContactId?: string | null;
+  crmCompanyId?: string | null;
+  crmDetailId?: string | null;
   note?: string;
   decidedById?: string | null;
   decidedAt?: Date | null;
@@ -317,8 +330,10 @@ export interface BookingTransaction {
       where: (InScope & { id: string }) | { manageTokenHash: string };
     }): Promise<BookingAppointmentRow | null>;
     findMany(args: {
-      where: BookingDayWhere | BookingClashWhere | BookingReminderWhere | BookingPendingWhere;
-      orderBy: Array<{ startsAt: SortOrder } | { pendingSince: SortOrder } | { id: SortOrder }>;
+      where: BookingDayWhere | BookingClashWhere | BookingReminderWhere | BookingPendingWhere | BookingLinkedWhere;
+      orderBy: Array<
+        { startsAt: SortOrder } | { pendingSince: SortOrder } | { createdAt: SortOrder } | { id: SortOrder }
+      >;
       take: number;
     }): Promise<BookingAppointmentRow[]>;
     count(args: { where: BookingReminderWhere | BookingPendingWhere }): Promise<number>;
@@ -334,6 +349,10 @@ export interface BookingTransaction {
         customerName: string;
         customerPhone: string | null;
         customerEmail: string | null;
+        customerCompanyName?: string | null;
+        crmContactId?: string | null;
+        crmCompanyId?: string | null;
+        crmDetailId?: string | null;
         note: string;
         createdById: string | null;
         pendingSince?: Date | null;

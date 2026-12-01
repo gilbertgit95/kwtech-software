@@ -30,7 +30,7 @@ describe('making a booking', () => {
     ]);
   });
 
-  it('copies the customer onto the booking, with no shared record yet (D5)', async () => {
+  it('copies a typed customer onto the booking, unlinked: a walk-in (D5, #254)', async () => {
     const h = harness();
     const ids = await shop(h);
     const made = await h.writes.create(SCOPE, ANA, {
@@ -45,7 +45,8 @@ describe('making a booking', () => {
       customerName: 'Maria Santos',
       customerPhone: '0917 555 0100',
       customerEmail: 'maria@example.com',
-      customerId: null,
+      // Typed in, so a walk-in: no CRM link (#254).
+      crmContactId: null,
       note: 'Two copies',
     });
   });

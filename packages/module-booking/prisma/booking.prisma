@@ -223,13 +223,24 @@ model BookingAppointment {
 
   /// The customer, COPIED onto the booking (D5): what was true when it was
   /// made. Phone and e-mail are separate so a message can be addressed to
-  /// either later (D3).
-  customerName  String
-  customerPhone String?
-  customerEmail String?
-  /// The shared customer record, once a customer module exists (PLAN §12.92).
-  /// Bare, no foreign key, and always null until then.
-  customerId    String?
+  /// either later (D3). ⚠ ON A PUBLIC REQUEST THESE ARE WHAT THE CUSTOMER
+  /// TYPED, FOREVER (#250): the public pages show only these, the per-phone
+  /// pending limit counts them, and linking to the CRM never replaces them.
+  /// On a staff booking linked to the CRM they are the values at the time.
+  customerName        String
+  customerPhone       String?
+  customerEmail       String?
+  /// A staff pick's company AT THE TIME ("Mark (Company A)"); null otherwise.
+  customerCompanyName String?
+
+  /// WHO IT IS FOR, AS A CRM REFERENCE (#254), seen by STAFF ONLY: picked when
+  /// staff make the booking, or linked when they confirm a public request.
+  /// Bare ids, no foreign keys — the CRM is another module. Staff screens and
+  /// reminders show what these read as TODAY. Null: not linked (a walk-in, or
+  /// a request staff left unlinked). Replaces the never-used `customerId`.
+  crmContactId String?
+  crmCompanyId String?
+  crmDetailId  String?
   /// What the customer needs, in their words or the desk's.
   note          String  @default("")
 
@@ -265,6 +276,8 @@ model BookingAppointment {
   @@index([workspaceId, status, startsAt])
   /// The overlap check before a write.
   @@index([resourceId, blockedFrom])
+  /// A contact's bookings, and the desk's recently used customers.
+  @@index([workspaceId, crmContactId])
   @@index([organizationId])
   @@map("booking_appointment")
 }

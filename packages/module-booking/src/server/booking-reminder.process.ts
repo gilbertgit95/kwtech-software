@@ -1,4 +1,7 @@
 import {
+  type ContactLookup,
+  contactLabel,
+  contactNowOf,
   DEFAULT_TIME_ZONE,
   isValidTimeZone,
   type ProcessHandler,
@@ -19,6 +22,7 @@ import type {
   InScope,
 } from './booking.repository.js';
 import { BOOKING_MEMBER_DIRECTORY, BOOKING_NOTIFIER, BOOKING_PRISMA_WRITE } from './booking.tokens.js';
+import { BookingContactService, bookingContactRef } from './booking-contact.service.js';
 import type { BookingMemberDirectory, BookingNotifier } from './ports.js';
 
 /** Workspaces read per page: never all of them in memory (JOBS-PLAN §4c). */
@@ -63,6 +67,8 @@ export class BookingUpcomingSessionsProcess implements ProcessHandler {
     @Optional() @Inject(BOOKING_MEMBER_DIRECTORY) private readonly directory?: BookingMemberDirectory,
     /** Unbound: nobody is told, and nothing is marked, so binding it later still reminds of what is ahead. */
     @Optional() @Inject(BOOKING_NOTIFIER) private readonly notifier?: BookingNotifier,
+    /** The CRM (#254): a linked booking's reminder names the customer as they are TODAY. */
+    private readonly contacts?: BookingContactService,
   ) {}
 
   async run(context: ProcessRunContext): Promise<ProcessRunResult> {
@@ -170,6 +176,9 @@ export class BookingUpcomingSessionsProcess implements ProcessHandler {
     // ⚠ Never UTC for a zone that cannot be read: the notice would print the wrong hour.
     const timeZone = isValidTimeZone(workspace.timeZone) ? workspace.timeZone : DEFAULT_TIME_ZONE;
 
+    // Today's names for the linked ones, in ONE call; the CRM down or unbound, the names on the bookings.
+    const lookup = this.contacts ? await this.contacts.lookup(scope, ahead.map(bookingContactRef)) : null;
+
     // In order, one at a time: each is a claim then a notice, and the limit is counted as it goes.
     for (const appointment of ahead) {
       if (context.signal.aborted) return;
@@ -193,7 +202,7 @@ export class BookingUpcomingSessionsProcess implements ProcessHandler {
           timeZone,
           serviceName: service.name,
           resourceName: resource.name,
-          customerName: appointment.customerName,
+          customerName: reminderName(appointment, lookup),
         })
         // A notice that cannot be sent never fails the run. Counts and errors, never names.
         .catch((error: unknown) => this.logger.warn(`Could not send a booking reminder: ${(error as Error).message}`));
@@ -221,4 +230,10 @@ export class BookingUpcomingSessionsProcess implements ProcessHandler {
       throw error;
     }
   }
+}
+
+/** Who a reminder names: the CRM's name today for a linked booking ("Mark (Company A)"), else the one on the booking. */
+function reminderName(appointment: BookingAppointmentRow, lookup: ContactLookup | null): string {
+  const now = lookup ? contactNowOf(bookingContactRef(appointment), lookup).now : null;
+  return now ? contactLabel(now.name, now.companyName) : appointment.customerName;
 }

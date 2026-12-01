@@ -164,6 +164,114 @@ export class BookingSettingsType {
   lapseHours!: number;
 }
 
+// ── customers: the CRM's contacts (#254), STAFF ONLY ────────────────────────
+
+/** What a linked booking's customer reads as TODAY in the CRM. */
+@ObjectType('BookingCustomerNow')
+export class BookingCustomerNowType {
+  @Field()
+  name!: string;
+
+  @Field(() => String, { nullable: true })
+  companyName!: string | null;
+
+  @Field(() => String, { nullable: true })
+  contact!: string | null;
+
+  @Field()
+  archived!: boolean;
+}
+
+@ObjectType('BookingContactDetail')
+export class BookingContactDetailType {
+  @Field()
+  id!: string;
+
+  @Field()
+  kind!: string;
+
+  @Field()
+  value!: string;
+
+  @Field()
+  label!: string;
+
+  @Field()
+  primary!: boolean;
+}
+
+@ObjectType('BookingContactEntry')
+export class BookingContactEntryType {
+  @Field()
+  contactId!: string;
+
+  @Field()
+  contactName!: string;
+
+  @Field(() => String, { nullable: true })
+  companyId!: string | null;
+
+  @Field(() => String, { nullable: true })
+  companyName!: string | null;
+
+  @Field()
+  title!: string;
+
+  @Field()
+  label!: string;
+
+  @Field(() => String, { nullable: true })
+  phone!: string | null;
+
+  @Field(() => String, { nullable: true })
+  email!: string | null;
+
+  @Field(() => [BookingContactDetailType])
+  details!: BookingContactDetailType[];
+}
+
+@ObjectType('BookingContactGroup')
+export class BookingContactGroupType {
+  @Field()
+  contactId!: string;
+
+  @Field()
+  name!: string;
+
+  @Field(() => [BookingContactEntryType])
+  entries!: BookingContactEntryType[];
+}
+
+@ObjectType('BookingContactDuplicate')
+export class BookingContactDuplicateType {
+  @Field()
+  contactId!: string;
+
+  @Field()
+  name!: string;
+
+  @Field(() => [String])
+  reasons!: string[];
+
+  @Field(() => [BookingContactEntryType])
+  entries!: BookingContactEntryType[];
+}
+
+@InputType('AddBookingContactInput')
+export class AddBookingContactInputType {
+  @Field()
+  name!: string;
+
+  @Field(() => String, { nullable: true })
+  phone?: string | null;
+
+  @Field(() => String, { nullable: true })
+  email?: string | null;
+
+  @Field(() => String, { nullable: true })
+  companyName?: string | null;
+}
+
 @ObjectType('BookingAppointment')
 export class BookingAppointmentType {
   @Field()
@@ -192,6 +300,7 @@ export class BookingAppointmentType {
   @Field()
   status!: string;
 
+  /** A staff booking linked to the CRM: AT THE TIME. A public request: what the customer typed, forever. */
   @Field()
   customerName!: string;
 
@@ -200,6 +309,28 @@ export class BookingAppointmentType {
 
   @Field(() => String, { nullable: true })
   customerEmail!: string | null;
+
+  /** A staff pick's company at the time ("Mark (Company A)"). */
+  @Field(() => String, { nullable: true })
+  customerCompanyName!: string | null;
+
+  /** The CRM contact (#254), staff screens only; null when not linked. */
+  @Field(() => String, { nullable: true })
+  crmContactId!: string | null;
+
+  @Field(() => String, { nullable: true })
+  crmCompanyId!: string | null;
+
+  @Field(() => String, { nullable: true })
+  crmDetailId!: string | null;
+
+  /** TODAY, from the CRM. Null when not linked, and when the CRM cannot be reached. */
+  @Field(() => BookingCustomerNowType, { nullable: true })
+  customerNow!: BookingCustomerNowType | null;
+
+  /** A linked booking the CRM could not be asked about: show the details on it, saying so. */
+  @Field()
+  customerNowUnavailable!: boolean;
 
   @Field()
   note!: string;
@@ -428,6 +559,20 @@ export class BookingAppointmentDetailsInputType {
 
 @InputType('BookingAppointmentInput')
 export class BookingAppointmentInputType extends BookingAppointmentDetailsInputType {
+  /**
+   * A CRM pick (#254): who it is for, with the company for "Mark (Company A)"
+   * and the number picked. Given, the customer's details are taken from it;
+   * omitted, the typed ones are used (a walk-in).
+   */
+  @Field(() => String, { nullable: true })
+  crmContactId?: string | null;
+
+  @Field(() => String, { nullable: true })
+  crmCompanyId?: string | null;
+
+  @Field(() => String, { nullable: true })
+  crmDetailId?: string | null;
+
   @Field()
   serviceId!: string;
 

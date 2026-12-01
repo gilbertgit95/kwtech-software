@@ -3,6 +3,7 @@ import { BookingEventPublisher } from '../src/server/booking.events.js';
 import type { BookingEvent, BookingPubSub } from '../src/server/booking.pubsub.js';
 import { BookingReadService } from '../src/server/booking.service.js';
 import { BookingCatalogueService } from '../src/server/booking-catalogue.service.js';
+import { BookingContactService } from '../src/server/booking-contact.service.js';
 import { BookingLapseRequestsProcess } from '../src/server/booking-lapse.process.js';
 import { BookingPublicService } from '../src/server/booking-public.service.js';
 import { BookingUpcomingSessionsProcess } from '../src/server/booking-reminder.process.js';
@@ -18,6 +19,7 @@ import type {
 } from '../src/server/ports.js';
 import type { BookingWindow } from '../src/types.js';
 import { type FakeClient, fakeClient } from './fake-client.js';
+import { type FakeContacts, fakeContacts } from './fake-contacts.js';
 
 /** Shared set-up for the service, process, resolver and realtime suites. */
 
@@ -92,6 +94,8 @@ export interface HarnessOptions {
   desk?: readonly string[];
   /** Omitted: the notifier is UNBOUND. */
   notify?: boolean;
+  /** The CRM (#254). Omitted: an in-memory one; `null`: the port is UNBOUND. */
+  crm?: FakeContacts | null;
 }
 
 export function harness(options: HarnessOptions = {}) {
@@ -133,14 +137,25 @@ export function harness(options: HarnessOptions = {}) {
   const reads = new BookingReadService(prisma, zones, directory);
   const catalogue = new BookingCatalogueService(prisma, reads, events, options.limits, directory);
   const writes = new BookingWriteService(prisma, zones, events);
-  const resolver = new BookingResolver(reads, catalogue, writes, { resolveActorId: (req) => req as string }, pubsub);
-  const reminders = new BookingUpcomingSessionsProcess(prisma, directory, notifier);
+  const crm = options.crm === undefined ? fakeContacts() : options.crm;
+  const contacts = new BookingContactService(prisma, crm ?? undefined);
+  const resolver = new BookingResolver(
+    reads,
+    catalogue,
+    writes,
+    contacts,
+    { resolveActorId: (req) => req as string },
+    pubsub,
+  );
+  const reminders = new BookingUpcomingSessionsProcess(prisma, directory, notifier, contacts);
   const publicBooking = new BookingPublicService(prisma, reads, writes, zones, directory, notifier);
   const publicResolver = new BookingPublicResolver(publicBooking);
   const lapses = new BookingLapseRequestsProcess(prisma, writes);
   return {
     prisma,
     pubsub,
+    crm,
+    contacts,
     reads,
     catalogue,
     writes,

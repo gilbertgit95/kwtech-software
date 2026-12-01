@@ -25,6 +25,8 @@ export interface BookingModuleOptions {
    * another person's booking until they read again. Bind the app's one engine.
    */
   pubsubProvider?: unknown;
+  /** A `BookingCustomerDirectory`: the CRM, for staff bookings. Unbound: names are typed in. */
+  customerDirectoryProvider?: unknown;
 
   /** Modules the host wants visible inside this one's injector. */
   imports?: unknown[];

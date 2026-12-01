@@ -1,3 +1,4 @@
+import type { ContactDirectory } from '@kwtech/module-kit';
 /**
  * The questions this module needs answered and cannot answer itself.
  *
@@ -88,3 +89,20 @@ export interface BookingStartingSoonNotice {
   resourceName: string;
   customerName: string;
 }
+
+/**
+ * The organization's CRM (#254): who a STAFF booking is for, picked as
+ * themselves or at a company, and who a public request is linked to when
+ * staff confirm it. module-kit's `ContactDirectory`; the app binds this token
+ * to the CRM (`apps/web-server/src/crm/contact-directory.ts`). Reached with
+ * booking's own staff keys only.
+ *
+ * ⚠ NEVER FROM A PUBLIC SURFACE. The public booking link reads and writes the
+ * typed details on the booking and nothing else: a stranger must not learn who
+ * is a customer, attach a booking to somebody's record, or fill the CRM
+ * (#250, "Booking"). `test/public-surface.test.ts` holds that line.
+ *
+ * UNBOUND MEANS NO CRM: bookings are typed in by name as before, and staff
+ * screens show the names on the bookings.
+ */
+export type BookingCustomerDirectory = ContactDirectory;

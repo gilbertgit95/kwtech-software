@@ -14,7 +14,9 @@ const SERVICE = 'id name durationMinutes bufferBeforeMinutes bufferAfterMinutes 
 const RESOURCE = 'id name kind userId userName hours { weekday startMinute endMinute } archivedAt';
 const EXCEPTION = 'id resourceId day startMinute endMinute note';
 const APPOINTMENT =
-  'id serviceId serviceName resourceId resourceName startsAt endsAt status customerName customerPhone customerEmail note createdById createdByName createdAt updatedAt';
+  'id serviceId serviceName resourceId resourceName startsAt endsAt status customerName customerPhone customerEmail customerCompanyName crmContactId crmCompanyId crmDetailId customerNow { name companyName contact archived } customerNowUnavailable note createdById createdByName createdAt updatedAt';
+const CONTACT_ENTRY =
+  'contactId contactName companyId companyName title label phone email details { id kind value label primary }';
 const CHANGE =
   'id kind actorKind actorId actorName fromStartsAt toStartsAt fromResourceName toResourceName reason createdAt';
 const SETTINGS =
@@ -124,6 +126,28 @@ export const BOOKING_OPERATIONS = {
 
   updateBookingAppointmentDetails: `mutation UpdateBookingAppointmentDetails(${SCOPE_VARS}, $appointmentId: String!, $input: BookingAppointmentDetailsInput!) {
     updateBookingAppointmentDetails(${SCOPE_ARGS}, appointmentId: $appointmentId, input: $input) { ${APPOINTMENT} }
+  }`,
+
+  /** The customer picker: CRM contacts (#254), staff only. Blank `search`: the desk's recently used. */
+  bookingContacts: `query BookingContacts(${SCOPE_VARS}, $search: String) {
+    bookingContacts(${SCOPE_ARGS}, search: $search) { contactId name entries { ${CONTACT_ENTRY} } }
+  }`,
+
+  bookingContactDuplicates: `query BookingContactDuplicates(${SCOPE_VARS}, $input: AddBookingContactInput!) {
+    bookingContactDuplicates(${SCOPE_ARGS}, input: $input) { contactId name reasons entries { ${CONTACT_ENTRY} } }
+  }`,
+
+  /** Who a public request may be in the CRM: for staff to link on confirming. */
+  bookingRequestSuggestions: `query BookingRequestSuggestions(${SCOPE_VARS}, $appointmentId: String!) {
+    bookingRequestSuggestions(${SCOPE_ARGS}, appointmentId: $appointmentId) { contactId name reasons entries { ${CONTACT_ENTRY} } }
+  }`,
+
+  addBookingContact: `mutation AddBookingContact(${SCOPE_VARS}, $input: AddBookingContactInput!) {
+    addBookingContact(${SCOPE_ARGS}, input: $input) { ${CONTACT_ENTRY} }
+  }`,
+
+  linkBookingCustomer: `mutation LinkBookingCustomer(${SCOPE_VARS}, $appointmentId: String!, $crmContactId: String, $crmCompanyId: String, $crmDetailId: String) {
+    linkBookingCustomer(${SCOPE_ARGS}, appointmentId: $appointmentId, crmContactId: $crmContactId, crmCompanyId: $crmCompanyId, crmDetailId: $crmDetailId) { ${APPOINTMENT} }
   }`,
 
   confirmBookingAppointment: `mutation ConfirmBookingAppointment(${SCOPE_VARS}, $appointmentId: String!) {

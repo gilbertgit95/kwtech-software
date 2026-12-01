@@ -12,13 +12,17 @@
  *   appointment — a booking: made, moved, cancelled, marked
  *   catalogue   — services, resources, hours or exceptions (so the slots did too)
  *   settings    — the workspace's booking settings
+ *   contacts    — a customer changed in the CRM (#254): staff screens re-read
+ *                 the names. Sent for the whole ORGANIZATION (`workspaceId`
+ *                 null), because CRM contacts are the organization's.
  */
-export type BookingEventChange = 'appointment' | 'catalogue' | 'settings';
+export type BookingEventChange = 'appointment' | 'catalogue' | 'settings' | 'contacts';
 
 /** The facts a delivery decision reads. */
 export interface BookingEventFacts {
   organizationId: string;
-  workspaceId: string;
+  /** Null: every workspace of the organization — only ever for `contacts`. */
+  workspaceId: string | null;
   change: BookingEventChange;
 }
 
@@ -30,6 +34,8 @@ export interface BookingEventViewer {
 
 /** What the viewer is told to read again, or null: this workspace is not theirs to hear about. */
 export function bookingEventFor(event: BookingEventFacts, viewer: BookingEventViewer): BookingEventChange | null {
-  if (event.organizationId !== viewer.organizationId || event.workspaceId !== viewer.workspaceId) return null;
-  return event.change;
+  if (event.organizationId !== viewer.organizationId) return null;
+  // ⚠ Organization-wide ONLY for a CRM change: anything else with no workspace reaches nobody (fail closed).
+  if (event.workspaceId === null) return event.change === 'contacts' ? 'contacts' : null;
+  return event.workspaceId === viewer.workspaceId ? event.change : null;
 }

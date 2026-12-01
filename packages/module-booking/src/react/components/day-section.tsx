@@ -24,6 +24,7 @@ import { addBookingDays, workspaceBookingDay } from '../../domain/time.js';
 import type { BookingAppointmentView } from '../booking-client.js';
 import type { BookingAppState } from '../booking-state.js';
 import { useBookingAction, useBookingData } from '../use-booking-data.js';
+import { bookingCustomerLine } from '../view/customer.js';
 import {
   bookingActions,
   changeActor,
@@ -36,6 +37,7 @@ import {
 import { clockTime, dayAndTime, dayLabel, dayText, weekStrip } from '../view/time.js';
 import { EditDetailsDialog, EndBookingDialog, NewBookingDialog, RescheduleDialog } from './booking-dialogs.js';
 import { buttonClass } from './controls.js';
+import { CrmCustomer } from './crm-customer.js';
 import { Alert, Empty, EmptyState, StatTile, StatusChip, TONE_MARK_CLASS } from './layout.js';
 
 /** Which dialog is open over a booking. `new` belongs to the day list alone. */
@@ -59,7 +61,12 @@ export function DaySection({ state }: { state: BookingAppState }) {
   const [dialog, setDialog] = useState<Dialog>(null);
 
   const loadDay = useCallback(() => client.day(scope, day), [client, scope, day]);
-  const list = useBookingData(scope, loadDay, ['appointment', 'catalogue'], 'Could not load the day’s bookings.');
+  const list = useBookingData(
+    scope,
+    loadDay,
+    ['appointment', 'catalogue', 'contacts'],
+    'Could not load the day’s bookings.',
+  );
   const bookings = list.data?.appointments ?? [];
   const around = listNeighbours(
     bookings.map((booking) => booking.id),
@@ -310,10 +317,10 @@ function BookingRow({
         <span className="text-xs text-muted-foreground tabular-nums">{clockTime(booking.endsAt, timeZone)}</span>
       </span>
       <span className={cn('flex min-w-0 flex-1 items-center gap-3', settled ? 'opacity-60' : null)}>
-        <Avatar name={booking.customerName} quiet={settled} />
+        <Avatar name={bookingCustomerLine(booking)} quiet={settled} />
         <span className="flex min-w-0 flex-col">
           <span className={cn('truncate text-sm font-medium', booking.status === 'cancelled' ? 'line-through' : null)}>
-            {booking.customerName}
+            {bookingCustomerLine(booking)}
           </span>
           <span className="truncate text-xs text-muted-foreground">
             {booking.serviceName} · {booking.resourceName}
@@ -358,7 +365,7 @@ export function BookingDetail({
 }) {
   const { client, scope, timeZone, can } = state;
   const load = useCallback(() => client.appointment(scope, appointmentId), [client, scope, appointmentId]);
-  const detail = useBookingData(scope, load, ['appointment'], 'Could not load the booking.');
+  const detail = useBookingData(scope, load, ['appointment', 'contacts'], 'Could not load the booking.');
   const action = useBookingAction('Could not change the booking.');
   const booking = detail.data;
 
@@ -386,9 +393,9 @@ export function BookingDetail({
   return (
     <article className="flex flex-col gap-5">
       <header className="flex items-center gap-3">
-        <Avatar name={booking.customerName} large />
+        <Avatar name={bookingCustomerLine(booking)} large />
         <div className="flex min-w-0 flex-col gap-1">
-          <h2 className="truncate text-lg font-semibold tracking-tight">{booking.customerName}</h2>
+          <h2 className="truncate text-lg font-semibold tracking-tight">{bookingCustomerLine(booking)}</h2>
           <div>
             <StatusChip label={chip.label} tone={chip.tone} />
           </div>
@@ -431,6 +438,9 @@ export function BookingDetail({
           </Fact>
         ) : null}
       </section>
+
+      {/* Who it is in the CRM (#254) — staff only; on a request, where it is linked while confirming. */}
+      <CrmCustomer state={state} booking={booking} editable={actions.editDetails} onChanged={refresh} />
 
       {steps ? (
         <div className="grid grid-cols-2 gap-2">

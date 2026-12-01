@@ -76,6 +76,17 @@ export const BOOKING_FEATURE_REGISTRY: readonly FeatureContribution[] = [
       op('Mutation.rescheduleBookingAppointment'),
       op('Mutation.updateBookingAppointmentDetails'),
       op('Mutation.confirmBookingAppointment'),
+      /*
+       * Customers are the organization's CRM contacts (#254): picking one,
+       * adding one, linking a booking — and seeing the suggestions for a
+       * public request — are part of managing bookings. This key, never a CRM
+       * one. ⚠ None of these is on the public resolver.
+       */
+      op('Query.bookingContacts'),
+      op('Query.bookingContactDuplicates'),
+      op('Query.bookingRequestSuggestions'),
+      op('Mutation.addBookingContact'),
+      op('Mutation.linkBookingCustomer'),
       op('Mutation.declineBookingAppointment'),
       op('Mutation.markBookingAppointment'),
     ],

@@ -3,6 +3,7 @@ import { BookingEventPublisher } from './booking.events.js';
 import type { BookingModuleOptions } from './booking.options.js';
 import { BookingReadService } from './booking.service.js';
 import {
+  BOOKING_CUSTOMER_DIRECTORY,
   BOOKING_LIMIT_CHECKER,
   BOOKING_MEMBER_DIRECTORY,
   BOOKING_NOTIFIER,
@@ -11,6 +12,7 @@ import {
   BOOKING_WORKSPACE_TIME_ZONE,
 } from './booking.tokens.js';
 import { BookingCatalogueService } from './booking-catalogue.service.js';
+import { BookingContactService } from './booking-contact.service.js';
 import { BookingLapseRequestsProcess } from './booking-lapse.process.js';
 import { BookingPublicService } from './booking-public.service.js';
 import { BookingUpcomingSessionsProcess } from './booking-reminder.process.js';
@@ -34,6 +36,7 @@ export class BookingModule {
       BookingWriteService,
       BookingPublicService,
       BookingEventPublisher,
+      BookingContactService,
       // Providers like any service: the runner resolves each from the container by its class.
       BookingUpcomingSessionsProcess,
       BookingLapseRequestsProcess,
@@ -53,6 +56,7 @@ export class BookingModule {
       [options.memberDirectoryProvider, BOOKING_MEMBER_DIRECTORY],
       [options.notifierProvider, BOOKING_NOTIFIER],
       [options.pubsubProvider, BOOKING_PUBSUB],
+      [options.customerDirectoryProvider, BOOKING_CUSTOMER_DIRECTORY],
     ];
     for (const [provider, token] of optional) {
       providers.push(provider ? (provider as Provider) : { provide: token, useValue: undefined });

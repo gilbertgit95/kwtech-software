@@ -1,3 +1,4 @@
+import { isEmailShaped } from '@kwtech/module-kit';
 import type { CrmDetailKind, CrmDetailOwner } from '../types.js';
 
 /**
@@ -90,7 +91,8 @@ export function prepareCrmDetail(
     }
     case 'email': {
       if (value.length > CRM_EMAIL_MAX) return { refused: 'too_long' };
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(value)) return { refused: 'not_an_email' };
+      // module-kit's `isEmailShaped`: no regex to backtrack on what anybody adding a contact types.
+      if (!isEmailShaped(value)) return { refused: 'not_an_email' };
       return { kind, value, valueKey: value.toLowerCase(), label };
     }
     case 'address': {

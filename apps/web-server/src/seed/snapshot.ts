@@ -132,7 +132,17 @@ const EXCLUDED_TABLES: Record<string, string> = {
 const SCRUBBED_COLUMNS: Record<string, Record<string, string>> = {
   perm_invitation: { tokenHash: `encode(sha256(gen_random_uuid()::text::bytea), 'hex')` },
   // A customer's manage link: the hash of a 256-bit token. Nulled — a restored booking has no working link, as one made by staff has none.
-  booking_appointment: { manageTokenHash: 'NULL' },
+  booking_appointment: {
+    manageTokenHash: 'NULL',
+    /*
+     * ⚠ PERSONAL DATA (#254): a booking's customer, typed or copied from the
+     * CRM at the time. Scrubbing the CRM alone would leave them here.
+     */
+    customerName: `'Customer ' || right(id, 6)`,
+    customerPhone: 'NULL',
+    customerEmail: 'NULL',
+    customerCompanyName: 'NULL',
+  },
   /*
    * ⚠ PERSONAL DATA (#250): the CRM is every customer's, borrower's and
    * supplier's name, phone, e-mail and address. Replaced by placeholders that

@@ -30,7 +30,8 @@ export const BOOKING_EVENT = {
  */
 export interface BookingEvent {
   organizationId: string;
-  workspaceId: string;
+  /** Null: every workspace of the organization — only ever for `contacts` (a CRM change). */
+  workspaceId: string | null;
   change: BookingEventChange;
   /** The booking it concerns, for `appointment`. */
   appointmentId: string | null;

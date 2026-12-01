@@ -2,6 +2,13 @@
 # THIS FILE WAS AUTOMATICALLY GENERATED (DO NOT MODIFY)
 # ------------------------------------------------------
 
+input AddBookingContactInput {
+  companyName: String
+  email: String
+  name: String!
+  phone: String
+}
+
 input AddBooksContactInput {
   companyName: String
   email: String
@@ -102,8 +109,14 @@ type BookingAppointment {
   createdAt: String!
   createdById: String
   createdByName: String
+  crmCompanyId: String
+  crmContactId: String
+  crmDetailId: String
+  customerCompanyName: String
   customerEmail: String
   customerName: String!
+  customerNow: BookingCustomerNow
+  customerNowUnavailable: Boolean!
   customerPhone: String
   endsAt: String!
   id: String!
@@ -122,8 +135,14 @@ type BookingAppointmentDetail {
   createdAt: String!
   createdById: String
   createdByName: String
+  crmCompanyId: String
+  crmContactId: String
+  crmDetailId: String
+  customerCompanyName: String
   customerEmail: String
   customerName: String!
+  customerNow: BookingCustomerNow
+  customerNowUnavailable: Boolean!
   customerPhone: String
   endsAt: String!
   id: String!
@@ -145,6 +164,9 @@ input BookingAppointmentDetailsInput {
 }
 
 input BookingAppointmentInput {
+  crmCompanyId: String
+  crmContactId: String
+  crmDetailId: String
   customerEmail: String
   customerName: String!
   customerPhone: String
@@ -171,6 +193,46 @@ type BookingChange {
   reason: String!
   toResourceName: String
   toStartsAt: String
+}
+
+type BookingContactDetail {
+  id: String!
+  kind: String!
+  label: String!
+  primary: Boolean!
+  value: String!
+}
+
+type BookingContactDuplicate {
+  contactId: String!
+  entries: [BookingContactEntry!]!
+  name: String!
+  reasons: [String!]!
+}
+
+type BookingContactEntry {
+  companyId: String
+  companyName: String
+  contactId: String!
+  contactName: String!
+  details: [BookingContactDetail!]!
+  email: String
+  label: String!
+  phone: String
+  title: String!
+}
+
+type BookingContactGroup {
+  contactId: String!
+  entries: [BookingContactEntry!]!
+  name: String!
+}
+
+type BookingCustomerNow {
+  archived: Boolean!
+  companyName: String
+  contact: String
+  name: String!
 }
 
 type BookingDay {
@@ -1099,6 +1161,7 @@ type MfaFactor {
 type Mutation {
   abandonStockTake(organizationId: String!, takeId: String!, workspaceId: String!): StockTake!
   acceptInvitation(token: String!): PermissionWriteResult!
+  addBookingContact(input: AddBookingContactInput!, organizationId: String!, workspaceId: String!): BookingContactEntry!
   addBookingException(input: BookingExceptionInput!, organizationId: String!, workspaceId: String!): BookingException!
   addBooksContact(input: AddBooksContactInput!, organizationId: String!, workspaceId: String!): BooksContactEntry!
   addCrmDetail(input: AddCrmDetailInput!, organizationId: String!, workspaceId: String!): CrmDetail!
@@ -1179,6 +1242,7 @@ type Mutation {
   leaveChat(conversationId: String!): Boolean!
   leaveOrganization(organizationId: String!): PermissionWriteResult!
   lendBooksMoney(input: LendBooksMoneyInput!, organizationId: String!, workspaceId: String!): BooksLoan!
+  linkBookingCustomer(appointmentId: String!, crmCompanyId: String, crmContactId: String, crmDetailId: String, organizationId: String!, workspaceId: String!): BookingAppointment!
   linkCrmCompanyContact(companyId: String!, contactId: String!, organizationId: String!, title: String, workspaceId: String!): CrmCompanyContactRow!
   markAllNotificationsRead(before: String!): Int!
   markBookingAppointment(appointmentId: String!, organizationId: String!, status: String!, workspaceId: String!): BookingAppointment!
@@ -2792,9 +2856,12 @@ type Query {
   backups: BackupState!
   bookingAppointment(appointmentId: String!, organizationId: String!, workspaceId: String!): BookingAppointmentDetail
   bookingCatalogue(includeArchived: Boolean, organizationId: String!, workspaceId: String!): BookingCatalogue!
+  bookingContactDuplicates(input: AddBookingContactInput!, organizationId: String!, workspaceId: String!): [BookingContactDuplicate!]!
+  bookingContacts(organizationId: String!, search: String, workspaceId: String!): [BookingContactGroup!]!
   bookingDay(day: String!, organizationId: String!, workspaceId: String!): BookingDay!
   bookingExceptions(fromDay: String!, organizationId: String!, workspaceId: String!): [BookingException!]!
   bookingMembers(organizationId: String!, workspaceId: String!): [BookingPerson!]!
+  bookingRequestSuggestions(appointmentId: String!, organizationId: String!, workspaceId: String!): [BookingContactDuplicate!]!
   bookingRequests(organizationId: String!, workspaceId: String!): [BookingAppointment!]!
   bookingSettings(organizationId: String!, workspaceId: String!): BookingSettings!
   bookingSlots(day: String!, forAppointmentId: String, organizationId: String!, serviceId: String!, workspaceId: String!): [BookingResourceSlots!]!
