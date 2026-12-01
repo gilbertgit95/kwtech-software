@@ -138,7 +138,7 @@ export function harness(options: HarnessOptions = {}) {
   const catalogue = new BookingCatalogueService(prisma, reads, events, options.limits, directory);
   const writes = new BookingWriteService(prisma, zones, events);
   const crm = options.crm === undefined ? fakeContacts() : options.crm;
-  const contacts = new BookingContactService(prisma, crm ?? undefined);
+  const contacts = new BookingContactService(prisma, prisma, crm ?? undefined);
   const resolver = new BookingResolver(
     reads,
     catalogue,

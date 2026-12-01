@@ -12,8 +12,8 @@ import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { POS_RECENT_CUSTOMER_ORDERS } from '../domain/customers.js';
 import type { PosContactDirectory } from './ports.js';
 import { refusalError } from './pos.errors.js';
-import type { InScope, PosPrismaClient } from './pos.repository.js';
-import { POS_CONTACT_DIRECTORY, POS_PRISMA } from './pos.tokens.js';
+import type { InScope, PosPrismaClient, PosWriteClient } from './pos.repository.js';
+import { POS_CONTACT_DIRECTORY, POS_PRISMA, POS_PRISMA_WRITE } from './pos.tokens.js';
 
 /** What a linked order stores: the references, and the values at the time. */
 export interface PosCustomerLink {
@@ -44,6 +44,7 @@ export class PosContactService {
 
   constructor(
     @Inject(POS_PRISMA) private readonly prisma: PosPrismaClient,
+    @Inject(POS_PRISMA_WRITE) private readonly writes: PosWriteClient,
     /** Unbound: walk-ins only — see `POS_CONTACT_DIRECTORY`. */
     @Optional() @Inject(POS_CONTACT_DIRECTORY) directory?: PosContactDirectory,
   ) {
@@ -93,6 +94,19 @@ export class PosContactService {
   /** Today's names and numbers for these orders' customers, in ONE call. Never throws. */
   async lookup(scope: InScope, refs: readonly (ContactRef | null)[]): Promise<ContactLookup> {
     return this.picking.lookup(scope.organizationId, refs);
+  }
+
+  /**
+   * A CRM merge (#256): every order in the organization that names `from`
+   * names `to` instead. The values at the time on each order are untouched.
+   * Safe to run again: a second call finds none left.
+   */
+  async relink(organizationId: string, from: string, to: string): Promise<number> {
+    const moved = await this.writes.posOrder.updateMany({
+      where: { organizationId, crmContactId: from },
+      data: { crmContactId: to },
+    });
+    return moved.count;
   }
 
   /** The contacts on this store's latest linked orders, newest first. */

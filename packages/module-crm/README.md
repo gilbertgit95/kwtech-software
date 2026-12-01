@@ -46,6 +46,7 @@ crmServerModule({
   peopleDirectoryProvider,                   // CRM_PEOPLE_DIRECTORY
   pubsubProvider,                            // CRM_PUBSUB
   changeListenerProvider,                    // CRM_CHANGE_LISTENER
+  relinkersProvider,                         // CRM_RELINKERS
   resolveActorId,
 })
 ```
@@ -56,6 +57,7 @@ crmServerModule({
 | `CRM_PEOPLE_DIRECTORY` | the change log says "A member" instead of a name |
 | `CRM_PUBSUB` | not live: other people's changes show on reload |
 | `CRM_CHANGE_LISTENER` | the other apps show a rename on their next read, not at once |
+| `CRM_RELINKERS` | a merge does only the CRM's part; the apps' records keep naming the merged contact, which still reads as the kept one |
 
 ### Other apps pick contacts through `CrmDirectoryService` (#252)
 
@@ -113,6 +115,34 @@ organization (`crmEventReaches`). Screens re-read on each event.
 `crmPhoneKey` (Philippine numbers folded: `+63 917…` = `0917…`),
 `planPrimary`, `crmPickEntries`, `crmChosenDetail`, `crmEntryDetails`, `crmNameLikeness`, `rankCrmDuplicates`,
 `crmNameHistory`, the refusal sentences, `CRM_OPERATIONS`.
+
+## Merging duplicates (#256)
+
+`crm:manage` merges a possible duplicate into the contact on screen
+(`mergeCrmContacts`, `CrmMergeService`):
+
+1. **The CRM's part, in one transaction with the merge's row** (`CrmMerge`):
+   the merged contact's details move to the kept one (an identical phone or
+   e-mail is archived rather than kept twice), its company links move too —
+   into the kept one's own link to that company when there is one — its note
+   is added to the kept note, and it is archived with `mergedIntoId`. Both
+   contacts log a `merged` change.
+2. **Each app in turn** (`CRM_RELINKERS`, module-kit's `ContactRelinker`: the
+   POS, the books, booking, stock) moves its links from the merged contact to
+   the kept one, and is marked done (`CrmMergeStep`). Values at the time on
+   their records are never touched.
+3. **Complete** once every app is done.
+
+⚠ **Safe to run again.** Asked for the same pair, step 1 is already there and
+the done apps are skipped, so a merge that stopped part-way is finished by
+asking again — the contact page offers "Finish merging"
+(`crmUnfinishedMerges`). Until then nothing reads wrong: `current()` follows
+`mergedIntoId`, so a reference to the merged contact reads as the kept one.
+A merge cannot be undone.
+
+The books keep one investor per contact and company: an investor whose
+workspace already has the kept contact as the same investor stays on the
+merged one (still read as the kept one); see PLAN §12.
 
 ## Rules
 

@@ -139,6 +139,8 @@ export class CrmContactType {
   @Field() note!: string;
   @Field(() => Int) version!: number;
   @Field(() => String, { nullable: true }) archivedAt!: string | null;
+  /** Merged into another contact (#256): archived, and everything moved there. */
+  @Field(() => String, { nullable: true }) mergedIntoId!: string | null;
   @Field() createdAt!: string;
   @Field() updatedAt!: string;
   /** Their personal details. */
@@ -268,4 +270,26 @@ export class CrmDuplicateProbeInputType {
   @Field(() => [CrmDetailProbeInputType], { nullable: true }) details?: CrmDetailProbeInputType[] | null;
   /** The record being viewed, left out of its own list. */
   @Field(() => String, { nullable: true }) excludeId?: string | null;
+}
+
+/** One app's part of a merge, done (#256). */
+@ObjectType('CrmMergeStep')
+export class CrmMergeStepType {
+  /** `pos`, `books`, `booking`, `stock`. */
+  @Field() app!: string;
+  /** How many of that app's records were moved to the kept contact. */
+  @Field(() => Int) moved!: number;
+}
+
+/** A merge of two contacts, and how far it got (#256). */
+@ObjectType('CrmMerge')
+export class CrmMergeType {
+  @Field() id!: string;
+  @Field() keptContactId!: string;
+  @Field() mergedContactId!: string;
+  /** Every app moved its links. False: ask for the same merge again to finish it. */
+  @Field() completed!: boolean;
+  @Field(() => [CrmMergeStepType]) done!: CrmMergeStepType[];
+  /** The app that could not move its links yet, if one stopped it. */
+  @Field(() => String, { nullable: true }) waitingFor!: string | null;
 }

@@ -364,10 +364,12 @@ export interface BookingTransaction {
      * both read it as `confirmed`; only the first write matches, and the second
      * is refused rather than marking a cancelled booking as arrived.
      */
-    updateMany(args: {
-      where: InScope & { id: string; status: BookingStatus };
-      data: BookingAppointmentUpdate;
-    }): Promise<{ count: number }>;
+    updateMany(
+      args:
+        | { where: InScope & { id: string; status: BookingStatus }; data: BookingAppointmentUpdate }
+        /** A CRM merge (#256): every row naming one contact, across the organization, now names another. */
+        | { where: { organizationId: string; crmContactId: string }; data: { crmContactId: string } },
+    ): Promise<{ count: number }>;
   };
 
   bookingChange: {

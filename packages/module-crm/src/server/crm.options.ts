@@ -15,6 +15,8 @@ export interface CrmModuleOptions {
   pubsubProvider?: unknown;
   /** A `CrmChangeListener`. Omitted: other apps see a rename on their next read, not at once. */
   changeListenerProvider?: unknown;
+  /** A `readonly CrmRelinker[]`: the apps that move their links in a merge. Omitted: only the CRM's part. */
+  relinkersProvider?: unknown;
 
   /** Modules the host wants visible inside this one's injector. */
   imports?: unknown[];

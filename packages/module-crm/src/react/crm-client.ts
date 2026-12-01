@@ -92,12 +92,25 @@ export interface CrmCompanyContactRowView {
   email: string | null;
 }
 
+/** A merge of two contacts, and how far it got (#256). */
+export interface CrmMergeView {
+  id: string;
+  keptContactId: string;
+  mergedContactId: string;
+  completed: boolean;
+  done: Array<{ app: string; moved: number }>;
+  /** The app that could not move its records yet. */
+  waitingFor: string | null;
+}
+
 export interface CrmContactView {
   id: string;
   name: string;
   note: string;
   version: number;
   archivedAt: string | null;
+  /** Merged into another contact (#256): archived, everything moved there. */
+  mergedIntoId: string | null;
   createdAt: string;
   updatedAt: string;
   details: CrmDetailView[];
@@ -233,6 +246,9 @@ export interface CrmClient {
     input: { value?: string; label?: string; primary?: boolean },
   ): Promise<CrmDetailView>;
   setContactArchived(scope: CrmScopeView, id: string, expectedVersion: number, archived: boolean): Promise<void>;
+  /** Merges one contact into another (#256); asked again, finishes one that stopped part-way. */
+  mergeContacts(scope: CrmScopeView, keptContactId: string, mergedContactId: string): Promise<CrmMergeView>;
+  unfinishedMerges(scope: CrmScopeView, contactId: string): Promise<CrmMergeView[]>;
   setCompanyArchived(scope: CrmScopeView, id: string, expectedVersion: number, archived: boolean): Promise<void>;
   setLinkArchived(scope: CrmScopeView, id: string, expectedVersion: number, archived: boolean): Promise<void>;
   setDetailArchived(scope: CrmScopeView, id: string, expectedVersion: number, archived: boolean): Promise<void>;
@@ -363,6 +379,19 @@ export function createCrmClient(options: { graphqlPath?: string } = {}): CrmClie
           scoped(scope, { detailId, expectedVersion, input }),
         )
       ).updateCrmDetail;
+    },
+    async mergeContacts(scope, keptContactId, mergedContactId) {
+      return (
+        await graphql<{ mergeCrmContacts: CrmMergeView }>(
+          ops.mergeCrmContacts,
+          scoped(scope, { keptContactId, mergedContactId }),
+        )
+      ).mergeCrmContacts;
+    },
+    async unfinishedMerges(scope, contactId) {
+      return (
+        await graphql<{ crmUnfinishedMerges: CrmMergeView[] }>(ops.crmUnfinishedMerges, scoped(scope, { contactId }))
+      ).crmUnfinishedMerges;
     },
     async setContactArchived(scope, contactId, expectedVersion, archived) {
       await graphql(ops.setCrmContactArchived, scoped(scope, { contactId, expectedVersion, archived }));

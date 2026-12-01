@@ -34,6 +34,8 @@ export interface CrmContactRow extends Stamped {
   name: string;
   nameKey: string;
   note: string;
+  /** Set when merged into another contact (#256). */
+  mergedIntoId: string | null;
 }
 
 export interface CrmCompanyRow extends Stamped {
@@ -124,6 +126,8 @@ interface RecordUpdate {
   nameKey?: string;
   note?: string;
   archivedAt?: Date | null;
+  /** A contact merged away (#256); companies never carry it. */
+  mergedIntoId?: string;
   updatedById: string;
   version: { increment: 1 };
 }
@@ -184,7 +188,14 @@ export interface CrmTransaction {
     }): Promise<CrmCompanyContactRow>;
     updateMany(args: {
       where: Versioned;
-      data: { title?: string; archivedAt?: Date | null; updatedById: string; version: { increment: 1 } };
+      data: {
+        title?: string;
+        archivedAt?: Date | null;
+        /** A merge moving the link to the kept contact (#256). */
+        contactId?: string;
+        updatedById: string;
+        version: { increment: 1 };
+      };
     }): Promise<{ count: number }>;
   };
 
@@ -217,6 +228,9 @@ export interface CrmTransaction {
         label?: string;
         primary?: boolean;
         archivedAt?: Date | null;
+        /** A merge moving a detail to the kept contact or link (#256). */
+        contactId?: string | null;
+        companyContactId?: string | null;
         updatedById: string;
         version: { increment: 1 };
       };
@@ -246,9 +260,54 @@ export interface CrmTransaction {
   };
 }
 
+export interface CrmMergeRow {
+  id: string;
+  organizationId: string;
+  keptContactId: string;
+  mergedContactId: string;
+  actorId: string;
+  completedAt: Date | null;
+  createdAt: Date;
+}
+
+export interface CrmMergeStepRow {
+  mergeId: string;
+  app: string;
+  moved: number;
+  doneAt: Date;
+}
+
+/** The merge tables (#256): only the merge service writes them. */
+export interface CrmMergeDelegates {
+  crmMerge: {
+    findFirst(args: {
+      where: InOrganization & ({ id: string } | { mergedContactId: string });
+    }): Promise<CrmMergeRow | null>;
+    findMany(args: {
+      where: InOrganization & {
+        completedAt: null;
+        OR?: Array<{ keptContactId: string } | { mergedContactId: string }>;
+      };
+      orderBy: Array<{ createdAt: SortOrder }>;
+      take: number;
+    }): Promise<CrmMergeRow[]>;
+    create(args: {
+      data: InOrganization & { keptContactId: string; mergedContactId: string; actorId: string };
+    }): Promise<CrmMergeRow>;
+    updateMany(args: {
+      where: InOrganization & { id: string };
+      data: { completedAt: Date };
+    }): Promise<{ count: number }>;
+  };
+  crmMergeStep: {
+    findMany(args: { where: { mergeId: string } }): Promise<CrmMergeStepRow[]>;
+    create(args: { data: { mergeId: string; app: string; moved: number } }): Promise<CrmMergeStepRow>;
+  };
+}
+
 /** The read client. The same delegates; a host may bind a replica. */
 export type CrmPrismaClient = CrmTransaction;
 
-export interface CrmWriteClient extends CrmTransaction {
-  $transaction<T>(fn: (tx: CrmTransaction) => Promise<T>): Promise<T>;
+export interface CrmWriteClient extends CrmTransaction, CrmMergeDelegates {
+  $transaction<T>(fn: (tx: CrmTransaction & CrmMergeDelegates) => Promise<T>): Promise<T>;
 }

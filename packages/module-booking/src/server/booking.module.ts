@@ -76,6 +76,8 @@ export class BookingModule {
         BookingWriteService,
         BookingPublicService,
         BookingEventPublisher,
+        // For the app's CRM adapters: a merge's relink (#256).
+        BookingContactService,
         BookingUpcomingSessionsProcess,
         BookingLapseRequestsProcess,
         BOOKING_OPTIONS,

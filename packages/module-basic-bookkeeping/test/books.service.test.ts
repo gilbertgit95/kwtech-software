@@ -380,6 +380,24 @@ describe('loans', () => {
     ]);
   });
 
+  it('a CRM merge moves loans and investors — but never makes two of one investor (#256)', async () => {
+    const h = harness();
+    await h.entries.lend(
+      SCOPE,
+      ANA,
+      { pick: person(h, 'Jun'), amount: 1_000, place: 'cash', day: '2026-09-10', clientId: cid() },
+      NOW,
+    );
+    await addInvestor(h, 'Jun');
+    await addInvestor(h, 'Ria');
+    // Ria and Jun are the same person: Jun's loan moves; his investor cannot, Ria already is one here.
+    expect(await h.contacts.relink(SCOPE.organizationId, 'crm-jun', 'crm-ria')).toBe(1);
+    const overview = await h.ledger.overview(SCOPE, NOW);
+    expect(overview.loans.map((loan) => loan.crmContactId)).toEqual(['crm-ria']);
+    expect(overview.investors.map((investor) => investor.crmContactId).sort()).toEqual(['crm-jun', 'crm-ria']);
+    expect(await h.contacts.relink(SCOPE.organizationId, 'crm-jun', 'crm-ria')).toBe(0);
+  });
+
   it('needs a borrower picked from the CRM for a new loan', async () => {
     const h = harness();
     await refusedWith(

@@ -510,6 +510,19 @@ describe('what the API answers', () => {
     expect((await contacts.recent(SCOPE)).map((group) => group.contactId)).toEqual(['juan']);
   });
 
+  it('a CRM merge moves every order naming one contact to another, values at the time untouched (#256)', async () => {
+    const { writes, contacts, crm } = await shop();
+    if (!crm) throw new Error('the harness binds a CRM by default');
+    juanInCrm(crm);
+    let order = await writes.create(SCOPE, BEN, null);
+    order = await writes.setCustomer(SCOPE, BEN, ref(order), {
+      link: await contacts.link(SCOPE, { contactId: 'juan', companyId: null, detailId: null }),
+    });
+    expect(await contacts.relink(SCOPE.organizationId, 'juan', 'juan-kept')).toBe(1);
+    // Safe to run again: nothing left to move.
+    expect(await contacts.relink(SCOPE.organizationId, 'juan', 'juan-kept')).toBe(0);
+  });
+
   it('reports the day: sales on the day they are paid', async () => {
     const { writes, reports, magnet } = await shop();
     let order = await writes.create(SCOPE, BEN, null);

@@ -33,3 +33,10 @@ export const CRM_PUBSUB = 'kwtech:crm-pubsub';
  * Unbound: they show a rename the next time they read, not at once.
  */
 export const CRM_CHANGE_LISTENER = 'kwtech:crm-change-listener';
+
+/**
+ * A `readonly CrmRelinker[]`: the apps that move their links in a merge
+ * (#256). Unbound: only the CRM's part of a merge; the apps' records still
+ * read as the kept contact through `mergedIntoId`.
+ */
+export const CRM_RELINKERS = 'kwtech:crm-relinkers';

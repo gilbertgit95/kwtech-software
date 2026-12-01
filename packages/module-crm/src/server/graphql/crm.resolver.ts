@@ -18,6 +18,7 @@ import {
   CrmService,
 } from '../crm.service.js';
 import { CRM_OPTIONS, CRM_PUBSUB } from '../crm.tokens.js';
+import { CrmMergeService } from '../crm-merge.service.js';
 import { CrmWriteService } from '../crm-write.service.js';
 import {
   AddCrmDetailInputType,
@@ -36,6 +37,7 @@ import {
   CrmDuplicateProbeInputType,
   CrmDuplicatesType,
   CrmEventType,
+  CrmMergeType,
   CrmNamePeriodType,
   CrmPickEntryType,
   UpdateCrmDetailInputType,
@@ -66,6 +68,7 @@ export class CrmResolver {
   constructor(
     private readonly crm: CrmService,
     private readonly writes: CrmWriteService,
+    private readonly merges: CrmMergeService,
     @Inject(CRM_OPTIONS) private readonly options: CrmModuleOptions,
     /** Absent means not live: `crmEvents` sends `sync` and ends. */
     @Optional() @Inject(CRM_PUBSUB) private readonly pubsub?: CrmPubSub,
@@ -372,6 +375,41 @@ export class CrmResolver {
     return this.detailById(organizationId, detailId);
   }
 
+  /**
+   * Merges `mergedContactId` into `keptContactId` (#256): the CRM's own part,
+   * then every app's links. Safe to ask again: a merge that stopped part-way
+   * (`completed` false) is finished by asking for the same pair.
+   */
+  @Mutation(() => CrmMergeType, { name: 'mergeCrmContacts' })
+  async mergeContacts(
+    @Context() gql: { req?: unknown },
+    @Args('organizationId') organizationId: string,
+    @Args('workspaceId') _workspaceId: string,
+    @Args('keptContactId') keptContactId: string,
+    @Args('mergedContactId') mergedContactId: string,
+  ): Promise<CrmMergeType> {
+    const outcome = await this.merges.merge({ organizationId }, this.actor(gql.req), keptContactId, mergedContactId);
+    return { ...outcome, id: outcome.mergeId, done: outcome.done.map((step) => ({ ...step })) };
+  }
+
+  /** Merges this contact is part of that still wait for an app: what "Finish merging" offers. */
+  @Query(() => [CrmMergeType], { name: 'crmUnfinishedMerges' })
+  async unfinishedMerges(
+    @Args('organizationId') organizationId: string,
+    @Args('workspaceId') _workspaceId: string,
+    @Args('contactId') contactId: string,
+  ): Promise<CrmMergeType[]> {
+    const rows = await this.merges.unfinished({ organizationId }, contactId);
+    return rows.map((row) => ({
+      id: row.id,
+      keptContactId: row.keptContactId,
+      mergedContactId: row.mergedContactId,
+      completed: false,
+      done: [],
+      waitingFor: null,
+    }));
+  }
+
   @Mutation(() => CrmContactType, { name: 'setCrmContactArchived' })
   async setContactArchived(
     @Context() gql: { req?: unknown },
@@ -536,6 +574,7 @@ function renderContact(page: CrmContactPageView): CrmContactType {
     note: contact.note,
     version: contact.version,
     archivedAt: iso(contact.archivedAt),
+    mergedIntoId: contact.mergedIntoId,
     createdAt: contact.createdAt.toISOString(),
     updatedAt: contact.updatedAt.toISOString(),
     details: page.details.map(renderDetail),

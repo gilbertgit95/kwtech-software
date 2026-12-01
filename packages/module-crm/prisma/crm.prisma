@@ -60,6 +60,10 @@ model CrmContact {
   /// ⚠ OPTIMISTIC CONCURRENCY: every edit names the version it was made from.
   version    Int       @default(1)
   archivedAt DateTime?
+  /// Set when this contact was MERGED into another (#256): archived, and every
+  /// app's link moved to that one. A reference that still names this contact
+  /// reads as the one it was merged into. Never cleared.
+  mergedIntoId String?
 
   createdById String
   updatedById String
@@ -203,4 +207,43 @@ model CrmChange {
   @@index([organizationId, contactId, createdAt])
   @@index([organizationId, companyId, createdAt])
   @@map("crm_change")
+}
+
+/// One merge of two contacts (#256): `mergedContactId` into `keptContactId`.
+///
+/// ⚠ WRITTEN BEFORE THE APPS ARE ASKED. The CRM's own part (details and
+/// company links moved, the merged contact archived) is one transaction with
+/// this row; then each app moves its links and is marked done (`CrmMergeStep`).
+/// A merge that stops part-way is finished by asking for it again: the done
+/// steps are skipped.
+model CrmMerge {
+  id               String @id @default(cuid())
+  organizationId   String
+  keptContactId    String
+  /// A contact is merged away once.
+  mergedContactId  String @unique
+  actorId          String
+  /// Every app done; null while one is still to move its links.
+  completedAt      DateTime?
+  createdAt        DateTime @default(now())
+
+  steps CrmMergeStep[]
+
+  @@index([organizationId, completedAt])
+  @@map("crm_merge")
+}
+
+/// One app's part of a merge, done: `pos`, `books`, `booking`, `stock`.
+model CrmMergeStep {
+  mergeId String
+  app     String
+  /// How many of the app's rows were moved to the kept contact.
+  moved   Int      @default(0)
+  doneAt  DateTime @default(now())
+
+  merge CrmMerge @relation(fields: [mergeId], references: [id], onDelete: Restrict)
+
+  /// Each app once per merge: a retry skips what is done.
+  @@id([mergeId, app])
+  @@map("crm_merge_step")
 }

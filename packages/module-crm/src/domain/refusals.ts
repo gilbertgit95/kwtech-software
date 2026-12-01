@@ -30,6 +30,8 @@ export const CRM_REFUSAL_MESSAGES: Readonly<Record<CrmRefusal, string>> = {
   invalid_detail: 'One of the details could not be kept. Check the line marked under it.',
   invalid_owner: 'A detail belongs to the person, the person at a company, or the company — exactly one.',
   already_linked: 'That person is already linked to that company.',
+  invalid_merge: 'Those two cannot be merged: pick two different people, and keep one who has not been merged away.',
+  already_merged: 'That contact was already merged into somebody else. Open the one it was merged into.',
 };
 
 /** True when an error message is the conflict refusal, so a screen offers Reload rather than a retry. */

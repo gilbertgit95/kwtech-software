@@ -81,6 +81,9 @@ export const CRM_FEATURE_REGISTRY: readonly FeatureContribution[] = [
       op('Mutation.updateCrmCompanyContact'),
       op('Mutation.updateCrmDetail'),
       op('Mutation.setCrmContactArchived'),
+      /* Merging duplicates (#256): moves every app's links, so it is for those trusted with the records. */
+      op('Mutation.mergeCrmContacts'),
+      op('Query.crmUnfinishedMerges'),
       op('Mutation.setCrmCompanyArchived'),
       op('Mutation.setCrmCompanyContactArchived'),
       op('Mutation.setCrmDetailArchived'),

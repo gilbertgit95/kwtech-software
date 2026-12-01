@@ -444,10 +444,15 @@ export interface PosTransaction {
      * `status`). Zero rows means somebody changed the order in between; the
      * caller refuses with a conflict rather than overwriting what it never saw.
      */
-    updateMany(args: {
-      where: InScope & { id: string; version: number; status?: PosOrderStatus };
-      data: PosOrderUpdate;
-    }): Promise<{ count: number }>;
+    updateMany(
+      args:
+        | {
+            where: InScope & { id: string; version: number; status?: PosOrderStatus };
+            data: PosOrderUpdate;
+          }
+        /** A CRM merge (#256): every order naming one contact, across the organization, now names another. */
+        | { where: { organizationId: string; crmContactId: string }; data: { crmContactId: string } },
+    ): Promise<{ count: number }>;
   };
 
   posOrderLine: {

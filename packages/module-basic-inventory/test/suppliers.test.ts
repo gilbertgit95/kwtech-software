@@ -56,6 +56,14 @@ describe('a delivery’s supplier from the CRM (#255)', () => {
     );
   });
 
+  it('a CRM merge moves every delivery naming one supplier to another (#256)', async () => {
+    const h = await shelf();
+    const link = await h.suppliers.link(SCOPE, { contactId: 'acme-mark', companyId: 'acme', detailId: null });
+    await h.moves.receive(SCOPE, ANA, { stockItemId: h.board.id, quantity: 1000, clientId: press() }, link);
+    expect(await h.suppliers.relink(SCOPE.organizationId, 'acme-mark', 'kept')).toBe(1);
+    expect(await h.suppliers.relink(SCOPE.organizationId, 'acme-mark', 'kept')).toBe(0);
+  });
+
   it('⚠ receives without a CRM: picking says why, typing still works', async () => {
     const h = harness({ crm: null });
     await expect(h.suppliers.search(SCOPE, 'mark')).rejects.toMatchObject({ reason: 'crm_unavailable' });

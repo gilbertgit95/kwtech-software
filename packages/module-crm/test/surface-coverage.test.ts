@@ -32,7 +32,7 @@ function handlers(): Array<[string, object]> {
 
 describe('the CRM resolver', () => {
   it('publishes operations — the reflection has to work for this suite to mean anything', () => {
-    expect(OPERATIONS.length).toBe(20);
+    expect(OPERATIONS.length).toBe(22);
   });
 
   it('⚠ declares WORKSPACE scope on the class', () => {
@@ -50,12 +50,13 @@ describe('the CRM resolver', () => {
     expect(BOUND.get(identifier)).toBeDefined();
   });
 
-  it('binds reading and adding to crm:use, and changing to crm:manage', () => {
+  it('binds reading and adding to crm:use, and changing — the log and merges too — to crm:manage', () => {
     const adding = ['createCrmContact', 'createCrmCompany', 'linkCrmCompanyContact', 'addCrmDetail'];
     for (const [identifier, key] of BOUND) {
       const name = identifier.split('.')[1] ?? '';
       const isUse =
-        (identifier.startsWith('Query.') && name !== 'crmChanges') ||
+        // The change log and the unfinished merges are for those who manage the records (#256).
+        (identifier.startsWith('Query.') && name !== 'crmChanges' && name !== 'crmUnfinishedMerges') ||
         identifier.startsWith('Subscription.') ||
         adding.includes(name);
       expect([identifier, key]).toEqual([identifier, isUse ? CRM_FEATURE.use : CRM_FEATURE.manage]);

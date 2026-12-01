@@ -28,7 +28,9 @@ export type CrmChangeField =
   | 'label'
   | 'primary'
   | 'archived'
-  | 'restored';
+  | 'restored'
+  /** On the kept contact: another was merged into it (`fromValue` its name). On the merged one: into whom (`toValue`). */
+  | 'merged';
 
 /**
  * Who a detail belongs to: the contact as themselves, the contact at a
@@ -55,4 +57,8 @@ export type CrmRefusal =
   | 'invalid_title'
   | 'invalid_detail'
   | 'invalid_owner'
-  | 'already_linked';
+  | 'already_linked'
+  /** A contact merged into itself, or into one that was itself merged away (#256). */
+  | 'invalid_merge'
+  /** That contact was already merged into another one. */
+  | 'already_merged';

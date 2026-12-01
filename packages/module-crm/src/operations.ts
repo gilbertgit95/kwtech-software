@@ -15,7 +15,7 @@ const CONTACT_SUMMARY = 'id name archivedAt companies phone email';
 const COMPANY_SUMMARY = 'id name archivedAt contactCount phone email';
 const COMPANY_CONTACT_ROW =
   'id title version archivedAt contactId contactName contactArchived companyId companyName companyArchived phone email';
-const CONTACT = `id name note version archivedAt createdAt updatedAt
+const CONTACT = `id name note version archivedAt mergedIntoId createdAt updatedAt
   details { ${DETAIL} }
   companies { id title version archivedAt companyId companyName companyArchived details { ${DETAIL} } }
   entries { ${ENTRY} }
@@ -26,6 +26,7 @@ const COMPANY = `id name note version archivedAt createdAt updatedAt
   contacts { id title version archivedAt contactId contactName contactArchived details { ${DETAIL} } }
   nameHistory { ${NAME_PERIOD} }
   duplicates { ${COMPANY_DUPLICATE} }`;
+const MERGE = 'id keptContactId mergedContactId completed done { app moved } waitingFor';
 const SCOPE_VARS = '$organizationId: String!, $workspaceId: String!';
 const SCOPE_ARGS = 'organizationId: $organizationId, workspaceId: $workspaceId';
 const LIST_VARS = `${SCOPE_VARS}, $search: String, $archived: Boolean, $cursor: String, $limit: Int`;
@@ -104,6 +105,15 @@ export const CRM_OPERATIONS = {
 
   updateCrmDetail: `mutation UpdateCrmDetail(${SCOPE_VARS}, $detailId: String!, $expectedVersion: Int!, $input: UpdateCrmDetailInput!) {
     updateCrmDetail(${SCOPE_ARGS}, detailId: $detailId, expectedVersion: $expectedVersion, input: $input) { ${DETAIL} }
+  }`,
+
+  /** Merges `mergedContactId` into `keptContactId` (#256). Ask again to finish one that stopped part-way. */
+  mergeCrmContacts: `mutation MergeCrmContacts(${SCOPE_VARS}, $keptContactId: String!, $mergedContactId: String!) {
+    mergeCrmContacts(${SCOPE_ARGS}, keptContactId: $keptContactId, mergedContactId: $mergedContactId) { ${MERGE} }
+  }`,
+
+  crmUnfinishedMerges: `query CrmUnfinishedMerges(${SCOPE_VARS}, $contactId: String!) {
+    crmUnfinishedMerges(${SCOPE_ARGS}, contactId: $contactId) { ${MERGE} }
   }`,
 
   setCrmContactArchived: `mutation SetCrmContactArchived(${SCOPE_VARS}, $contactId: String!, $expectedVersion: Int!, $archived: Boolean!) {

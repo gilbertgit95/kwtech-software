@@ -65,6 +65,16 @@ describe('staff bookings from the CRM (#254)', () => {
     expect(unlinked).toMatchObject({ crmContactId: null, customerName: 'Marky' });
   });
 
+  it('a CRM merge moves every booking naming one contact to another (#256)', async () => {
+    const h = harness();
+    markInCrm(h);
+    const ids = await shop(h);
+    const link = await h.contacts.link(SCOPE, { contactId: 'mark', companyId: null, detailId: null });
+    await h.writes.create(SCOPE, ANA, { ...ids, startsAt: manila('10:00'), customerName: 'x' }, link);
+    expect(await h.contacts.relink(SCOPE.organizationId, 'mark', 'mark-kept')).toBe(1);
+    expect(await h.contacts.relink(SCOPE.organizationId, 'mark', 'mark-kept')).toBe(0);
+  });
+
   it('a CRM change reaches every workspace of the organization; nothing else does without one', () => {
     const viewer = { organizationId: 'org', workspaceId: 'ws' };
     expect(bookingEventFor({ organizationId: 'org', workspaceId: null, change: 'contacts' }, viewer)).toBe('contacts');

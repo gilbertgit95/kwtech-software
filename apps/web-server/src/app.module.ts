@@ -71,6 +71,7 @@ import {
   CRM_LIMIT_CHECKER,
   CRM_PEOPLE_DIRECTORY,
   CRM_PUBSUB,
+  CRM_RELINKERS,
   CrmDirectoryService,
   crmServerModule,
 } from '@kwtech/module-crm/server';
@@ -184,6 +185,7 @@ import { LOCAL_NETWORK_CERTIFICATE_PATH } from './config/local-network.js';
 import { CrmToAppsChangeListener } from './crm/change-listener.js';
 import { CrmContactDirectory } from './crm/contact-directory.js';
 import { CrmPeopleDirectoryAdapter } from './crm/people-directory.js';
+import { crmRelinkers } from './crm/relinkers.js';
 import { FileMemberDirectoryAdapter } from './file/member-directory.js';
 import { FileNotifierAdapter } from './file/notifier.js';
 import { argsFromContext, GRAPHQL_DRIVER, graphqlOptions, requestFromContext } from './graphql/graphql.options.js';
@@ -524,6 +526,17 @@ const CRM_SERVER_MODULE: ServerModuleDescriptor = crmServerModule({
     provide: CRM_CHANGE_LISTENER,
     inject: [ModuleRef],
     useFactory: (moduleRef: ModuleRef) => new CrmToAppsChangeListener(moduleRef),
+  },
+
+  /*
+   * Merging duplicates (#256): each app moves its links from the merged
+   * contact to the kept one — found late (`crm/relinkers.ts`), for the same
+   * reason as the listener above. Without it, only the CRM's part of a merge.
+   */
+  relinkersProvider: {
+    provide: CRM_RELINKERS,
+    inject: [ModuleRef],
+    useFactory: (moduleRef: ModuleRef) => crmRelinkers(moduleRef),
   },
 
   resolveActorId: (request: unknown) => resolvePrincipal(request)?.userId,
