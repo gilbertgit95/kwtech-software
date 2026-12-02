@@ -443,7 +443,17 @@ export function Till({
     // biome-ignore lint/a11y/noStaticElementInteractions: the till's keys (D18); every control inside is a real button or field.
     <div
       ref={rootRef}
-      className="flex min-h-0 flex-1 flex-col gap-2"
+      className={cn(
+        'flex flex-1 flex-col gap-2',
+        /*
+         * ⚠ A FLOOR, not min-h-0 (#273). In a short grid cell the till was squeezed to whatever was left, the
+         * order's Pay and Hold slid under the shortcut bar, and stacked, the items shrank to nothing under the
+         * search box. Now it keeps the height it needs and the app scrolls (`PosApp`). Side by side that is the
+         * order panel and the bar; stacked, the order (capped below) plus a usable strip of items. The phone
+         * lays the order OVER the items, so it has no floor.
+         */
+        phone ? 'min-h-0' : 'min-h-[44rem] @3xl:min-h-[28rem]',
+      )}
       onKeyDown={onTillKey}
       // ⚠ A click on a blank part of the till focuses nothing, and the keys die with it (D18: they act only inside the till).
       onClick={() => {
@@ -546,7 +556,9 @@ export function Till({
             phone
               ? 'absolute inset-0 z-10 rounded-2xl shadow-lg'
               : // max-w keeps a width chosen on a wide monitor from swallowing the items on a laptop.
-                'relative @3xl:w-[var(--pos-order-width)] @3xl:max-w-[65%] @3xl:shrink-0',
+                // Stacked, shrink-0 and a cap: its own height, never squeezed by the items, and long orders scroll
+                // inside it rather than pushing the items out of the floor (#273).
+                'relative max-h-[26rem] shrink-0 @3xl:w-[var(--pos-order-width)] @3xl:max-h-none @3xl:max-w-[65%]',
           )}
         >
           {phone ? null : (

@@ -120,7 +120,9 @@ export function PosApp({ organizationId, workspaceId, client }: AppProps & { cli
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the handler only catches Esc bubbling up from a section (D23: Esc at a section's top level returns to Sell); every control inside has its own keys.
     <div
-      className="@container flex h-full min-h-0 w-full flex-col gap-3 p-3 text-foreground"
+      // overflow-y-auto: below the height a section needs (its floor, see `Till` and `Cashier`), the app scrolls
+      // inside its cell instead of the section's panels being drawn over each other (#273).
+      className="@container flex h-full min-h-0 w-full flex-col gap-3 overflow-y-auto p-3 text-foreground"
       onKeyDown={(event) => {
         if (event.key !== 'Escape' || section === 'sell' || event.defaultPrevented) return;
         // ⚠ Esc inside a dialog closes the dialog, never the section under it.
