@@ -2,6 +2,16 @@
 
 kwtech, one version for the API, the web app, the print agent and every module (#204).
 
+## 0.7.0 (2026-12-02)
+
+### New
+
+- On a desktop, the Apps page has a full screen button (or press F): your apps fill the whole screen with the menus around them hidden, and Esc brings them back.
+
+### Fixed
+
+- The point of sale's Sell screen no longer draws its panels over each other in a small space on the Apps page: it scrolls instead, so Pay and Hold are always reachable.
+
 ## 0.6.0 (2026-12-01)
 
 ### New
