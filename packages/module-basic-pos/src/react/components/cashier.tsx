@@ -92,7 +92,9 @@ export function Cashier({ state }: { state: TillState }) {
   };
 
   return (
-    <div ref={root} className="flex min-h-0 flex-1 flex-col gap-3 @4xl:flex-row">
+    // A floor, not min-h-0 (#273): squeezed below it the panels overlapped; now the app scrolls. Stacked, it is
+    // the waiting list (max-h-64) and the gap above the till's own stacked floor (44rem); side by side, the till's.
+    <div ref={root} className="flex min-h-[61rem] flex-1 flex-col gap-3 @4xl:min-h-[28rem] @4xl:flex-row">
       <section
         id={columnId}
         aria-label="Waiting for payment"
