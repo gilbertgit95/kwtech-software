@@ -23,8 +23,8 @@ import {
   DropdownMenuTrigger,
   Tooltip,
 } from '@kwtech/web-ui/react';
-import { AppWindow, EllipsisVertical, LayoutGrid, LoaderCircle } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { AppWindow, EllipsisVertical, LayoutGrid, LoaderCircle, Maximize, Minimize } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   type AppHubGrid,
   type AppHubLayout,
@@ -44,6 +44,8 @@ import { TabBar } from '../components/tab-bar.js';
 import { AppIcon, useWideScreen } from '../components/ui.js';
 import type { AppHubEntry } from '../types.js';
 import { useAppHubLayout } from '../use-app-hub-layout.js';
+import { type FullScreenControl, useFullScreen } from '../use-full-screen.js';
+import { FULL_SCREEN_EXIT_IDLE_MS } from '../view/full-screen.js';
 
 const SOURCE_LABEL: Record<AppHubLayoutSource, string> = {
   user: 'Your layout',
@@ -89,6 +91,11 @@ export function AppHubPage({
   const wide = useWideScreen();
   // The grid needs room; a narrow screen shows the tabs WITHOUT changing the saved view.
   const mode = layout?.view === 'grid' && wide ? 'grid' : 'tabs';
+
+  // ── full screen (#271): the frame around the layout, and the place it leaves in the page ──
+  const slot = useRef<HTMLDivElement>(null);
+  const frame = useRef<HTMLDivElement>(null);
+  const fullScreen = useFullScreen(frame, slot);
 
   // ── which apps are mounted: shown once, then kept alive ───────────────────
   const [mounted, setMounted] = useState<ReadonlySet<string>>(new Set());
@@ -144,6 +151,7 @@ export function AppHubPage({
         </span>
       ) : null}
       <ViewSwitch view={layout.view} onChange={(view) => change({ ...layout, view })} />
+      {fullScreen.available ? <FullScreenButton onEnter={fullScreen.enter} /> : null}
       <LayoutMenu
         source={state.source}
         canManage={canManage}
@@ -195,16 +203,31 @@ export function AppHubPage({
            */}
           <div className={cn('flex min-h-0 flex-1', mode === 'grid' ? 'gap-3' : 'gap-2')}>
             {mode === 'grid' ? <AppList apps={held} grid={layout.grid} onGridChange={setGrid} /> : null}
-            <div className="min-h-0 min-w-0 flex-1">
-              <AppStage
-                mode={mode}
-                grid={layout.grid}
-                activeTab={layout.tabs.active}
-                apps={held}
-                labels={labels}
-                mounted={mounted}
-                onGridChange={setGrid}
-              />
+            {/*
+             * The slot keeps the layout's place in the page while the frame is
+             * over the window, so there is somewhere to shrink back to; see
+             * `useFullScreen`. ⚠ The frame is always rendered, on or off: adding
+             * it only in full screen would remount every app inside.
+             */}
+            <div ref={slot} className="min-h-0 min-w-0 flex-1">
+              <div
+                ref={frame}
+                className={cn(
+                  // z-40: over the drawer and the header (z-20 at most), under menus and popovers (z-50) the apps open.
+                  fullScreen.on ? 'fixed inset-0 z-40 bg-background' : 'relative h-full w-full',
+                )}
+              >
+                <AppStage
+                  mode={mode}
+                  grid={layout.grid}
+                  activeTab={layout.tabs.active}
+                  apps={held}
+                  labels={labels}
+                  mounted={mounted}
+                  onGridChange={setGrid}
+                />
+                {fullScreen.on ? <FullScreenExit control={fullScreen} /> : null}
+              </div>
             </div>
           </div>
         </div>
@@ -293,6 +316,73 @@ function toolbarButtonClass(on = false): string {
     on
       ? 'bg-background text-foreground shadow-sm'
       : 'text-muted-foreground hover:bg-background/60 hover:text-foreground',
+  );
+}
+
+/** The way in: at the toolbar's right end, beside the view switch (#271). */
+function FullScreenButton({ onEnter }: { onEnter(): void }) {
+  return (
+    <Tooltip text="Full screen (F)" align="end" describes={false}>
+      {(tooltip) => (
+        <button
+          type="button"
+          aria-label="Full screen"
+          aria-keyshortcuts="F"
+          onClick={onEnter}
+          className={toolbarButtonClass()}
+          {...tooltip}
+        >
+          <Maximize aria-hidden className="size-4" />
+        </button>
+      )}
+    </Tooltip>
+  );
+}
+
+/**
+ * The way out, in the top-right corner where the way in was. It fades while
+ * the mouse is still, so it does not sit over the corner of the app beneath
+ * it, and comes back the moment the mouse moves. Hidden, it lets clicks
+ * through to that app. Esc does the same from the keyboard, and a keyboard
+ * user who tabs to it sees it, since focus shows it too.
+ */
+function FullScreenExit({ control }: { control: FullScreenControl }) {
+  const [shown, setShown] = useState(true);
+  useEffect(() => {
+    let timer = window.setTimeout(() => setShown(false), FULL_SCREEN_EXIT_IDLE_MS);
+    const wake = () => {
+      setShown(true);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setShown(false), FULL_SCREEN_EXIT_IDLE_MS);
+    };
+    window.addEventListener('pointermove', wake);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('pointermove', wake);
+    };
+  }, []);
+
+  return (
+    <Tooltip text="Leave full screen (Esc)" align="end" describes={false}>
+      {(tooltip) => (
+        <button
+          type="button"
+          aria-label="Leave full screen"
+          aria-keyshortcuts="Escape"
+          onClick={control.leave}
+          className={cn(
+            // z-30 inside the frame: over the app's own content, which stacks at z-10 or z-20 at most.
+            'absolute top-2 right-2 z-30 grid size-8 place-items-center rounded-md border border-border',
+            'bg-background/90 text-muted-foreground shadow-md backdrop-blur-sm transition-opacity duration-300',
+            'hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            shown ? 'opacity-100' : 'pointer-events-none opacity-0',
+          )}
+          {...tooltip}
+        >
+          <Minimize aria-hidden className="size-4" />
+        </button>
+      )}
+    </Tooltip>
   );
 }
 

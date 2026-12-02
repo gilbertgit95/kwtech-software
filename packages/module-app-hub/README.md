@@ -106,6 +106,22 @@ the server alike: `GRID_PRESETS`, `presetOf`, `hasMainView`,
   each sits. Switching views, swapping cells and reordering tabs never remount
   an app, so the queue console keeps its state and socket.
 - **Narrow screens** show the tabs without changing the saved view.
+- **Full screen** (#271, desktop only): the ⛶ button at the toolbar's right
+  end, between the Tabs / Grid switch and the layout menu, or **F**. The layout
+  alone fills the window, in tabs or grid: the drawer, the header, the app list
+  and the toolbar are covered, not removed, because the frame around the layout
+  becomes `position: fixed` over them (a module cannot reach the app's chrome).
+  It grows from its place in the page and shrinks back to it in 250 ms (instant
+  with reduced motion), and the apps inside are never remounted. The browser's
+  own full screen is asked for on the whole document, so menus that portal into
+  `<body>` stay visible; refused, the page still fills the window. **Esc**, **F**
+  or the exit button in the top-right corner (it fades while the mouse is still)
+  leave, and so does leaving the browser's full screen. A press an app handled,
+  a letter typed into a field, a chord with Ctrl / ⌘ / Alt, and an Esc that is
+  closing a menu or dialog are left to the app. Offered only on a desktop
+  (`FULL_SCREEN_MEDIA`: 1024 px and wider, a mouse or trackpad); narrowing the
+  window below that leaves full screen. The rules are
+  `src/react/view/full-screen.ts`.
 
 ## Saved layouts
 
