@@ -110,7 +110,8 @@ shows when the Layouts section is opened again.
 | **Layout editor layout** | the Print tab's arrangement (`StudioWorkspace`, #245): on the LEFT the Paper group (paper, orientation, units, margins) and the Layout group (add cells, how the cells are measured, Text, cut lines and border with Remove every cell); the sheet in the middle under its toolbar; on the RIGHT what is selected, as the Cell group (a cell's numbers, copies, turn, remove; several cells or cells with texts as one group) or, for one text, a Text card in the Cell colour (font, size, weight, colour, position), with the Image group greyed (*Photos go in on the Print tab*); **Output** under it: who can use it and Save layout (Use for this print, for a one-time layout). The name, the tag and Cancel stay in the bar above; the status line and the shortcut bar run under everything. Below `@2xl` there is no editor: a note asks for a wider panel, or the studio opened by itself (desktop first). Both side panels are **resizable** by the three-dot grip on their edge (drag, ← → on the focused grip, double-click for the default) |
 | **Five groups** (#245) | every option of the Layout and Print tabs belongs to ONE of five groups, in one order from the paper down to the photo (`view/groups.ts`): **1 Paper** (the whole sheet: paper, orientation, margins, background), **2 Layout** (every cell: adding cells, gap, texts, cut lines and border; on Print, Edit cells / Change layout and how photos fill the cells), **3 Cell** (the selected cells: size and position, copies, free placement, the cell's mirror), **4 Image** (the photo in those cells: zoom, turns, fine angle, Reset; then "Every cell with this photo": brightness, contrast, warmth, colour, trim, flip), **5 Output** (copies, calibration, Print and Download, Start over). Each is a `GroupCard` (`group-card.tsx`): an icon and a colour of its own, its name, and what it applies to; a foldable one says its summary while folded. The hues are literal, the same in every palette (the theme's tokens say what a thing IS, not which group); the sheet repeats them: selected cells are outlined in the Cell violet |
 | **Print screen layout** | `StudioWorkspace` (#245), the same on both tabs: the sheet's groups (Paper, Layout, then the photo tray, which is the content, not an option) on the LEFT; the sheet in the middle under ONE toolbar (Undo, Redo, the pager, + Page, the rulers and the view zoom: `SheetFrame toolbarOnTop`); what was clicked on the RIGHT (the count and Deselect, then Cell and Image), and Output under it, always in view. Wide (`@5xl`) three columns; in the middle (`@3xl`) the right panel floats over the sheet's top right corner and Output sits under the left; narrow, one column: sheet, right panel, Output, left. Both side panels are **resizable** by their three-dot grips (`PanelEdgeHandle`, `view/panel-width.ts`). The widths last while the studio is open and are not stored: the studio writes nothing to browser storage. The photos-or-PDF switch is the first thing in the left panel |
-| **Photo edit** | what was done to a PHOTO — crop, flips, lighting — followed by every cell holding it |
+| **Photo edit** | what was done to a PHOTO — crop, flips, lighting, style and sharpness — followed by every cell holding it |
+| **Style** (#280) | a look laid on a photo after its lighting, at a strength of 0–100 %: Black and white, Noir, Sepia, Vintage, Warm, Cool, Kodachrome, Polaroid, Technicolor, Brownie. Chosen from swatches of THE photo in each style, under Style in "Every cell with this photo". With it, **Sharpness** from −100 (softer) to +100 (sharper), sized in millimetres on paper so the screen and the PDF agree |
 | **Result** | the PDF made in the browser, held in memory until downloaded or cleared |
 | **Calibration profile** | one person's scale and shift for one printer and paper, from a measured ruler page |
 
@@ -143,7 +144,9 @@ shows when the Layouts section is opened again.
   or by hand.
 - **Framing and editing** (`slot-fit.ts`, `adjust.ts`): `sourceRect`,
   `panFrame` (a photo dragged inside its cell), `effectiveDpi`, and lighting as arithmetic on pixels so the preview and the
-  result agree. Free placement: `freeRect` (where a free photo lies),
+  result agree. Styles and sharpness (`style.ts`, #280): `STUDIO_STYLES`,
+  `mixColorMatrix` (a strength is the style's matrix mixed with "no change": exact, no copy of the pixels),
+  `planSharpness` (millimetres on paper to pixels at the drawing's dpi), `unsharpPixels`. Free placement: `freeRect` (where a free photo lies),
   `keepInCell` (half of it always left in its cell), `setFreePlacement` (on or off
   without the photo jumping), `zoomFrameBy` and `resetFrame` (which keep the
   switch).
@@ -331,6 +334,15 @@ margins and the page breaks on screen are the print's.
   `sent_to_print`; a browser cannot know paper came out.
 - **A file name is personal data.** `fileNames` are capped, stripped of any
   folder path, and pruned.
+- **Styles are done by libraries, loaded only when used** (#280). Fabric.js
+  (its colour matrices, on plain canvas, never WebGL, never its editor) and
+  stackblur-canvas (blur, and the blur sharpening subtracts) arrive by a
+  dynamic import the first time a photo has a style or the Style panel opens
+  (`loadStyleEngine`). The PDF waits for them; a styled photo is never
+  printed plain (`drawPhoto` throws rather than do it). Fabric's own blur
+  was tried first and rejected: about a second per 2 × 2 photo on plain
+  canvas, half a minute for an A4. `test/photo-style.test.ts` runs the real
+  libraries, so an upgrade that changes what is relied on fails there.
 - `test/web-module.test.ts` fails if the web half touches browser storage, or
   reaches the network anywhere but the JSON API client.
 

@@ -88,6 +88,10 @@ allowBuilds:
   # script is a vendored protobuf build; nothing on the query path calls it, and
   # the pure-JS path is what runs either way.
   '@apollo/protobufjs': false
+  # Denied: node-canvas is fabric's optional dependency for running it under
+  # Node (its `fabric/node` entry). The print studio only uses fabric's filters
+  # in the browser, so the native build would compile Cairo for nothing.
+  canvas: false
 
 # Security fixes for INDIRECT dependencies (#169). Dependabot opens alerts for
 # these but cannot fix them: the packages that pull them in (Nest 11, Apollo,

@@ -3,9 +3,11 @@
 import type { StudioCalibration } from '../../domain/calibration.js';
 import type { StudioPageFill } from '../../domain/fill.js';
 import { type StudioLayoutSpec, type StudioSize, sheetSize } from '../../domain/layout.js';
+import { isNeutralEffects } from '../../domain/style.js';
 import { STUDIO_RENDER_DPI, toMm, toPoints } from '../../domain/units.js';
 import type { StudioFrames, StudioPhotoEdit } from '../view/work.js';
 import { canvasToJpeg, drawSheet, type StudioSheetBackground, scratchCanvas, sheetPixels } from './draw-sheet.js';
+import { loadStyleEngine } from './photo-style.js';
 import type { StudioPhoto } from './photos.js';
 
 /**
@@ -56,6 +58,9 @@ export async function makeLayoutResult(input: LayoutResultInput): Promise<Studio
   const sheet = sheetSize(input.spec);
   const size = sheetPixels(input.spec, STUDIO_RENDER_DPI);
   const sheets: Blob[] = [];
+  // Fabric only when a photo uses it (#280); then before the first sheet, never a styled photo printed plain.
+  const styled = [...input.edits.values()].some((edit) => !isNeutralEffects(edit.effects));
+  const styles = styled ? await loadStyleEngine() : null;
 
   // In order, one at a time: see the note on memory above.
   for (let pageIndex = 0; pageIndex < input.pages.length; pageIndex += 1) {
@@ -64,7 +69,7 @@ export async function makeLayoutResult(input: LayoutResultInput): Promise<Studio
     const canvas = scratchCanvas(size.width, size.height);
     const context = canvas.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
     if (!context) throw new Error('This browser could not draw the page.');
-    drawSheet(context, { ...input, page, pageIndex, dpi: STUDIO_RENDER_DPI, usePreview: false });
+    drawSheet(context, { ...input, page, pageIndex, dpi: STUDIO_RENDER_DPI, usePreview: false, styles });
     sheets.push(await canvasToJpeg(canvas));
     input.onProgress?.(pageIndex + 1, input.pages.length);
   }

@@ -2,6 +2,7 @@ import { NEUTRAL_LIGHTING, type StudioLighting } from '../../domain/adjust.js';
 import { planFill, type StudioFillPlan, type StudioPageFill, usedPhotoIds } from '../../domain/fill.js';
 import type { StudioRect, StudioSize } from '../../domain/layout.js';
 import { DEFAULT_FRAME, FULL_CROP, type StudioCrop, type StudioFrame } from '../../domain/slot-fit.js';
+import { NEUTRAL_EFFECTS, type StudioEffects } from '../../domain/style.js';
 import { STUDIO_BLURRY_DPI, UNITS_PER_INCH } from '../../domain/units.js';
 
 /**
@@ -19,6 +20,8 @@ export interface StudioPhotoEdit {
   flipH: boolean;
   flipV: boolean;
   lighting: StudioLighting;
+  /** Its style and sharpness (#280), laid on after the lighting. */
+  effects: StudioEffects;
 }
 
 export const NO_PHOTO_EDIT: StudioPhotoEdit = {
@@ -26,6 +29,7 @@ export const NO_PHOTO_EDIT: StudioPhotoEdit = {
   flipH: false,
   flipV: false,
   lighting: NEUTRAL_LIGHTING,
+  effects: NEUTRAL_EFFECTS,
 };
 
 /** How each cell of each page frames its photo, keyed by `frameKey`. An absent key is the default frame. */

@@ -254,6 +254,22 @@ describe('what each step is called', () => {
     });
   });
 
+  it('makes a chosen style one step, and a strength or sharpness drag one gesture (#280)', () => {
+    const sepia = { ...NO_PHOTO_EDIT, effects: { style: 'sepia' as const, strength: 100, sharpness: 0 } };
+    expect(photoEditStep(NO_PHOTO_EDIT, sepia)).toEqual({ label: 'style', gesture: null });
+    expect(photoEditStep(sepia, { ...sepia, effects: { ...sepia.effects, strength: 60 } })).toEqual({
+      label: 'style strength',
+      gesture: 'strength',
+    });
+    expect(photoEditStep(sepia, { ...sepia, effects: { ...sepia.effects, sharpness: 20 } })).toEqual({
+      label: 'sharpness',
+      gesture: 'sharpness',
+    });
+    // A style and the lighting put back together is the panel's reset.
+    const both = { ...sepia, lighting: { ...NO_PHOTO_EDIT.lighting, brightness: 20 } };
+    expect(photoEditStep(both, NO_PHOTO_EDIT)).toEqual({ label: 'reset edits', gesture: null });
+  });
+
   it('names a page change by what changed', () => {
     expect(pageChangeLabel({ orientation: 'landscape' })).toBe('orientation');
     expect(pageChangeLabel({ margins: { top: 0, right: 0, bottom: 0, left: 0 } })).toBe('margins');
