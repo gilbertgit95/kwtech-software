@@ -8,6 +8,7 @@ import {
   type StudioRect,
   type StudioSize,
 } from './layout.js';
+import { turnMat } from './mat.js';
 import { STUDIO_CELL_MIN } from './sizes.js';
 
 /**
@@ -141,7 +142,8 @@ export function moveCell(
 /**
  * Give one cell a new size, from its top left. Its label is dropped: a 2 × 2
  * that was stretched is no longer a 2 × 2, and a label that says so would be
- * trusted at the cutter.
+ * trusted at the cutter. Its inner border is kept, and a size too small for it
+ * is refused (`mat_too_wide`) rather than the border shrunk unasked.
  */
 export function resizeCell(
   area: StudioSize,
@@ -156,6 +158,7 @@ export function resizeCell(
     y: cell.y,
     width: clamp(Math.round(size.width), STUDIO_CELL_MIN, Math.max(area.width - cell.x, STUDIO_CELL_MIN)),
     height: clamp(Math.round(size.height), STUDIO_CELL_MIN, Math.max(area.height - cell.y, STUDIO_CELL_MIN)),
+    ...(cell.mat ? { mat: cell.mat } : {}),
   };
   return replaceCell(area, cells, index, resized);
 }
@@ -287,7 +290,10 @@ export function duplicateCell(
     allowRotate: false,
     ...(cell.label ? { label: cell.label } : {}),
   });
-  return { ...elsewhere, beside: false };
+  // A copy is the same cell elsewhere, inner border and all; the first free place only knows sizes and labels.
+  const copied = cell.mat ? { mat: cell.mat } : {};
+  const placed = elsewhere.cells.map((one, at) => (at >= cells.length ? { ...one, ...copied } : one));
+  return { ...elsewhere, cells: placed, beside: false };
 }
 
 /**
@@ -309,6 +315,8 @@ export function rotateCell(
     y: clamp(cell.y, 0, area.height - cell.width),
     width: cell.height,
     height: cell.width,
+    // The inner border turns with it: what was on the left is now on top (`turnMat`).
+    ...(cell.mat ? { mat: turnMat(cell.mat) } : {}),
   };
   return replaceCell(area, cells, index, turned);
 }
@@ -420,7 +428,7 @@ export function snapGroupPosition(
  * Give every cell of a group a new width, a new height, or both — each from
  * its OWN top left, so a row of cells made wider grows to the right one by
  * one, and refuses if they would then overlap. A side left out keeps each
- * cell's own. Their labels are dropped, as `resizeCell` drops one.
+ * cell's own. Their labels are dropped, as `resizeCell` drops one; their inner borders are kept.
  */
 export function resizeCells(
   area: StudioSize,
@@ -441,6 +449,7 @@ export function resizeCells(
         y: cell.y,
         width: clamp(Math.round(width), STUDIO_CELL_MIN, Math.max(area.width - cell.x, STUDIO_CELL_MIN)),
         height: clamp(Math.round(height), STUDIO_CELL_MIN, Math.max(area.height - cell.y, STUDIO_CELL_MIN)),
+        ...(cell.mat ? { mat: cell.mat } : {}),
       };
     }),
   );
@@ -467,6 +476,7 @@ export function rotateCells(
       y: clamp(cell.y, 0, area.height - cell.width),
       width: cell.height,
       height: cell.width,
+      ...(cell.mat ? { mat: turnMat(cell.mat) } : {}),
     });
   }
   return checked(area, turned);

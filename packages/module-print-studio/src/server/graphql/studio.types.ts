@@ -48,6 +48,29 @@ export class StudioMarginsType {
   left!: number;
 }
 
+/** A cell's inner border (#277): each side's width, its colour (`#rrggbb`) and its style. */
+@ObjectType('StudioCellMat')
+export class StudioCellMatType {
+  @Field(() => Int)
+  top!: number;
+
+  @Field(() => Int)
+  right!: number;
+
+  @Field(() => Int)
+  bottom!: number;
+
+  @Field(() => Int)
+  left!: number;
+
+  @Field()
+  color!: string;
+
+  /** `solid`, `dashed`, `dotted` or `double`. */
+  @Field()
+  style!: string;
+}
+
 @ObjectType('StudioCell')
 export class StudioCellType {
   /** From the printable area's top left, not the sheet's. */
@@ -66,6 +89,10 @@ export class StudioCellType {
   /** What the person called this size ("2 × 2"). */
   @Field(() => String, { nullable: true })
   label!: string | null;
+
+  /** Its inner border, between its edge and its photo (#277). Null: none. */
+  @Field(() => StudioCellMatType, { nullable: true })
+  mat!: StudioCellMatType | null;
 }
 
 @ObjectType('StudioBorder')
@@ -234,6 +261,27 @@ export class StudioMarginsInputType {
   left!: number;
 }
 
+@InputType('StudioCellMatInput')
+export class StudioCellMatInputType {
+  @Field(() => Int)
+  top!: number;
+
+  @Field(() => Int)
+  right!: number;
+
+  @Field(() => Int)
+  bottom!: number;
+
+  @Field(() => Int)
+  left!: number;
+
+  @Field()
+  color!: string;
+
+  @Field()
+  style!: string;
+}
+
 @InputType('StudioCellInput')
 export class StudioCellInputType {
   @Field(() => Int)
@@ -250,6 +298,9 @@ export class StudioCellInputType {
 
   @Field(() => String, { nullable: true })
   label?: string | null;
+
+  @Field(() => StudioCellMatInputType, { nullable: true })
+  mat?: StudioCellMatInputType | null;
 }
 
 @InputType('StudioBorderInput')

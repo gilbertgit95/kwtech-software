@@ -1,8 +1,9 @@
 'use client';
 
 import type { StudioCalibration } from '../domain/calibration.js';
-import type { StudioLayoutSpec } from '../domain/layout.js';
+import type { StudioCell, StudioLayoutSpec } from '../domain/layout.js';
 import type { StudioLogEntry } from '../domain/log.js';
+import type { StudioMat } from '../domain/mat.js';
 import { STUDIO_OPERATIONS } from '../operations.js';
 
 /**
@@ -117,7 +118,7 @@ export interface StudioClient {
 function specInput(spec: StudioLayoutSpec) {
   return {
     ...spec,
-    cells: spec.cells.map((cell) => ({ ...cell, label: cell.label ?? null })),
+    cells: spec.cells.map((cell) => ({ ...cell, label: cell.label ?? null, mat: cell.mat ?? null })),
     border: spec.border ?? null,
     sizing: spec.sizing ?? null,
     texts: spec.texts ?? [],
@@ -135,11 +136,17 @@ function specFromApi(
   const { border, sizing, texts, ...rest } = spec;
   return {
     ...rest,
-    cells: spec.cells.map(({ label, ...cell }) => (label ? { ...cell, label } : cell)),
+    cells: spec.cells.map(cellFromApi),
     ...(border ? { border } : {}),
     ...(sizing ? { sizing } : {}),
     ...(texts && texts.length > 0 ? { texts } : {}),
   };
+}
+
+/** A cell as the domain holds it: the API's null label or inner border is an absent one. */
+function cellFromApi(cell: StudioCell & { label?: string | null; mat?: StudioMat | null }): StudioCell {
+  const { label, mat, ...rest } = cell;
+  return { ...rest, ...(label ? { label } : {}), ...(mat ? { mat } : {}) };
 }
 
 const layoutFromApi = (layout: StudioLayoutView): StudioLayoutView => ({ ...layout, spec: specFromApi(layout.spec) });

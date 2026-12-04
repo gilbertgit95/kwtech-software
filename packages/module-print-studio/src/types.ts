@@ -43,6 +43,7 @@ export type StudioRefusal =
   | 'cell_too_small'
   | 'cell_outside'
   | 'cell_overlap'
+  | 'mat_too_wide'
   | 'too_many_texts'
   | 'text_empty'
   | 'text_outside'

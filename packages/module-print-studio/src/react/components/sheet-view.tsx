@@ -12,12 +12,14 @@ import {
 } from 'react';
 import {
   printableArea,
+  type StudioCell,
   type StudioLayoutSpec,
   type StudioRect,
   type StudioSize,
   sheetSize,
   textsOf,
 } from '../../domain/layout.js';
+import { hasMat, matStrokes, photoArea, STUDIO_MAT_MIN_DASH } from '../../domain/mat.js';
 import { fontFamilyOf, STUDIO_FONT_WEIGHT_CSS, textLines } from '../../domain/texts.js';
 import { lineMiddle, lineWidths, measureText, textDecorations } from '../render/texts.js';
 import { STUDIO_GROUP_INK } from '../view/groups.js';
@@ -117,6 +119,43 @@ interface Drag {
 
 /** How far, in pixels, a press must travel before it is a drag and not a click — so a click never nudges a cell. */
 const DRAG_START_PX = 3;
+
+/**
+ * A cell's inner border on the drawing: the same strokes the sheet's canvas
+ * prints (`matStrokes`), in units, and a hairline where the photo will start,
+ * so an empty cell shows how much room its photo has.
+ */
+function CellMat({ cell, hair }: { cell: StudioCell; hair: number }) {
+  const mat = cell.mat;
+  if (!hasMat(mat)) return null;
+  const inner = photoArea(cell);
+  return (
+    <g pointerEvents="none">
+      {matStrokes(cell, inner, mat.style, STUDIO_MAT_MIN_DASH).map((stroke) => (
+        <line
+          key={`${stroke.x1}:${stroke.y1}:${stroke.x2}:${stroke.y2}`}
+          x1={stroke.x1}
+          y1={stroke.y1}
+          x2={stroke.x2}
+          y2={stroke.y2}
+          stroke={mat.color}
+          strokeWidth={stroke.width}
+          strokeDasharray={stroke.dash ? stroke.dash.join(' ') : undefined}
+        />
+      ))}
+      <rect
+        x={inner.x}
+        y={inner.y}
+        width={inner.width}
+        height={inner.height}
+        fill="none"
+        stroke={CELL}
+        strokeOpacity={0.5}
+        strokeWidth={hair}
+      />
+    </g>
+  );
+}
 
 const PAPER = '#ffffff';
 /** The unprintable border: a grey that reads as "not here" on white. */
@@ -299,6 +338,8 @@ export function SheetView({
           return (
             // Cells never overlap, so a cell's top left names it and no other.
             <g key={`${cell.x}:${cell.y}`}>
+              {/* Its inner border (#277), drawn as it prints, under the cell's tint; the photo's edge marked inside. */}
+              {hasMat(cell.mat) ? <CellMat cell={cell} hair={hair} /> : null}
               <rect
                 x={cell.x}
                 y={cell.y}

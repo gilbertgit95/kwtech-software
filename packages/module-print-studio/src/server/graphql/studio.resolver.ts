@@ -323,7 +323,7 @@ export class StudioResolver {
       createdAt: row.createdAt.toISOString(),
       spec: {
         ...spec,
-        cells: spec.cells.map((cell) => ({ ...cell, label: cell.label ?? null })),
+        cells: spec.cells.map((cell) => ({ ...cell, label: cell.label ?? null, mat: cell.mat ?? null })),
         border: spec.border ?? null,
         sizing: spec.sizing ?? null,
         texts: spec.texts ?? [],
@@ -360,6 +360,7 @@ function specInput(input: StudioLayoutSpecInputType): unknown {
       width: cell.width,
       height: cell.height,
       label: cell.label ?? null,
+      mat: cell.mat ? { ...cell.mat } : null,
     })),
     guides: input.guides,
     border: input.border ? { style: input.border.style, width: input.border.width, color: input.border.color } : null,

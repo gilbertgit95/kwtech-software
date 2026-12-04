@@ -15,7 +15,7 @@ const SPEC = `spec {
       paper { key label width height }
       orientation
       margins { top right bottom left }
-      cells { x y width height label }
+      cells { x y width height label mat { top right bottom left color style } }
       guides
       border { style width color }
       sizing

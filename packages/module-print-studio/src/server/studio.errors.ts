@@ -59,6 +59,7 @@ const REFUSAL_MESSAGES: Record<StudioRefusal, string> = {
   cell_too_small: 'A cell is too small to hold a photo',
   cell_outside: 'A cell reaches outside the printable area',
   cell_overlap: 'Two cells overlap',
+  mat_too_wide: 'A cell’s inner border leaves no room for its photo',
   too_many_texts: `A layout can have at most ${STUDIO_TEXTS_MAX} texts`,
   text_empty: 'A text on the layout is empty',
   text_outside: 'A text starts outside the printable area',
