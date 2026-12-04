@@ -2,6 +2,12 @@
 
 kwtech, one version for the API, the web app, the print agent and every module (#204).
 
+## 0.8.0 (2026-12-04)
+
+### New
+
+- Print studio: a cell can now have an inner border, a band of colour between its edge and its photo like the white edge of an instant photo, with its own width for each side, a colour and a style (solid, dashed, dotted or double).
+
 ## 0.7.0 (2026-12-02)
 
 ### New
