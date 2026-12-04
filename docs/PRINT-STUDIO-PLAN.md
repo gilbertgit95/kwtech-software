@@ -171,7 +171,7 @@ without a local bridge". The studio needs no bridge, which is why it is first.
 | 6 | Filling a layout | By hand per cell; the same photo in every cell; or many photos in order, adding pages with the same layout for the rest |
 | 7 | File types | JPG (and `.jfif`), PNG, WebP, HEIC, and GIF as a still (its first frame; added 2026-10-06) in layouts; PDF in a separate whole-page mode. Office documents later |
 | 8 | Files | **Temporary.** Never saved on the server or in the database. The result can be downloaded before it is cleared |
-| 9 | Image tools | Basic only: crop, resize, rotate and flip, lighting (brightness, contrast, saturation, warmth, black and white). No text, borders or retouching: that is done in other software |
+| 9 | Image tools | Basic only: crop, resize, rotate and flip, lighting (brightness, contrast, saturation, warmth, black and white), and since 2026-12-04 (#280) a **style** at a strength (sepia, vintage, warm, cool…) and one **sharpness** slider (soften to sharpen), done by libraries: Fabric.js's colour matrices, stackblur-canvas's blur. Settings on the whole photo; no retouching of parts of it: that is done in other software |
 | 10 | A print log | Yes: who, when, which layout, paper, pages, copies, and the **file names**. Never the files |
 | 11 | Devices | Desktop only for now |
 | 12 | Borderless printing | Not for now |
@@ -286,6 +286,7 @@ also names the workspace. `userId`s are bare strings.
 | `fill.ts` | `planFill`: which photo goes in which cell of which page, for the four ways of filling |
 | `slot-fit.ts` | How a photo fills a cell (cover, offset, zoom, rotation), or is placed freely inside it, and its effective dpi |
 | `adjust.ts` | The lighting tools as arithmetic on pixels, so the preview and the result agree |
+| `style.ts` | Photo styles and sharpness (#280): the style list, strength as a mixed colour matrix, blur and sharpening sized in mm on paper. The filtering is Fabric's and stackblur's, in `react/render/photo-style.ts` |
 | `calibration.ts` | Scale and offset from a measured ruler page |
 | `log.ts` | What a log entry may hold, and its caps |
 | `access.ts` | Who may see, use, edit, share and delete a layout |

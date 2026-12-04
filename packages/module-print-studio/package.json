@@ -52,9 +52,11 @@
   "dependencies": {
     "@hufe921/canvas-editor": "1.0.4",
     "@kwtech/module-kit": "workspace:*",
+    "fabric": "^7.4.0",
     "heic2any": "^0.0.4",
     "pdf-lib": "^1.17.1",
-    "pdfjs-dist": "^4.10.38"
+    "pdfjs-dist": "^4.10.38",
+    "stackblur-canvas": "^3.0.1"
   },
   "peerDependencies": {
     "@kwtech/web-ui": "workspace:*",

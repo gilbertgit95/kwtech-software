@@ -27,6 +27,7 @@ export * from './domain/place.js';
 export * from './domain/presets.js';
 export * from './domain/sizes.js';
 export * from './domain/slot-fit.js';
+export * from './domain/style.js';
 export * from './domain/tags.js';
 export * from './domain/texts.js';
 export * from './domain/undo.js';

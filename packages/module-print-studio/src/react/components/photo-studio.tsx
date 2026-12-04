@@ -64,6 +64,7 @@ import {
   turnFrame,
   zoomFrameBy,
 } from '../../domain/slot-fit.js';
+import { isNeutralEffects } from '../../domain/style.js';
 import { undoStates } from '../../domain/undo.js';
 import { drawSheet, sheetPixels } from '../render/draw-sheet.js';
 import { loadPhoto, releasePhoto, type StudioPhoto } from '../render/photos.js';
@@ -72,6 +73,7 @@ import type { StudioAppState } from '../studio-state.js';
 import { useMarquee } from '../use-marquee.js';
 import { useStudioData } from '../use-studio-data.js';
 import { useStudioKeys } from '../use-studio-keys.js';
+import { useStyleEngine } from '../use-style-engine.js';
 import { useUndo } from '../use-undo.js';
 import { groupSummary, STUDIO_GROUP_INK } from '../view/groups.js';
 import { type PrintKeyContext, printKeyAction, printShortcutBar } from '../view/keys.js';
@@ -373,6 +375,10 @@ export function PhotoStudio({
 
   // ── the sheet on screen ───────────────────────────────────────────────────
 
+  /** Fabric's filters, once any photo has a style: the sheet redraws when they arrive (#280). */
+  const styled = useMemo(() => [...edits.values()].some((edit) => !isNeutralEffects(edit.effects)), [edits]);
+  const styles = useStyleEngine(styled, setError);
+
   const canvas = useRef<HTMLCanvasElement>(null);
   /** The layer of buttons over the sheet: its size on screen is what a drag's pixels are measured against. */
   const overlay = useRef<HTMLUListElement>(null);
@@ -399,10 +405,11 @@ export function PhotoStudio({
         dpi,
         usePreview: true,
         background,
+        styles,
       });
     });
     return () => cancelAnimationFrame(handle);
-  }, [spec, sheet, pages, pageIndex, frames, photoMap, edits, calibration, viewZoom, background]);
+  }, [spec, sheet, pages, pageIndex, frames, photoMap, edits, calibration, viewZoom, background, styles]);
 
   // ── the background picture ────────────────────────────────────────────────
 
@@ -1238,6 +1245,7 @@ export function PhotoStudio({
                       <PhotoAdjustments
                         name={toolPhoto.name}
                         edit={edits.get(toolPhoto.id) ?? NO_PHOTO_EDIT}
+                        preview={toolPhoto.preview}
                         onChange={(edit) => editPhoto(toolPhoto.id, edit)}
                       />
                     ) : null

@@ -23,8 +23,10 @@ import {
   type StudioSourceRect,
   sourceRect,
 } from '../../domain/slot-fit.js';
+import { isNeutralEffects } from '../../domain/style.js';
 import { toPixels } from '../../domain/units.js';
 import { frameOf, NO_PHOTO_EDIT, type StudioFrames, type StudioPhotoEdit } from '../view/work.js';
+import type { StudioStyleEngine } from './photo-style.js';
 import type { StudioPhoto } from './photos.js';
 import { drawTexts } from './texts.js';
 
@@ -54,6 +56,13 @@ export interface DrawSheetInput {
   usePreview: boolean;
   /** A picture behind everything, for this print. Absent or null: plain paper. */
   background?: StudioSheetBackground | null | undefined;
+  /**
+   * Fabric's filters, for photos with a style or sharpness (#280). Absent on
+   * the preview while Fabric is still loading: it draws them plain, and again
+   * once it arrives. ⚠ The result must have it: `makeLayoutResult` loads it
+   * first, and `drawPhoto` refuses to print a styled photo plain.
+   */
+  styles?: StudioStyleEngine | null | undefined;
 }
 
 /** A background picture and where it goes: the picture decoded like a photo, and its place and strength. */
@@ -277,9 +286,16 @@ function drawPhoto(
   );
   draw.restore();
 
-  if (!isNeutralLighting(edit.lighting)) {
+  const lit = !isNeutralLighting(edit.lighting);
+  const styled = !isNeutralEffects(edit.effects);
+  if (styled && !input.styles && !input.usePreview) {
+    throw new Error('A photo has a style, but the filters were not loaded. makeLayoutResult loads them first.');
+  }
+  // One read and one write of the pixels for both: the lighting first, so a style is laid on the corrected photo.
+  if (lit || (styled && input.styles)) {
     const pixels = draw.getImageData(0, 0, target.width, target.height);
-    adjustPixels(pixels.data, edit.lighting);
+    if (lit) adjustPixels(pixels.data, edit.lighting);
+    if (styled) input.styles?.apply(pixels, edit.effects, input.dpi);
     draw.putImageData(pixels, 0, 0);
   }
   context.drawImage(scratch, target.x, target.y);

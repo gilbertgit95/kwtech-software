@@ -133,20 +133,27 @@ export function selectionKey(refs: readonly StudioCellRef[]): string {
 
 /**
  * What a change from the photo panel is called, and the gesture it belongs
- * to. A slider (the lighting, the crop) is a gesture: moving it is one step.
- * A flip is a press, a step by itself, so two quick flips are two undos.
+ * to. A slider (the lighting, the crop, a style's strength, the sharpness) is
+ * a gesture: moving it is one step. A flip or a chosen style is a press, a
+ * step by itself, so two quick flips are two undos.
  */
 export function photoEditStep(
   before: StudioPhotoEdit,
   after: StudioPhotoEdit,
-): { label: string; gesture: 'lighting' | 'crop' | null } {
-  if (before.flipH !== after.flipH || before.flipV !== after.flipV) {
-    const lighting = before.lighting !== after.lighting || before.crop !== after.crop;
-    // Both at once is the panel's reset, which puts everything back.
-    return lighting ? { label: 'reset edits', gesture: null } : { label: 'flip', gesture: null };
+): { label: string; gesture: 'lighting' | 'crop' | 'strength' | 'sharpness' | null } {
+  const flipped = before.flipH !== after.flipH || before.flipV !== after.flipV;
+  const cropped = before.crop !== after.crop;
+  const lit = before.lighting !== after.lighting;
+  const styled = before.effects !== after.effects;
+  // More than one part at once is the panel's reset, which puts everything back.
+  if ([flipped, cropped, lit, styled].filter(Boolean).length > 1) return { label: 'reset edits', gesture: null };
+  if (flipped) return { label: 'flip', gesture: null };
+  if (cropped) return { label: 'crop', gesture: 'crop' };
+  if (styled) {
+    if (before.effects.style !== after.effects.style) return { label: 'style', gesture: null };
+    if (before.effects.sharpness !== after.effects.sharpness) return { label: 'sharpness', gesture: 'sharpness' };
+    return { label: 'style strength', gesture: 'strength' };
   }
-  if (before.crop !== after.crop && before.lighting !== after.lighting) return { label: 'reset edits', gesture: null };
-  if (before.crop !== after.crop) return { label: 'crop', gesture: 'crop' };
   return { label: 'colour', gesture: 'lighting' };
 }
 
