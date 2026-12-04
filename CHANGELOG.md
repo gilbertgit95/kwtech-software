@@ -2,6 +2,12 @@
 
 kwtech, one version for the API, the web app, the print agent and every module (#204).
 
+## 0.9.0 (2026-12-04)
+
+### New
+
+- Print Studio can give a photo a style — black and white, sepia, vintage, warm, cool and more — at any strength, and make it softer or sharper, with the printed PDF matching the screen.
+
 ## 0.8.0 (2026-12-04)
 
 ### New
