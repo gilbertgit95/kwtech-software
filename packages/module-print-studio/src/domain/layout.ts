@@ -1,4 +1,5 @@
 import type { StudioRefusal } from '../types.js';
+import { checkMat, readCellMat, type StudioMat } from './mat.js';
 import { STUDIO_PAPER_MAX, STUDIO_PAPER_MIN } from './papers.js';
 import { STUDIO_CELL_MIN } from './sizes.js';
 import { checkTexts, readText, STUDIO_TEXTS_MAX, type StudioText, textsOnArea } from './texts.js';
@@ -40,6 +41,8 @@ export interface StudioCell {
   height: number;
   /** What the person called this size ("2 × 2"), shown on the cell. Not a key into anything. */
   label?: string;
+  /** Its inner border, between its edge and its photo (`mat.ts`, #277). Absent: none, the photo fills the cell. */
+  mat?: StudioMat;
 }
 
 /** The paper a layout was made on — a COPY of its size, so a registry change never moves a layout. */
@@ -231,11 +234,17 @@ export function checkPrintableArea(
  * it (through `prepareLayoutSpec`) before every save — one rule, so a layout
  * the editor allowed is never one the server refuses.
  */
-export function checkCells(cells: readonly StudioRect[], area: StudioSize): StudioRefusal | null {
+export function checkCells(
+  cells: readonly (StudioRect & Pick<StudioCell, 'mat'>)[],
+  area: StudioSize,
+): StudioRefusal | null {
   if (cells.length > STUDIO_CELLS_MAX) return 'too_many_cells';
   for (const cell of cells) {
     if (cell.width < STUDIO_CELL_MIN || cell.height < STUDIO_CELL_MIN) return 'cell_too_small';
     if (!fitsInside(cell, area)) return 'cell_outside';
+    // A cell made smaller than its inner border allows is refused, not its border shrunk behind the person's back.
+    const mat = checkMat(cell);
+    if (mat) return mat;
   }
   // Numeric work over pairs: every cell against the ones after it.
   for (let i = 0; i < cells.length; i += 1) {
@@ -308,7 +317,9 @@ export function layoutOnPage(spec: StudioLayoutSpec, page: StudioPagePatch): Stu
  *
  *   no_printable_area — the margins leave nothing of it;
  *   cell_outside      — a `fixed` cell would hang over its edge;
- *   cell_too_small    — a `percent` cell would shrink under the smallest cell.
+ *   cell_too_small    — a `percent` cell would shrink under the smallest cell;
+ *   mat_too_wide      — a `percent` cell would shrink until its inner border
+ *                       (kept in millimetres) leaves its photo no room.
  *
  * Overlaps are not asked again: they were settled when the layout was saved,
  * and neither keeping the cells nor scaling them per edge can make one.
@@ -325,6 +336,8 @@ export function checkLayoutOnPaper(
   for (const cell of onPaper.cells) {
     if (cell.width < STUDIO_CELL_MIN || cell.height < STUDIO_CELL_MIN) return 'cell_too_small';
     if (!fitsInside(cell, area)) return 'cell_outside';
+    const mat = checkMat(cell);
+    if (mat) return mat;
   }
   return null;
 }
@@ -475,10 +488,14 @@ function readCell(value: unknown): StudioCell | null {
   if (!isRecord(value)) return null;
   const { x, y, width, height, label } = value;
   if (!isLength(x) || !isLength(y) || !isLength(width) || !isLength(height)) return null;
-  if (label === undefined || label === null) return { x, y, width, height };
+  // Absent, null or every side 0 is none (`readCellMat`); anything else must be an inner border.
+  const mat = readCellMat(value.mat);
+  if (mat === null) return null;
+  const withMat = mat ? { mat } : {};
+  if (label === undefined || label === null) return { x, y, width, height, ...withMat };
   if (typeof label !== 'string') return null;
   const cleanLabel = cleanText(label).slice(0, STUDIO_LABEL_MAX);
-  return cleanLabel ? { x, y, width, height, label: cleanLabel } : { x, y, width, height };
+  return cleanLabel ? { x, y, width, height, label: cleanLabel, ...withMat } : { x, y, width, height, ...withMat };
 }
 
 /** A whole, non-negative length no longer than the largest paper. */

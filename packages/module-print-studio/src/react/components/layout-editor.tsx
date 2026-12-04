@@ -38,6 +38,7 @@ import {
   sizingOf,
   textsOf,
 } from '../../domain/layout.js';
+import { hasMat, matSelection, type StudioMat, withMats } from '../../domain/mat.js';
 import { findStudioPaper, STUDIO_PAPER_MAX, STUDIO_PAPER_MIN, STUDIO_PAPERS } from '../../domain/papers.js';
 import {
   addBlock,
@@ -95,6 +96,7 @@ import {
   type StudioUnit,
 } from '../view/lengths.js';
 import { marqueeIndexes, splitCovered, toggleIndex } from '../view/marquee.js';
+import { matSummary } from '../view/mat-control.js';
 import { cellGroups, groupName, paperName, plural, sizeName } from '../view/summary.js';
 import { pageChangeLabel } from '../view/undo-steps.js';
 import { stepViewZoom } from '../view/work.js';
@@ -102,6 +104,7 @@ import { BorderControls, borderSummary } from './border-controls.js';
 import { buttonClass, INPUT_CLASS } from './controls.js';
 import { FoldRow, GroupCard } from './group-card.js';
 import { Alert, StudioWorkspace } from './layout.js';
+import { MatControls } from './mat-controls.js';
 import { SelectionHeader } from './selection-panel.js';
 import { SheetFrame, SheetView } from './sheet-view.js';
 import { ShortcutBar } from './shortcut-bar.js';
@@ -150,10 +153,17 @@ const PROBLEMS: Partial<Record<StudioRefusal, string>> = {
   cell_outside: 'A cell reaches outside the printable area — move it, or remove it.',
   cell_overlap: 'Two cells overlap.',
   cell_too_small: 'A cell is too small to hold a photo.',
+  mat_too_wide: 'A cell’s inner border leaves no room for its photo — make the cell bigger, or the border thinner.',
   too_many_cells: 'There are too many cells.',
   too_many_texts: `A layout can hold at most ${STUDIO_TEXTS_MAX} texts.`,
   text_empty: 'A text is empty — type something in it, or remove it.',
   text_outside: 'A text starts outside the printable area — drag it back in.',
+};
+
+/** What a refused hand edit says, where "That does not fit." would not tell the person what to change. */
+const TRY_NOTES: Partial<Record<StudioRefusal, string>> = {
+  cell_overlap: 'There is another cell in the way.',
+  mat_too_wide: 'That is too small for the cell’s inner border — make the border thinner first.',
 };
 
 /** What a size is carried as while it is dragged from the palette onto the sheet. */
@@ -250,6 +260,8 @@ export function LayoutEditor({
   const selection = selected.filter((index) => index < spec.cells.length);
   const primary = selection[selection.length - 1];
   const selectedCell = primary === undefined ? undefined : spec.cells[primary];
+  /** Every selected cell, for the panels that act on all of them (the inner border). */
+  const selectedCells = selection.flatMap((index) => spec.cells[index] ?? []);
   const selectionBox = boundsOf(spec.cells, selection);
   // ⚠ Only ids that are still texts: an Undo or a removal can take a selected one away.
   const textSelection = selectedTexts.filter((id) => texts.some((text) => text.id === id));
@@ -381,6 +393,18 @@ export function LayoutEditor({
     setNote(message);
   }
 
+  /**
+   * The selected cells' inner border changed (#277): one undo step for all of them, or nothing changed and the
+   * refusal handed back for the panel to explain. A colour dragged across the picker is one step (`gesture`).
+   */
+  function changeMat(patch: Partial<StudioMat>, label: string, gesture?: string): StudioRefusal | null {
+    const result = withMats(spec.cells, selection, patch);
+    if ('refused' in result) return result.refused;
+    record(label, (current) => ({ ...current, cells: result.cells }), gesture);
+    setNote(null);
+    return null;
+  }
+
   /** A hand edit the domain refused leaves the cells as they were, and says why when it matters. */
   function tryCells(
     result: { cells: StudioCell[] } | { refused: StudioRefusal },
@@ -389,7 +413,7 @@ export function LayoutEditor({
     gesture?: { key: string; untimed: boolean },
   ) {
     if ('cells' in result) return setCells(result.cells, null, label, gesture);
-    if (!quiet) setNote(result.refused === 'cell_overlap' ? 'There is another cell in the way.' : 'That does not fit.');
+    if (!quiet) setNote(TRY_NOTES[result.refused] ?? 'That does not fit.');
   }
 
   /**
@@ -918,6 +942,13 @@ export function LayoutEditor({
                     copyOffset={copyOffset}
                     onCopyOffset={setCopyOffset}
                   />
+                  <FoldRow
+                    label="Inner border"
+                    value={matSummary(matSelection(selectedCells), unit)}
+                    folded={!selectedCells.some((cell) => hasMat(cell.mat))}
+                  >
+                    <MatControls cells={selectedCells} unit={unit} onChange={changeMat} />
+                  </FoldRow>
                 </GroupCard>
               ) : null}
               {chosenText ? (

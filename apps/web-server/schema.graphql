@@ -3505,6 +3505,7 @@ input StudioCalibrationInput {
 type StudioCell {
   height: Int!
   label: String
+  mat: StudioCellMat
   width: Int!
   x: Int!
   y: Int!
@@ -3513,9 +3514,28 @@ type StudioCell {
 input StudioCellInput {
   height: Int!
   label: String
+  mat: StudioCellMatInput
   width: Int!
   x: Int!
   y: Int!
+}
+
+type StudioCellMat {
+  bottom: Int!
+  color: String!
+  left: Int!
+  right: Int!
+  style: String!
+  top: Int!
+}
+
+input StudioCellMatInput {
+  bottom: Int!
+  color: String!
+  left: Int!
+  right: Int!
+  style: String!
+  top: Int!
 }
 
 type StudioLayout {

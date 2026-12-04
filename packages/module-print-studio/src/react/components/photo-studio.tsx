@@ -47,6 +47,7 @@ import {
   type StudioOrientation,
   sheetSize,
 } from '../../domain/layout.js';
+import { photoCell } from '../../domain/mat.js';
 import { readingOrder } from '../../domain/place.js';
 import {
   DEFAULT_FRAME,
@@ -235,6 +236,11 @@ export function PhotoStudio({
     [chosen, printOn, guides, border],
   );
   const cells = spec.cells;
+  /**
+   * Each cell as its PHOTO sees it: the cell less its inner border (#277). Every move, zoom and fit of a photo
+   * is measured against this, as the sheet draws it (`drawSheet`); the cells themselves still say where to press.
+   */
+  const photoCells = useMemo(() => cells.map(photoCell), [cells]);
   const sheet = useMemo(() => sheetSize(spec), [spec]);
 
   /**
@@ -717,14 +723,14 @@ export function PhotoStudio({
       const ref = { page: pageIndex, cell: cellIndex };
       if (!hasCell(selection, ref)) setSelection([ref]);
     }
-    const pressed = cells[current.pressed];
+    const pressed = photoCells[current.pressed];
     if (!pressed) return;
     const across = dx * current.unitsPerPixel;
     const down = dy * current.unitsPerPixel;
     const moves: { ref: StudioCellRef; frame: StudioFrame }[] = [];
     for (const ref of current.targets) {
       const photo = photoMap.get(pages[ref.page]?.[ref.cell] ?? '');
-      const cell = cells[ref.cell];
+      const cell = photoCells[ref.cell];
       if (!photo || !cell) continue;
       const edit = edits.get(photo.id) ?? NO_PHOTO_EDIT;
       const start = frameOf(current.from, ref.page, ref.cell);
@@ -938,7 +944,7 @@ export function PhotoStudio({
         let next = current.frames;
         for (const ref of targets) {
           const photo = photoMap.get(current.pages[ref.page]?.[ref.cell] ?? '');
-          const cell = cells[ref.cell];
+          const cell = photoCells[ref.cell];
           if (!photo || !cell) continue;
           const edit = current.edits.get(photo.id) ?? NO_PHOTO_EDIT;
           const from = frameOf(current.frames, ref.page, ref.cell);
@@ -961,7 +967,7 @@ export function PhotoStudio({
       let next = current.frames;
       for (const ref of targets) {
         const photo = photoMap.get(current.pages[ref.page]?.[ref.cell] ?? '');
-        const cell = cells[ref.cell];
+        const cell = photoCells[ref.cell];
         if (!photo || !cell) continue;
         const edit = current.edits.get(photo.id) ?? NO_PHOTO_EDIT;
         const from = frameOf(current.frames, ref.page, ref.cell);
@@ -992,7 +998,7 @@ export function PhotoStudio({
   useStudioKeys(root, performKey);
 
   const selectedPhoto = cellPhotoId ? photoMap.get(cellPhotoId) : undefined;
-  const selectedCellSize = primary ? cells[primary.cell] : undefined;
+  const selectedCellSize = primary ? photoCells[primary.cell] : undefined;
   const selectedFrame = primary ? frameOf(frames, primary.page, primary.cell) : null;
   // The fine angle over every selected photo (#244): enabled only when all of them are placed freely.
   const tilt = tiltControl(

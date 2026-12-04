@@ -13,6 +13,7 @@ import {
   type StudioRect,
   sheetSize,
 } from '../../domain/layout.js';
+import { hasMat, matStrokes, photoArea, photoCell, STUDIO_MAT_MIN_DASH, type StudioMat } from '../../domain/mat.js';
 import {
   clampCrop,
   frameAngle,
@@ -90,17 +91,30 @@ export function drawSheet(context: Canvas2D, input: DrawSheetInput): void {
 
   if (input.background) drawBackground(context, input, input.background);
 
-  const rects = spec.cells.map((cell) =>
-    pixelRect(applyCalibration(cellOnSheet(spec, cell), sheet, input.calibration), dpi),
-  );
+  const onPaper = (rect: StudioRect) =>
+    pixelRect(applyCalibration(cellOnSheet(spec, rect), sheet, input.calibration), dpi);
+  const rects = spec.cells.map(onPaper);
+  /*
+   * Where each cell's PHOTO goes: the cell less its inner border (#277), or the whole cell without one. Every
+   * photo is placed, zoomed and cut against this rectangle, so the border is never drawn over a photo.
+   */
+  const photoRects = spec.cells.map((cell) => (hasMat(cell.mat) ? onPaper(photoArea(cell)) : onPaper(cell)));
 
   for (let index = 0; index < spec.cells.length; index += 1) {
     const cell = spec.cells[index];
-    const rect = rects[index];
+    const outer = rects[index];
+    const inner = photoRects[index];
+    if (!cell?.mat || !outer || !inner || !hasMat(cell.mat)) continue;
+    drawMat(context, outer, inner, cell.mat.color, cell.mat.style, toPixels(STUDIO_MAT_MIN_DASH, dpi));
+  }
+
+  for (let index = 0; index < spec.cells.length; index += 1) {
+    const cell = spec.cells[index];
+    const rect = photoRects[index];
     const photoId = input.page[index];
     const photo = photoId ? input.photos.get(photoId) : undefined;
     if (!cell || !rect || !photo || rect.width < 1 || rect.height < 1) continue;
-    drawPhoto(context, input, photo, index, cell, rect);
+    drawPhoto(context, input, photo, index, photoCell(cell), rect);
   }
 
   if (spec.guides) {
@@ -120,7 +134,12 @@ export function drawSheet(context: Canvas2D, input: DrawSheetInput): void {
     // Each edge once (`borderSegments`): a shared edge drawn twice turns a dashed line solid.
     context.lineCap = 'butt';
     context.beginPath();
-    for (const segment of borderSegments(rects)) {
+    /*
+     * The cells' edges, and the edges of their photos inside an inner border (#277): the guide again between the
+     * band and the photo. One list, so a side with no border, whose photo edge IS the cell's edge, is drawn once.
+     */
+    const matted = spec.cells.flatMap((cell, index) => (hasMat(cell.mat) ? (photoRects[index] ?? []) : []));
+    for (const segment of borderSegments([...rects, ...matted])) {
       context.moveTo(segment.x1, segment.y1);
       context.lineTo(segment.x2, segment.y2);
     }
@@ -152,6 +171,33 @@ function drawBackground(context: Canvas2D, input: DrawSheetInput, background: St
   context.clip();
   context.globalAlpha = placement.opacity / 100;
   context.drawImage(bitmap, rect.x, rect.y, rect.width, rect.height);
+  context.restore();
+}
+
+/**
+ * A cell's inner border, between its rectangle and its photo's, in pixels: the
+ * same strokes the editor draws (`matStrokes`), from the same rounded edges
+ * as the photo, so no hairline of paper shows between the band and the photo.
+ */
+function drawMat(
+  context: Canvas2D,
+  outer: StudioRect,
+  inner: StudioRect,
+  color: string,
+  style: StudioMat['style'],
+  minDash: number,
+): void {
+  context.save();
+  context.strokeStyle = color;
+  context.lineCap = 'butt';
+  for (const stroke of matStrokes(outer, inner, style, minDash)) {
+    context.lineWidth = stroke.width;
+    context.setLineDash(stroke.dash ? [...stroke.dash] : []);
+    context.beginPath();
+    context.moveTo(stroke.x1, stroke.y1);
+    context.lineTo(stroke.x2, stroke.y2);
+    context.stroke();
+  }
   context.restore();
 }
 
