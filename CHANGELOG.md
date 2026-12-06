@@ -2,6 +2,16 @@
 
 kwtech, one version for the API, the web app, the print agent and every module (#204).
 
+## 0.10.0 (2026-12-06)
+
+### New
+
+- The organization's owner and admins can now link a CRM contact to the member's account, from the contact's page, so the apps can show that person their own records, such as their payslips. The member is told when their account is linked or unlinked, and someone who leaves the organization keeps the link but no longer sees anything through it.
+- A new Payroll app (Pro and Custom plans): add your staff from the CRM, say whether each is paid a salary, a daily or an hourly rate, weekly, twice a month or monthly, then prepare a run step by step — days and hours, additions and deductions, review — and finalize it. A finalized run can be reopened before it is paid, or corrected, which voids it and makes a fixed copy.
+- Staff can now see and print their own payslips on a new "My payslips" page, from every branch of the organization, on every plan. When a payroll run is paid, each person on it gets a notification that their payslip is ready, without the amount.
+- Payroll runs can now be marked paid, from cash, an e-wallet or the bank, and the run's total net pay is recorded in the books as one payroll expense, so cash on hand and profit stay right. If the books miss it, the run says so and "Post to books" records it later. Voiding a paid run undoes its books entry too, unless profit was already shared for that day.
+- Payroll can now print payslips, one per page or one person at a time, with earnings and deductions side by side and net pay in large type. A draft prints marked DRAFT so you can check it on paper first. A new Summary tab adds up payroll for this month, last month, this year, last year or any range you choose, by person and by run, and exports it to CSV.
+
 ## 0.9.0 (2026-12-04)
 
 ### New
