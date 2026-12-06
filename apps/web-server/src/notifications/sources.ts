@@ -44,6 +44,13 @@ export const NOTIFICATION_SOURCES: readonly NotificationSource[] = [
   { key: 'file.shared', label: 'Files: shared with you', mutable: true },
 
   /*
+   * Payroll (`./payroll/notifier.ts`, #289): a run you are on was paid, and
+   * your payslip is ready. Never the amount. Mutable — the payslip is on My
+   * payslips whether or not anybody is told.
+   */
+  { key: 'payroll.paid', label: 'Payroll: your payslip is ready', mutable: true },
+
+  /*
    * Booking (`./booking/notifier.ts`), sent by nobody: the
    * `booking.upcoming_sessions` background process, shortly before a confirmed
    * booking starts. Mutable — and a workspace can turn the reminders off for

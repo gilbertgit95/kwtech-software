@@ -5,6 +5,7 @@
 
 export * from './domain/days.js';
 export * from './domain/employees.js';
+export * from './domain/mine.js';
 export * from './domain/money.js';
 export * from './domain/pay.js';
 export * from './domain/payslips.js';

@@ -15,6 +15,10 @@ export interface PayrollModuleOptions {
   workspaceTimeZoneProvider?: unknown;
   /** A `PayrollBooksLedger` (#288). Unbound: runs are paid with "Books not connected". */
   booksLedgerProvider?: unknown;
+  /** A `PayrollWorkspaceDirectory` (#289). Unbound: "A workspace" on My payslips. */
+  workspaceDirectoryProvider?: unknown;
+  /** A `PayrollNotifier` (#289). Unbound: nobody is told a payslip is ready. */
+  notifierProvider?: unknown;
   /** A `LimitChecker` for `payroll:employees`. Unbound: the declared default cap. */
   limitCheckerProvider?: unknown;
   /** The app's ONE pub/sub engine. ⚠ Unbound: not live. */

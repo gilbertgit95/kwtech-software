@@ -271,3 +271,28 @@ export class UpdatePayrollPayslipArgs {
   @Field(() => Int, { nullable: true }) baseOverride?: number | null;
   @Field(() => Boolean, { nullable: true }) clearBaseOverride?: boolean | null;
 }
+
+/** One of MY payslips (#289): the payslip, its run's dates and the workspace that paid it. */
+@ObjectType('PayrollMyPayslip')
+export class PayrollMyPayslipType {
+  @Field(() => PayrollPayslipType) payslip!: PayrollPayslipType;
+  @Field() runId!: string;
+  @Field() workspaceId!: string;
+  @Field(() => String, { nullable: true }) workspaceName!: string | null;
+  /** `weekly`, `semi_monthly` or `monthly`. */
+  @Field() frequency!: string;
+  /** `finalized` (not paid yet) or `paid`. */
+  @Field() status!: string;
+  @Field() periodFrom!: string;
+  @Field() periodTo!: string;
+  @Field() payDay!: string;
+  @Field(() => String, { nullable: true }) finalizedAt!: string | null;
+  @Field(() => Int) reopened!: number;
+  @Field(() => String, { nullable: true }) paidAt!: string | null;
+}
+
+@ObjectType('PayrollMyPayslips')
+export class PayrollMyPayslipsType {
+  @Field(() => [PayrollMyPayslipType]) items!: PayrollMyPayslipType[];
+  @Field() truncated!: boolean;
+}

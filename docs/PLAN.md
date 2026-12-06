@@ -645,6 +645,13 @@ Decisions 1, 2, 3 and 5 gate the next step.
 
 ## 13. Decision log
 
+- **2026-12-06** — **"My payslips" is an organization-level personal page from a workspace sub-app, in every plan (#289).** Cause: staff had to ask for a printout to see what they were paid, and a person paid in two branches belongs to no single workspace's Apps page.
+  - **A departure from "sub-apps live in workspaces"** (like the CRM's organization-level records): one key, `payroll:view_own`, is ORGANIZATION level, held by `organization-user`, `-admin` and `-owner`, and one route, `/organizations/:organizationId/my-payslips`, in the drawer's Organization group. Its own resolver class (`PayrollMineResolver`), because scope is declared per class.
+  - **Whose payslips is not a key.** The guard proves a member holding the key; the service returns only payslips whose member was RECORDED at finalize as the caller. No argument names a person. A contact re-linked to another account shows that account nothing from before; a former member has no standing at all.
+  - **In every plan, Free and Basic too** (a migration gives existing plans the key once): a downgrade never takes away what somebody was paid. It only reads; making runs stays Pro and Custom.
+  - **"Your payslip is ready" when a run is PAID**, not at finalize (finalized is not money), to each recorded member, through `PAYROLL_NOTIFIER` → `module-notification` (source `payroll.paid`, mutable). **Never the amount**: notifications show in toasts and inbox previews.
+  - **Shown as it prints**: the payslip's own HTML (#287) in a sandboxed frame, times in the viewer's zone (a personal page outside a workspace).
+  - **Not done:** a browser test signed in as staff (the e2e stack needs port 443, which the installed app holds on this machine; the same journeys ran against the real database by booting the built API: a member's own from two branches, nobody else's, re-link, Basic, a former member, the notice). Payslips by e-mail.
 - **2026-12-06** — **A paid pay run is one `payroll` entry in the books, written by Payroll and voided only from it (#288).** Cause: paying staff outside the app left the books short of their biggest expense unless somebody typed it in.
   - **A new books kind, `payroll`**: money out, an expense in profit (category "Payroll"), closed by a profit share like any expense. Not a GraphQL operation: the app's adapter calls `BooksEntryService.recordPayroll`, keyed by the run's id (`clientId`), so pressing twice or retrying records once. The books' own Void refuses it (`part_of_payroll`): the run would still read "In the books".
   - **One entry for the run's net total**, not one per person (operator: "1 book is enough"). Per-person detail stays in Payroll's payslips and summary.

@@ -35,7 +35,8 @@ import {
  *
  * ## ⚠ THE SCOPE IS DECLARED ON THE CLASS, and nothing here works without it
  *
- * Every `payroll:*` key is WORKSPACE level. Without the declaration the guard
+ * Every `payroll:*` key but `payroll:view_own` is WORKSPACE level (that one is
+ * `PayrollMineResolver`'s, at organization level). Without the declaration the guard
  * resolves app level, where no workspace key participates, and every key
  * grants nothing — silently (§12.13). Every operation takes `organizationId`
  * and `workspaceId`.

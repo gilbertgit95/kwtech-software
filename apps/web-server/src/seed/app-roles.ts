@@ -12,7 +12,7 @@ import { JOBS_FEATURE } from '@kwtech/module-jobs';
 import { LOCAL_NETWORK_FEATURE } from '@kwtech/module-local-network';
 import { NOTE_ROLE_PRESETS, type NoteRolePreset } from '@kwtech/module-note';
 import { NOTIFICATION_FEATURE, NOTIFICATION_ROLE_PRESETS } from '@kwtech/module-notification';
-import { PAYROLL_ROLE_PRESETS, type PayrollRolePreset } from '@kwtech/module-payroll';
+import { PAYROLL_FEATURE, PAYROLL_ROLE_PRESETS, type PayrollRolePreset } from '@kwtech/module-payroll';
 import { FEATURE, LIMIT } from '@kwtech/module-permissions';
 import { registryFeatureKeys, type SystemRoleDefinition } from '@kwtech/module-permissions/server';
 import { PLATFORM_BILLING_ROLE_PRESETS, type PlatformBillingRolePreset } from '@kwtech/module-platform-billing';
@@ -377,6 +377,9 @@ const ORGANIZATION_ADMIN: SystemRoleDefinition = {
      * #283), so a workspace role must never carry it.
      */
     CRM_FEATURE.linkMembers,
+
+    // #289: your own payslips, from every workspace — as every member has (ORGANIZATION_USER).
+    PAYROLL_FEATURE.viewOwn,
   ],
   limits: {},
 };
@@ -405,7 +408,17 @@ const ORGANIZATION_USER: SystemRoleDefinition = {
    * That is what an ordinary member is: present, and able to find their way
    * around. No `account:*`, which are app level — see ORGANIZATION_ADMIN.
    */
-  features: [FEATURE.organizationRead, FEATURE.membersRead, FEATURE.workspacesRead, FEATURE.workspaceRead],
+  features: [
+    FEATURE.organizationRead,
+    FEATURE.membersRead,
+    FEATURE.workspacesRead,
+    FEATURE.workspaceRead,
+    /*
+     * #289: a member sees THEIR OWN payslips, from every workspace. The key
+     * opens the page; whose payslips is the service's (the caller's alone).
+     */
+    PAYROLL_FEATURE.viewOwn,
+  ],
   limits: {},
 };
 

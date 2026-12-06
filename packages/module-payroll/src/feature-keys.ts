@@ -23,6 +23,11 @@ export const PAYROLL_FEATURE = {
   finalize: 'payroll:finalize',
   /** Mark a finalized run paid, which records it in the books, and post a paid run the books missed (#288). */
   pay: 'payroll:pay',
+  /**
+   * See YOUR OWN payslips, from every workspace of the organization (#289).
+   * ⚠ ORGANIZATION level and in every plan: a person's payslips are theirs.
+   */
+  viewOwn: 'payroll:view_own',
 } as const;
 
 export type PayrollFeatureKey = (typeof PAYROLL_FEATURE)[keyof typeof PAYROLL_FEATURE];
@@ -115,6 +120,21 @@ export const PAYROLL_FEATURE_REGISTRY: readonly FeatureContribution[] = [
       'Mark a finalized run paid, which records its net pay in the books, and post a paid run the books missed.',
     tags: ['payroll'],
     bindings: [op('Mutation.payPayrollRun'), op('Mutation.postPayrollRunToBooks')],
+  },
+  {
+    key: PAYROLL_FEATURE.viewOwn,
+    module: 'payroll',
+    /*
+     * ⚠ ORGANIZATION LEVEL, unlike every other payroll key (#289, PLAN §13
+     * 2026-12-06): somebody paid in two branches has one page, and a member
+     * needs no workspace role to read what they were paid. WHOSE payslips is
+     * not a key: the service returns only those recorded for the caller.
+     */
+    level: 'organization',
+    label: 'See my payslips',
+    description: 'See and print your own payslips, from every workspace of the organization. Never anybody else’s.',
+    tags: ['payroll'],
+    bindings: [op('Query.myPayrollPayslips')],
   },
 ];
 

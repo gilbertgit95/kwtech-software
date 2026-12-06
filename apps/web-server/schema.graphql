@@ -1803,6 +1803,26 @@ input PayrollLineInput {
   label: String!
 }
 
+type PayrollMyPayslip {
+  finalizedAt: String
+  frequency: String!
+  paidAt: String
+  payDay: String!
+  payslip: PayrollPayslip!
+  periodFrom: String!
+  periodTo: String!
+  reopened: Int!
+  runId: String!
+  status: String!
+  workspaceId: String!
+  workspaceName: String
+}
+
+type PayrollMyPayslips {
+  items: [PayrollMyPayslip!]!
+  truncated: Boolean!
+}
+
 type PayrollOverview {
   crmUnavailable: Boolean!
   employeeLimit: Int
@@ -3222,6 +3242,7 @@ type Query {
   myOrganizationRoles(level: String, organizationId: String!): [PermissionRoleDetail!]!
   myOrganizationSubscriptions(organizationId: String!): [PermissionSubscription!]!
   myOrganizations: [UserOrganization!]!
+  myPayrollPayslips(organizationId: String!): PayrollMyPayslips!
   myPermissions(organizationId: String, workspaceId: String): PermissionContext
   myTaskSettings(organizationId: String!, workspaceId: String!): TaskSettings!
   myTasks(organizationId: String!, workspaceId: String!): [TaskCard!]!

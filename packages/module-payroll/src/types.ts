@@ -299,3 +299,30 @@ export interface PayrollSummaryView {
   byEmployee: PayrollSummaryEmployeeView[];
   byRun: PayrollSummaryRunView[];
 }
+
+/**
+ * One of MY payslips (#289): the payslip, the run it is on and the workspace
+ * that paid it — everything "My payslips" shows and prints, in one read.
+ */
+export interface PayrollMyPayslipView {
+  payslip: PayrollPayslipView;
+  runId: string;
+  workspaceId: string;
+  /** The workspace's name; null when the app could not say ("A workspace"). */
+  workspaceName: string | null;
+  frequency: PayrollFrequency;
+  /** `finalized` (not paid yet) or `paid`: drafts and voided runs are never shown. */
+  status: Extract<PayrollRunStatus, 'finalized' | 'paid'>;
+  periodFrom: PayrollDay;
+  periodTo: PayrollDay;
+  payDay: PayrollDay;
+  finalizedAt: string | null;
+  reopened: number;
+  paidAt: string | null;
+}
+
+export interface PayrollMyPayslipsView {
+  items: PayrollMyPayslipView[];
+  /** More than `PAYROLL_MY_PAYSLIPS_MAX`: the oldest are left off. */
+  truncated: boolean;
+}

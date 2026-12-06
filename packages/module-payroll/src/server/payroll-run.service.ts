@@ -56,11 +56,11 @@ import type {
   PayrollTransaction,
   PayrollWriteClient,
 } from './payroll.repository.js';
-import { PAYROLL_BOOKS_LEDGER, PAYROLL_PEOPLE, PAYROLL_PRISMA_WRITE } from './payroll.tokens.js';
+import { PAYROLL_BOOKS_LEDGER, PAYROLL_NOTIFIER, PAYROLL_PEOPLE, PAYROLL_PRISMA_WRITE } from './payroll.tokens.js';
 import { renderPayrollSettings } from './payroll.views.js';
 import { PayrollContactService } from './payroll-contact.service.js';
 import { PayrollTimeZoneService } from './payroll-time-zone.service.js';
-import type { PayrollBooksLedger, PayrollBooksOutcome, PayrollPeople } from './ports.js';
+import type { PayrollBooksLedger, PayrollBooksOutcome, PayrollNotifier, PayrollPeople } from './ports.js';
 
 /** The most lines one payslip may carry: it is read by a person. */
 export const PAYROLL_LINES_MAX = 40;
@@ -107,6 +107,8 @@ export class PayrollRunService {
     @Optional() @Inject(PAYROLL_PEOPLE) private readonly people?: PayrollPeople,
     /** Unbound: runs are paid with "Books not connected" — see `PAYROLL_BOOKS_LEDGER`. */
     @Optional() @Inject(PAYROLL_BOOKS_LEDGER) private readonly books?: PayrollBooksLedger,
+    /** Unbound: nobody is told their payslip is ready — see `PAYROLL_NOTIFIER`. */
+    @Optional() @Inject(PAYROLL_NOTIFIER) private readonly notifier?: PayrollNotifier,
   ) {}
 
   // ── starting a run ────────────────────────────────────────────────────────
@@ -771,6 +773,38 @@ export class PayrollRunService {
     });
     if (this.books) await this.post(scope, actorId, runId, now);
     await this.announce(scope, runId, actorId);
+    await this.tellPaid(scope, runId);
+  }
+
+  /**
+   * Tells each member recorded on a just-paid run that their payslip is
+   * ready (#289). AFTER the commit and the books, and ⚠ never failing the
+   * payment: the money moved whatever the inbox does.
+   */
+  private async tellPaid(scope: InScope, runId: string): Promise<void> {
+    if (!this.notifier) return;
+    try {
+      const run = await this.prisma.payrollRun.findFirst({ where: { ...scope, id: runId } });
+      if (run?.status !== 'paid') return;
+      const slips = await this.prisma.payrollPayslip.findMany({
+        where: { ...scope, runId: { in: [run.id] } },
+        orderBy: [{ id: 'asc' }],
+        take: PAYROLL_RUN_PEOPLE_MAX,
+      });
+      const recipientIds = [
+        ...new Set(slips.map((slip) => slip.memberUserId).filter((id): id is string => id !== null)),
+      ];
+      if (recipientIds.length === 0) return;
+      await this.notifier.payslipsPaid({
+        ...scope,
+        runId: run.id,
+        recipientIds,
+        periodFrom: payrollDayFromDate(run.periodFrom),
+        periodTo: payrollDayFromDate(run.periodTo),
+      });
+    } catch (error) {
+      this.logger.warn(`Could not tell people their payslips are ready (run ${runId}): ${String(error)}`);
+    }
   }
 
   /** Records a paid run the books did not get — refused then, unreachable, or connected since. */

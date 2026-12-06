@@ -4,11 +4,12 @@ import { CREDENTIAL_SURFACE_METADATA, PUBLIC_SURFACE_METADATA, REQUIRED_SCOPE_ME
 import { PAYROLL_FEATURE, PAYROLL_FEATURE_REGISTRY } from '../src/feature-keys.js';
 import { PAYROLL_OPERATIONS } from '../src/operations.js';
 import { PayrollResolver } from '../src/server/graphql/payroll.resolver.js';
+import { PayrollMineResolver } from '../src/server/graphql/payroll-mine.resolver.js';
 
 /**
  * ⚠ THE §12.13 TRAP, TURNED INTO A RED BUILD — the books' suite, for payroll.
  *
- * Every `payroll:*` key is workspace level. A resolver with no declared scope
+ * Every `payroll:*` key but `payroll:view_own` (#289) is workspace level. A resolver with no declared scope
  * resolves at app level, where no workspace key participates, and every key
  * grants nothing — with no error. And there is no `@RequireFeature` here, so a
  * missing BINDING is an unguarded operation: everybody's pay, readable by
@@ -16,7 +17,9 @@ import { PayrollResolver } from '../src/server/graphql/payroll.resolver.js';
  */
 
 const GRAPHQL_DIR = join(__dirname, '..', 'src', 'server', 'graphql');
-const RESOLVERS = [PayrollResolver];
+const RESOLVERS = [PayrollResolver, PayrollMineResolver];
+/** The workspace-level resolvers; `PayrollMineResolver` is the one organization-level class. */
+const WORKSPACE_RESOLVERS = [PayrollResolver];
 
 /** Every operation any resolver file publishes, read from the source. */
 function publishedOperations(): string[] {
@@ -53,12 +56,19 @@ describe('the payroll resolver', () => {
     expect(files.length).toBe(RESOLVERS.length);
   });
 
-  it.each(RESOLVERS.map((resolver) => [resolver.name, resolver] as const))(
+  it.each(WORKSPACE_RESOLVERS.map((resolver) => [resolver.name, resolver] as const))(
     '⚠ %s declares WORKSPACE scope on the class, so no operation can forget it',
     (_name, resolver) => {
       expect(Reflect.getMetadata(REQUIRED_SCOPE_METADATA, resolver)).toEqual({ level: 'workspace' });
     },
   );
+
+  it('⚠ "My payslips" declares ORGANIZATION scope, and is bound to view_own alone', () => {
+    expect(Reflect.getMetadata(REQUIRED_SCOPE_METADATA, PayrollMineResolver)).toEqual({ level: 'organization' });
+    expect(BOUND.get('Query.myPayrollPayslips')).toBe(PAYROLL_FEATURE.viewOwn);
+    const ownKeyOps = [...BOUND].filter(([, key]) => key === PAYROLL_FEATURE.viewOwn).map(([op]) => op);
+    expect(ownKeyOps).toEqual(['Query.myPayrollPayslips']);
+  });
 
   it('mark nothing public, and nothing a credential surface', () => {
     for (const resolver of RESOLVERS) {

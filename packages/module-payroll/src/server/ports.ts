@@ -67,3 +67,24 @@ export interface PayrollBooksLedger {
   /** The first day the books take an expense on; null: any day. */
   firstOpenDay(scope: { organizationId: string; workspaceId: string }): Promise<string | null>;
 }
+
+/** Workspace names, for "My payslips" across the organization (#289). An id it does not know is left out. */
+export interface PayrollWorkspaceDirectory {
+  namesOf(organizationId: string, workspaceIds: readonly string[]): Promise<ReadonlyMap<string, string>>;
+}
+
+/** A run was paid: its payslips are ready for the members they were recorded for (#289). */
+export interface PayrollPayslipsPaidNotice {
+  organizationId: string;
+  workspaceId: string;
+  runId: string;
+  /** The members recorded on the run's payslips, each once. Never empty. */
+  recipientIds: readonly string[];
+  periodFrom: string;
+  periodTo: string;
+}
+
+/** Telling people about payroll events, in payroll's words. The app speaks them as notifications. */
+export interface PayrollNotifier {
+  payslipsPaid(notice: PayrollPayslipsPaidNotice): Promise<void>;
+}

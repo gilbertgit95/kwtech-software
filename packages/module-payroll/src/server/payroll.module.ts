@@ -1,5 +1,6 @@
 import { type DynamicModule, Module, type Provider } from '@nestjs/common';
 import { PayrollResolver } from './graphql/payroll.resolver.js';
+import { PayrollMineResolver } from './graphql/payroll-mine.resolver.js';
 import { PayrollEventPublisher } from './payroll.events.js';
 import type { PayrollModuleOptions } from './payroll.options.js';
 import { PayrollService } from './payroll.service.js';
@@ -8,13 +9,16 @@ import {
   PAYROLL_CONTACT_DIRECTORY,
   PAYROLL_LIMIT_CHECKER,
   PAYROLL_MEMBER_DIRECTORY,
+  PAYROLL_NOTIFIER,
   PAYROLL_OPTIONS,
   PAYROLL_PEOPLE,
   PAYROLL_PUBSUB,
+  PAYROLL_WORKSPACE_DIRECTORY,
   PAYROLL_WORKSPACE_TIME_ZONE,
 } from './payroll.tokens.js';
 import { PayrollContactService } from './payroll-contact.service.js';
 import { PayrollEmployeeService } from './payroll-employee.service.js';
+import { PayrollMineService } from './payroll-mine.service.js';
 import { PayrollRunService } from './payroll-run.service.js';
 import { PayrollTimeZoneService } from './payroll-time-zone.service.js';
 
@@ -25,6 +29,7 @@ const SERVICES = [
   PayrollService,
   PayrollEmployeeService,
   PayrollRunService,
+  PayrollMineService,
 ] as const;
 
 /**
@@ -49,13 +54,15 @@ export class PayrollModule {
       [options.workspaceTimeZoneProvider, PAYROLL_WORKSPACE_TIME_ZONE],
       [options.limitCheckerProvider, PAYROLL_LIMIT_CHECKER],
       [options.booksLedgerProvider, PAYROLL_BOOKS_LEDGER],
+      [options.workspaceDirectoryProvider, PAYROLL_WORKSPACE_DIRECTORY],
+      [options.notifierProvider, PAYROLL_NOTIFIER],
       [options.pubsubProvider, PAYROLL_PUBSUB],
     ];
     for (const [provider, token] of optional) {
       providers.push(provider ? (provider as Provider) : { provide: token, useValue: undefined });
     }
 
-    if (options.expose?.graphql ?? true) providers.push(PayrollResolver);
+    if (options.expose?.graphql ?? true) providers.push(PayrollResolver, PayrollMineResolver);
 
     return {
       module: PayrollModule,
