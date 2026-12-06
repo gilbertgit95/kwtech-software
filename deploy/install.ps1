@@ -21,6 +21,13 @@
   The images from a USB stick (kwtech-images-<version>.tar) for a shop with
   poor internet.
 
+.PARAMETER Network
+  How phones reach WSL (#285): auto (default), mirrored or forwarded. See
+  windows\prepare-windows.ps1.
+
+.PARAMETER AcceptUnsupported
+  On Windows 10: continue without asking about its end of support.
+
 .PARAMETER WhatIf
   Reports what preparing Windows would change, and stops there.
 
@@ -31,7 +38,10 @@
 param(
   [string]$FromImages = '',
   [string]$Distro = 'Ubuntu',
-  [switch]$Resume
+  [switch]$Resume,
+  [ValidateSet('auto', 'mirrored', 'forwarded')]
+  [string]$Network = 'auto',
+  [switch]$AcceptUnsupported
 )
 
 $ErrorActionPreference = 'Stop'
@@ -39,6 +49,7 @@ $DryRun = [bool]$WhatIfPreference
 $WhatIfPreference = $false
 $env:WSL_UTF8 = '1'
 . (Join-Path $PSScriptRoot 'windows\lib\wsl.ps1')
+. (Join-Path $PSScriptRoot 'windows\lib\network.ps1')
 
 $InstallDir = '/opt/kwtech'
 
@@ -54,7 +65,9 @@ Write-Host 'kwtech: installing on this PC' -ForegroundColor White
 # --- 1. Windows -------------------------------------------------------------
 $prepare = Join-Path $PSScriptRoot 'windows\prepare-windows.ps1'
 if (-not (Test-Path $prepare)) { Stop-With "This bundle has no windows\prepare-windows.ps1 beside install.ps1 ($PSScriptRoot)." }
-$prepareArgs = @{ Distro = $Distro; ThenRun = $PSCommandPath }
+$prepareArgs = @{ Distro = $Distro; ThenRun = $PSCommandPath; Network = $Network }
+if ($Resume) { $prepareArgs.Resume = $true }
+if ($AcceptUnsupported) { $prepareArgs.AcceptUnsupported = $true }
 if ($DryRun) { $prepareArgs.WhatIf = $true }
 & $prepare @prepareArgs
 if ($LASTEXITCODE -eq 3010) { exit 0 }   # a restart is pending; we continue after it
@@ -79,6 +92,16 @@ if (-not $bundle) { Stop-With "WSL cannot see this folder ($PSScriptRoot). Copy 
 $bundle = $bundle.Trim()
 
 $arguments = @('-d', $Distro, '-u', 'root', '--cd', $bundle, '--exec', 'bash', './install.sh', '--dir', $InstallDir)
+<#
+  The mode prepare-windows.ps1 settled on (#285). In forwarded mode WSL sees
+  only its private address, so Windows' own is offered as the shop's address,
+  and install.sh counts sign-in attempts per account too.
+#>
+$modeFile = Join-Path $env:ProgramData 'kwtech\network-mode.txt'
+$mode = if (Test-Path $modeFile) { (Get-Content $modeFile -Raw).Trim() } else { 'mirrored' }
+$arguments += @('--network', $(if ($mode -eq 'forwarded') { 'forwarded' } else { 'direct' }))
+$shopAddress = Get-KwtechShopAddress
+if ($shopAddress) { $arguments += @('--suggest-address', $shopAddress) }
 if ($FromImages) {
   $images = (Invoke-InDistro "wslpath -a '$($FromImages -replace "'", "'\''")'")
   if (-not $images) { Stop-With "WSL cannot see $FromImages." }
@@ -121,7 +144,11 @@ $address = ((Invoke-Wsl @('-d', $Distro, '-u', 'root', '--exec', "$InstallDir/kw
 $adapter = Get-NetIPAddress -IPAddress $address -ErrorAction SilentlyContinue | Get-NetAdapter -ErrorAction SilentlyContinue
 Write-Host ''
 Write-Host 'Done.' -ForegroundColor Green
-Write-Host "  On this PC:           https://localhost   (not ${address}: Windows does not route its own address into WSL)"
+if ($mode -eq 'forwarded') {
+  Write-Host "  On this PC:           https://localhost"
+} else {
+  Write-Host "  On this PC:           https://localhost   (not ${address}: Windows does not route its own address into WSL)"
+}
 Write-Host "  Phones and other PCs: https://$address"
 if ($adapter) {
   Write-Host ''

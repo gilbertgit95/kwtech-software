@@ -137,7 +137,7 @@ Have these ready. Then nothing stops halfway.
 | **`.caddy/` from the old server**, only if this computer **replaces** one | The certificate authority the shop's phones already trust (section 3). Without it, every device must be registered again. Copy the whole folder from the old server's repository root, e.g. `tar czf caddy.tgz .caddy` there, then `tar xzf caddy.tgz` in this repository's root, inside WSL. ⚠ It holds a private key: a USB stick or `scp`, never chat or email, and delete `caddy.tgz` afterwards. Moving the profile and the database too: section 8 |
 | **The passwords** | `sudo` on Linux/WSL (steps 3 and 4). On Windows, an **administrator** account for PowerShell *Run as Administrator* (step 1). The **router's admin page** (step 2) |
 | **Internet** on this computer | Step 3 downloads Caddy |
-| **Windows with WSL only:** Windows 11 and a current WSL | Mirrored networking needs both. `wsl --version` in PowerShell; `wsl --update` if it is old |
+| **Windows with WSL only:** Windows 11 and a current WSL | Mirrored networking needs both. `wsl --version` in PowerShell; `wsl --update` if it is old. Windows 10 22H2 and Windows Server: the Docker installer's *forwarded* mode instead (`deploy/windows/README.md`, #285) |
 | **Ports 80 and 443 free** | Caddy needs both. Something else using them (IIS, another web server, Skype) stops it. Windows: `netstat -ano \| findstr /C:":80 " /C:":443 "` in PowerShell (the space after each port keeps out `:8080` and `:8081`) should show nothing *LISTENING* before the setup |
 | **A phone on the shop's Wi-Fi** | To check it at the end (step 6, section 5) |
 

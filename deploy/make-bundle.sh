@@ -10,7 +10,7 @@
 #   docker/   compose.yml  compose.mac.yml  Caddyfile.docker  README.md  .env.example (version filled in)
 #   mac/      prepare-mac.sh
 #   linux/    prepare-linux.sh
-#   windows/  prepare-windows.ps1  install-print-agent.ps1  lib/  README.md
+#   windows/  prepare-windows.ps1  install-print-agent.ps1  forward-ports.ps1  lib/  README.md
 set -euo pipefail
 
 VERSION=${1:?Say the version: make-bundle.sh <version> <out-dir>}

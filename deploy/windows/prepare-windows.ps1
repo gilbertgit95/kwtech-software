@@ -1,11 +1,13 @@
 <#
 .SYNOPSIS
-  Prepares a Windows 11 PC to serve kwtech on the shop's network (#211, #133 P0b).
+  Prepares a Windows PC to serve kwtech on the shop's network (#211, #133 P0b, #285).
 
 .DESCRIPTION
   Does, in order, what docs/HTTPS.md section 4 step 1 does by hand, and what
   a Docker install needs before it: checks the PC, installs WSL with Ubuntu and Docker Engine inside it, shares
-  the network with WSL (mirrored networking), marks the shop's network
+  the network with WSL (mirrored networking on Windows 11 22H2 or newer;
+  on Windows 10 22H2, Windows 11 21H2 and Windows Server, Windows forwards
+  ports 80 and 443 to WSL instead, kept up to date by a task), marks the shop's network
   Private, opens ports 80 and 443 in BOTH firewalls, keeps WSL running (at
   boot, at sign-in and every 5 minutes), turns off Fast Startup, and keeps
   the PC from sleeping.
@@ -25,6 +27,14 @@
   Reports what it would change, and changes nothing. Runs without
   Administrator too, reading only.
 
+.PARAMETER Network
+  How phones reach WSL (#285): auto (default: mirrored where Windows has it,
+  otherwise forwarded), mirrored or forwarded. Forwarded on a PC that could
+  mirror is for testing; mirrored on Windows Server 2025 is for trying it.
+
+.PARAMETER AcceptUnsupported
+  On Windows 10: continue without asking about its end of support.
+
 .PARAMETER Resume
   Used by the task it registers to continue after a restart. Not needed by hand.
 
@@ -42,12 +52,16 @@
 param(
   [string]$Distro = 'Ubuntu',
   [switch]$Resume,
-  [string]$ThenRun = ''
+  [string]$ThenRun = '',
+  [ValidateSet('auto', 'mirrored', 'forwarded')]
+  [string]$Network = 'auto',
+  [switch]$AcceptUnsupported
 )
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'lib\wslconfig.ps1')
 . (Join-Path $PSScriptRoot 'lib\wsl.ps1')
+. (Join-Path $PSScriptRoot 'lib\network.ps1')
 # Our own dry-run flag. PowerShell's -WhatIf would also reach every cmdlet it
 # loads ("What if: Set Alias gcim..." on module import), burying the report.
 $DryRun = [bool]$WhatIfPreference
@@ -64,8 +78,12 @@ $HyperVRuleId = 'kwtech-https'
 $Ports = @(80, 443)
 $BootTaskName = 'kwtech WSL at startup'
 $ResumeTaskName = 'kwtech prepare (continue)'
-# Windows 11 22H2: mirrored networking and the Hyper-V firewall need it.
-$MinimumBuild = 22621
+# Forwarded mode (#285): the task that keeps Windows' forwards pointed at WSL,
+# and where its script lives (outside the bundle, which may be deleted).
+$ForwardTaskName = 'kwtech forward ports'
+$KwtechData = Join-Path $env:ProgramData 'kwtech'
+# What install.ps1 reads to tell install.sh which mode this PC is in.
+$ModeFile = Join-Path $KwtechData 'network-mode.txt'
 
 $script:Changed = New-Object System.Collections.Generic.List[string]
 $script:Planned = New-Object System.Collections.Generic.List[string]
@@ -117,12 +135,31 @@ if ($isAdmin) {
 }
 
 $build = [Environment]::OSVersion.Version.Build
-$caption = (Get-CimInstance Win32_OperatingSystem).Caption
-if ($build -lt $MinimumBuild) {
-  Stop-With "$caption (build $build). Windows 11 version 22H2 or newer is needed: update Windows (Settings, Windows Update). Windows 10 cannot be the server."
-}
+$os = Get-CimInstance Win32_OperatingSystem
+$caption = $os.Caption
+$decision = Get-KwtechNetworkMode $build ([int]$os.ProductType) $Network
+if (-not $decision.Mode) { Stop-With "$caption (build $build). $($decision.Reason)" }
 if (-not [Environment]::Is64BitOperatingSystem) { Stop-With 'A 64-bit Windows is needed.' }
+$Mode = $decision.Mode
 Say-Ok "$caption, build $build"
+if ($Mode -eq 'mirrored') {
+  Say-Ok "Network: mirrored, phones reach WSL directly ($($decision.Reason))"
+} else {
+  Say-Ok "Network: forwarded, Windows passes ports 80 and 443 to WSL ($($decision.Reason))"
+}
+<#
+  Windows 10 had its last security update on 2025-10-14 (#285). It works,
+  but a server holding the shop's sales and people should not stay on it:
+  said plainly, and asked once (not again after the restart).
+#>
+if ($decision.Windows10) {
+  Say-Warn 'Windows 10 no longer gets security updates from Microsoft (since 14 October 2025).'
+  Say-Warn 'kwtech runs on it, but plan to move this PC to Windows 11, or the app to a newer PC.'
+  if (-not ($DryRun -or $Resume -or $AcceptUnsupported)) {
+    $answer = Read-Host '  Continue on Windows 10? (y/N)'
+    if ($answer -notmatch '^(y|yes)$') { Stop-With 'Stopped: nothing was changed. Run this again on Windows 11, or answer y.' }
+  }
+}
 
 $hypervisor = (Get-CimInstance Win32_ComputerSystem).HypervisorPresent
 $firmware = (Get-CimInstance Win32_Processor | Select-Object -First 1).VirtualizationFirmwareEnabled
@@ -158,7 +195,7 @@ if ($LASTEXITCODE -ne 0) {
   }
   if (-not $DryRun) {
     $next = if ($ThenRun) { $ThenRun } else { $PSCommandPath }
-    $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$next`" -Distro `"$Distro`" -Resume"
+    $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$next`" -Distro `"$Distro`" -Network $Network -Resume"
     $trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
     Register-ScheduledTask -TaskName $ResumeTaskName -Action $action -Trigger $trigger -RunLevel Highest -User "$env:USERDOMAIN\$env:USERNAME" -Force | Out-Null
     Write-Host ''
@@ -226,12 +263,15 @@ systemctl enable --now docker 2>/dev/null || service docker start
 Write-Host ''
 Write-Host 'Network'
 $wslConfigPath = Join-Path $env:USERPROFILE '.wslconfig'
-$wanted = [ordered]@{ networkingMode = 'mirrored'; vmIdleTimeout = '-1' }
+# Forwarded mode keeps WSL's own network (NAT): a PC moved back from mirrored is set back too.
+$networkingMode = if ($Mode -eq 'mirrored') { 'mirrored' } else { 'NAT' }
+$wanted = [ordered]@{ networkingMode = $networkingMode; vmIdleTimeout = '-1' }
 $lines = if (Test-Path $wslConfigPath) { @(Get-Content $wslConfigPath) } else { @() }
 
 $missing = @($wanted.Keys | Where-Object { (Get-WslConfigValue $lines $_) -ne $wanted[$_] })
 if ($missing.Count -eq 0) {
-  Say-Ok 'WSL shares the PC''s network (mirrored), and stays running with no window open'
+  if ($Mode -eq 'mirrored') { Say-Ok 'WSL shares the PC''s network (mirrored), and stays running with no window open' }
+  else { Say-Ok 'WSL keeps its own network (NAT, for forwarding), and stays running with no window open' }
 } else {
   Invoke-Change ("Set " + ($missing -join ', ') + " in $wslConfigPath") {
     $out = Set-WslConfigValues $lines $wanted
@@ -261,9 +301,13 @@ if (Get-NetFirewallRule -DisplayName $RuleName -ErrorAction SilentlyContinue) {
 }
 
 # The Hyper-V firewall in front of WSL: blocks everything coming in by default.
+# Windows 10 and Windows 11 21H2 have none: nothing to open there.
 $hyperVRule = $null
+$hasHyperVFirewall = [bool](Get-Command Get-NetFirewallHyperVRule -ErrorAction SilentlyContinue)
 try { $hyperVRule = Get-NetFirewallHyperVRule -DisplayName $RuleName -ErrorAction SilentlyContinue } catch { $hyperVRule = $null }
-if ($hyperVRule) {
+if (-not $hasHyperVFirewall) {
+  Say-Ok 'No Hyper-V firewall on this Windows: nothing to open there'
+} elseif ($hyperVRule) {
   Say-Ok "The Hyper-V firewall in front of WSL lets 80 and 443 in ('$RuleName')"
 } elseif (-not $isAdmin) {
   Say-Warn 'The Hyper-V firewall rule can only be read as Administrator: checked on the real run.'
@@ -271,6 +315,78 @@ if ($hyperVRule) {
 } else {
   Invoke-Change "Open ports 80 and 443 in the Hyper-V firewall in front of WSL ('$RuleName')" {
     New-NetFirewallHyperVRule -Name $HyperVRuleId -DisplayName $RuleName -Direction Inbound -Action Allow -Protocol TCP -LocalPorts $Ports -VMCreatorId $WslVmCreatorId | Out-Null
+  }
+}
+
+# --- 4b. Forwarding (forwarded mode, #285) ---------------------------------
+<#
+  Phones reach this PC's address; Windows passes 80 and 443 on to WSL's
+  private address (netsh portproxy, carried by the IP Helper service). WSL's
+  address changes at every start, so a task rewrites the forward at startup,
+  at sign-in and every 5 minutes (changing nothing when it is right).
+  On a PC in mirrored mode, a forward left from before (a Windows 11 updated
+  to 22H2) is taken away: it would sit in front of the mirrored ports.
+#>
+$installedForward = Join-Path $KwtechData 'forward-ports.ps1'
+$forwardTask = Get-ScheduledTask -TaskName $ForwardTaskName -ErrorAction SilentlyContinue
+if ($Mode -eq 'forwarded') {
+  $helper = Get-Service -Name iphlpsvc -ErrorAction SilentlyContinue
+  if (-not $helper) {
+    Stop-With 'The IP Helper service (iphlpsvc) is missing, and forwarding needs it. Turn it on in Services, or repair Windows, then run this again.'
+  } elseif ($helper.StartType -eq 'Automatic' -and $helper.Status -eq 'Running') {
+    Say-Ok 'The IP Helper service (it carries the forwards) runs, and starts with Windows'
+  } else {
+    Invoke-Change 'Start the IP Helper service, and with Windows (it carries the forwards)' {
+      Set-Service -Name iphlpsvc -StartupType Automatic
+      Start-Service -Name iphlpsvc
+    }
+  }
+
+  # The script and its library, copied out of the bundle: the task outlives the bundle folder.
+  $sources = @((Join-Path $PSScriptRoot 'forward-ports.ps1'), (Join-Path $PSScriptRoot 'lib\network.ps1'))
+  $targets = @($installedForward, (Join-Path $KwtechData 'lib\network.ps1'))
+  $stale = $false
+  for ($i = 0; $i -lt $sources.Count; $i += 1) {
+    if (-not (Test-Path $targets[$i])) { $stale = $true; continue }
+    if ((Get-FileHash $sources[$i]).Hash -ne (Get-FileHash $targets[$i]).Hash) { $stale = $true }
+  }
+  if (-not $stale) {
+    Say-Ok "The forwarding script is in $KwtechData"
+  } else {
+    Invoke-Change "Copy the forwarding script to $KwtechData" {
+      New-Item -ItemType Directory -Force -Path (Join-Path $KwtechData 'lib') | Out-Null
+      for ($i = 0; $i -lt $sources.Count; $i += 1) { Copy-Item -Path $sources[$i] -Destination $targets[$i] -Force }
+    }
+  }
+
+  $forwardTriggers = if ($forwardTask) { @($forwardTask.Triggers) } else { @() }
+  $forwardTaskCurrent = $forwardTask -and
+    @($forwardTriggers | Where-Object { $_.CimClass.CimClassName -eq 'MSFT_TaskBootTrigger' }).Count -gt 0 -and
+    @($forwardTriggers | Where-Object { $_.Repetition.Interval -eq 'PT5M' }).Count -gt 0
+  if ($forwardTaskCurrent) {
+    Say-Ok "The forwards follow WSL's address: at startup, at sign-in and every 5 minutes ('$ForwardTaskName')"
+  } else {
+    Invoke-Change "Add the task '$ForwardTaskName': point ports 80 and 443 at WSL at startup, at sign-in and every 5 minutes" {
+      # As THIS user (a distro is per user, and wsl.exe must find it), elevated
+      # for netsh, without a stored password (S4U): as the WSL task.
+      $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$installedForward`" -Distro $Distro"
+      $startup = New-ScheduledTaskTrigger -AtStartup
+      # WSL is still starting at boot; the 5-minute run catches it if this one is early.
+      $startup.Delay = 'PT1M'
+      $triggers = @(
+        $startup,
+        (New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"),
+        (New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Minutes 5))
+      )
+      $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType S4U -RunLevel Highest
+      $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 2) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -MultipleInstances IgnoreNew
+      Register-ScheduledTask -TaskName $ForwardTaskName -Action $action -Trigger $triggers -Principal $principal -Settings $settings -Force | Out-Null
+    }
+  }
+} elseif ($forwardTask) {
+  Invoke-Change "Remove the forwarding left from before (task '$ForwardTaskName', and ports 80 and 443 in netsh): this PC now mirrors" {
+    Unregister-ScheduledTask -TaskName $ForwardTaskName -Confirm:$false
+    foreach ($port in $Ports) { & netsh.exe interface portproxy delete v4tov4 "listenport=$port" 'listenaddress=0.0.0.0' 2>$null | Out-Null }
   }
 }
 
@@ -356,6 +472,28 @@ if ($DryRun -and -not $bootTask) {
   }
 }
 
+# The forward points at WSL now, not at the task's next run: the install
+# right after this checks phones can reach the app.
+if ($Mode -eq 'forwarded') {
+  if ($DryRun) {
+    $script:Planned.Add('Point ports 80 and 443 at WSL''s address now')
+  } else {
+    # WSL was just (re)started by the task: give it a moment to get its address.
+    for ($try = 0; $try -lt 10; $try += 1) {
+      & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installedForward -Distro $Distro | Out-Null
+      $shown = @(ConvertFrom-PortProxyShow (& netsh.exe interface portproxy show v4tov4) | Where-Object { $_.ListenPort -eq 443 })
+      if ($shown.Count -gt 0) { break }
+      Start-Sleep -Seconds 3
+    }
+    if ($shown.Count -gt 0) { Say-Ok "Ports 80 and 443 forward to WSL at $($shown[0].ConnectAddress)" }
+    else { Say-Warn "The forward is not in place yet (WSL had no address). The task '$ForwardTaskName' sets it within 5 minutes." }
+  }
+}
+if (-not $DryRun) {
+  New-Item -ItemType Directory -Force -Path $KwtechData | Out-Null
+  Set-Content -Path $ModeFile -Value $Mode -Encoding ASCII
+}
+
 Write-Host ''
 if ($DryRun) {
   if ($script:Planned.Count -eq 0) {
@@ -371,8 +509,9 @@ if ($DryRun) {
   foreach ($item in $script:Changed) { Write-Host "  - $item" }
 }
 
-# The address phones will use, and the one step a script cannot do.
-$address = Invoke-InDistro "hostname -I | awk '{print `$1}'"
+# The address phones will use, and the one step a script cannot do. Windows'
+# own (in forwarded mode WSL only knows its private one).
+$address = Get-KwtechShopAddress
 if ($address) {
   Write-Host ''
   Write-Host "This PC's address on the shop's network: $address"

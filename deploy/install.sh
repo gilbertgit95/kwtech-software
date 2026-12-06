@@ -13,6 +13,11 @@
 #   --images PREFIX       where images come from (default: the project's public registry)
 #   --http-port N --https-port N   ports to publish (default 80 and 443)
 #   --no-pull             use images already on this computer
+#   --network MODE        direct (phones reach this computer's Docker) or forwarded
+#                         (a Windows server forwarding ports to WSL, #285: every phone
+#                         arrives from one address, so sign-in limits count per account)
+#   --suggest-address IP  the address to offer instead of detecting one (install.ps1:
+#                         in forwarded mode WSL only sees its own private address)
 #
 # Safe to run again: a setting already in .env is kept (never a new secret),
 # first setup runs only on an install without an organization, and the shop's
@@ -32,6 +37,8 @@ HTTP_PORT=''
 HTTPS_PORT=''
 FROM_IMAGES=''
 PULL=1
+NETWORK=''
+SUGGEST_ADDRESS=''
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -43,6 +50,8 @@ while [ $# -gt 0 ]; do
     --https-port) HTTPS_PORT=$2; shift 2 ;;
     --from-images) FROM_IMAGES=$2; shift 2 ;;
     --no-pull) PULL=0; shift ;;
+    --network) NETWORK=$2; shift 2 ;;
+    --suggest-address) SUGGEST_ADDRESS=$2; shift 2 ;;
     -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
     *) echo "Unknown option: $1 (see --help)" >&2; exit 2 ;;
   esac
@@ -141,6 +150,25 @@ chmod 600 "$ENV_FILE"
 [ -n "$HTTPS_PORT" ] && env_set KWTECH_HTTPS_PORT "$HTTPS_PORT"
 ok "version $(env_get KWTECH_VERSION)"
 
+# How phones reach the app (#285). Only when told: a Linux or Mac install
+# never passes it, and its .env stays as it was.
+case "$NETWORK" in
+  '') ;;
+  direct)
+    env_set KWTECH_NETWORK direct
+    env_set KWTECH_CREDENTIAL_SCOPE ''
+    ok 'network: direct (each phone is counted on its own)'
+    ;;
+  forwarded)
+    env_set KWTECH_NETWORK forwarded
+    # Windows' forward hides every phone behind one address: count sign-in
+    # attempts per account as well, or one person's typos hold everybody.
+    env_set KWTECH_CREDENTIAL_SCOPE address_and_account
+    ok 'network: forwarded by Windows (sign-in limits count per account too)'
+    ;;
+  *) stop "Unknown --network '$NETWORK': direct or forwarded." ;;
+esac
+
 # The address phones will use: the first one that is not Docker's own bridge.
 detect_address() {
   if [ "$OS" = Darwin ]; then
@@ -155,7 +183,7 @@ detect_address() {
 if [ -n "$ADDRESS" ]; then
   env_set KWTECH_HTTPS_HOST "$ADDRESS"
 elif [ -z "$(env_get KWTECH_HTTPS_HOST)" ]; then
-  found=$(detect_address || true)
+  if [ -n "$SUGGEST_ADDRESS" ]; then found=$SUGGEST_ADDRESS; else found=$(detect_address || true); fi
   if interactive; then
     read -r -p "  This computer's address on the shop's network [${found:-none found}]: " answer
     found=${answer:-$found}

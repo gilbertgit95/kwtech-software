@@ -645,6 +645,14 @@ Decisions 1, 2, 3 and 5 gate the next step.
 
 ## 13. Decision log
 
+- **2026-12-06** — **Windows 10 22H2, Windows 11 21H2 and Windows Server can be the server, in "forwarded" mode (#285).** Cause: the installer refused anything older than Windows 11 22H2, because the app reaches phones through WSL's mirrored networking, and many shops' spare PC runs Windows 10.
+  - **Two modes, picked by the installer** (`deploy/windows/lib/network.ps1`): **mirrored** where Windows has it (11 22H2+, unchanged); **forwarded** elsewhere: WSL keeps NAT, Windows forwards 80 and 443 to WSL with `netsh interface portproxy` (the IP Helper service), and a task, `kwtech forward ports`, rewrites the forward at startup, at sign-in and every 5 minutes, because WSL's address changes at every start. It changes nothing when the forward is right. `-Network` overrides the choice.
+  - **Windows Server defaults to forwarded**, Server 2025 included, until mirrored is proven there (`-Network mirrored` to try it).
+  - **Windows 10 is allowed with a warning and a question**: security updates ended on 2025-10-14. Refusing it would only send shops to an unprepared setup; saying so plainly is the honest part.
+  - **Sign-in limits count per account in forwarded mode** (`KWTECH_CREDENTIAL_SCOPE=address_and_account`, written by `install.sh --network forwarded`): behind the forward every phone arrives from one address (#296).
+  - **`kwtech status`** names the mode and, when forwarded, whether Windows' forward points at WSL's address now.
+  - **A PC that moves to mirrored** (updated to 22H2) loses its forward and task on the next run, so nothing old sits in front of the mirrored ports.
+  - **Not done:** a real run on Windows 10, Windows Server and with a restart; the operator does that (#285). Session lists show the PC's address in forwarded mode.
 - **2026-12-06** — **A Linux PC can be the shop's server: Ubuntu 22.04 / 24.04 / 26.04 and Debian 12 / 13 (#285).** Cause: many shops have a spare PC that could run Linux, and `install.sh` already ran there, but nothing prepared one or said how.
   - **`deploy/linux/prepare-linux.sh`**, the counterpart of `prepare-windows.ps1` and `prepare-mac.sh`: checks the system, 64-bit, 8 GB of memory (20 GB of disk is a warning, not a stop) and free ports; installs Docker Engine and the compose plugin from DOCKER's apt repository (the distributions' own are older); enables Docker at boot; masks sleep; opens 80 and 443 in `ufw` or `firewalld` when one is on. Then the same `install.sh`, unchanged.
   - **Only those five releases** (the LTS ones Docker supports), named in the refusal: they are what the script and the CI prove. Another Linux is told what to install by hand.
