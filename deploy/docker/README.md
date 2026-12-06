@@ -86,6 +86,13 @@ authority is made on Caddy's first certificate, after it starts).
   database, so its plan holds only as far as the shop is trusted: local
   installs are for trusted shops, with no check-in to a server of ours
   (#133, open decision 1, settled 2026-11-21).
+- **The API trusts one proxy hop (`TRUST_PROXY=1`, #285)**, so its limits
+  count per device instead of one allowance for the whole shop (PLAN
+  §12.69). Safe here and only here: Caddy replaces any `X-Forwarded-For` a
+  client sends, the web app passes Caddy's on untouched, and nothing but Caddy
+  is reachable from outside. A Windows server in forwarded mode, where every
+  phone arrives from the PC itself, sets `KWTECH_CREDENTIAL_SCOPE=address_and_account`
+  so one person's wrong passwords hold only them.
 - **`prisma` is a runtime dependency of the API**, not a dev one: applying
   migrations (`db:deploy`, the image's `serve`) is a deployment command.
 

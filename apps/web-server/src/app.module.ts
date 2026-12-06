@@ -1510,6 +1510,12 @@ const ROUTE_PREFIXES = serverRoutePrefixes(SERVER_MODULES) as Parameters<typeof 
        * list; see ./auth/credential-throttler.guard.ts.
        */
       { name: 'credential', ttl: 60_000, limit: env.THROTTLE_CREDENTIAL_LIMIT },
+      /*
+       * #285: the per-ADDRESS ceiling on guessing when the credential bucket
+       * counts per account too (THROTTLE_CREDENTIAL_SCOPE=address_and_account).
+       * Skipped by the guard in the default `address` scope.
+       */
+      { name: 'credential_shared', ttl: 60_000, limit: env.THROTTLE_CREDENTIAL_SHARED_LIMIT },
     ]),
 
     /*
