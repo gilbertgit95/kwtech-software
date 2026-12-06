@@ -14,6 +14,7 @@ import { JOBS_OPERATIONS } from '@kwtech/module-jobs';
 import { LOCAL_NETWORK_OPERATIONS } from '@kwtech/module-local-network';
 import { NOTE_OPERATIONS } from '@kwtech/module-note';
 import { NOTIFICATION_OPERATIONS } from '@kwtech/module-notification';
+import { PAYROLL_OPERATIONS } from '@kwtech/module-payroll';
 import { PERMISSIONS_OPERATIONS } from '@kwtech/module-permissions';
 import { PLATFORM_BILLING_OPERATIONS } from '@kwtech/module-platform-billing';
 import { PRINT_OPERATIONS } from '@kwtech/module-print';
@@ -84,6 +85,7 @@ const MODULE_OPERATIONS: Record<string, Record<string, string>> = {
   file: FILE_OPERATIONS,
   pos: POS_OPERATIONS,
   books: BOOKS_OPERATIONS,
+  payroll: PAYROLL_OPERATIONS,
   stock: STOCK_OPERATIONS,
   booking: BOOKING_OPERATIONS,
   jobs: JOBS_OPERATIONS,

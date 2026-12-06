@@ -114,6 +114,15 @@ import {
   notificationServerModule,
 } from '@kwtech/module-notification/server';
 import {
+  PAYROLL_CONTACT_DIRECTORY,
+  PAYROLL_LIMIT_CHECKER,
+  PAYROLL_MEMBER_DIRECTORY,
+  PAYROLL_PEOPLE,
+  PAYROLL_PUBSUB,
+  PAYROLL_WORKSPACE_TIME_ZONE,
+  payrollServerModule,
+} from '@kwtech/module-payroll/server';
+import {
   FeatureGuard,
   PERMISSIONS_PLAN_ARCHIVE_HOOK,
   PERMISSIONS_PUBSUB,
@@ -202,6 +211,9 @@ import { NoteManageAllAccess } from './note/access-check.js';
 import { NoteAuthorDirectoryAdapter } from './note/author-directory.js';
 import { NOTIFICATION_SOURCES } from './notifications/sources.js';
 import { NotificationUserDirectoryAdapter } from './notifications/user-directory.js';
+import { PayrollMemberDirectoryAdapter } from './payroll/member-directory.js';
+import { PayrollPeopleAdapter } from './payroll/people.js';
+import { PayrollWorkspaceTimeZoneAdapter } from './payroll/workspace-time-zone.js';
 import { sendInvitationEmail } from './permissions/invitation-mail.js';
 import { PlatformBillingNotifierAdapter } from './platform-billing/notifier.js';
 import { PlatformBillingPeopleAdapter } from './platform-billing/people.js';
@@ -231,6 +243,7 @@ import {
   noteWritePrismaProvider,
   notificationPrismaProvider,
   notificationWritePrismaProvider,
+  payrollWritePrismaProvider,
   permissionsPrismaProvider,
   permissionsWritePrismaProvider,
   platformBillingPrismaProvider,
@@ -1090,6 +1103,55 @@ const DECLARING_MODULES: readonly ServerModuleDescriptor[] = [
 
     // ⚠ THE SAME ENGINE every module publishes into; a second one is a silent ledger.
     pubsubProvider: { provide: BOOKS_PUBSUB, useValue: realtimePubSub() },
+  }),
+
+  /*
+   * Payroll — a workspace sub-app (#283, #286): employees who are CRM
+   * contacts, paid by salary, day or hour, weekly, twice a month or monthly,
+   * in runs drafted, finalized, reopened, voided or corrected. Its ports read
+   * the CRM (people, and who each contact is), names and the workspace's
+   * zone. The adapters are in ./payroll/.
+   */
+  payrollServerModule({
+    prismaWriteProvider: payrollWritePrismaProvider,
+
+    // The `payroll:employees` cap from the plan. Omitted, the module holds its declared default.
+    limitCheckerProvider: { provide: PAYROLL_LIMIT_CHECKER, useExisting: PermissionsLimitChecker },
+    // Without it, a run's history names nobody.
+    memberDirectoryProvider: {
+      provide: PAYROLL_MEMBER_DIRECTORY,
+      inject: [PrismaService],
+      useFactory: (prisma: PrismaService) => new PayrollMemberDirectoryAdapter(prisma),
+    },
+    // The workspace's zone: which pay period "today" is in. Without it, Asia/Manila.
+    workspaceTimeZoneProvider: {
+      provide: PAYROLL_WORKSPACE_TIME_ZONE,
+      inject: [PrismaService],
+      useFactory: (prisma: PrismaService) => new PayrollWorkspaceTimeZoneAdapter(prisma),
+    },
+
+    /*
+     * ⚠ THE CRM'S OWN MODULE INSTANCE, imported so its directory can be
+     * injected — never a second `crmServerModule()`. Employees are its
+     * contacts, and who each contact IS comes from its account link (#284).
+     * Without the people port, no run can be finalized (fail closed).
+     */
+    imports: [CRM_SERVER_MODULE.nestModule],
+    contactDirectoryProvider: {
+      provide: PAYROLL_CONTACT_DIRECTORY,
+      inject: [CrmDirectoryService],
+      useFactory: (crm: CrmDirectoryService) => new CrmContactDirectory(crm),
+    },
+    peopleProvider: {
+      provide: PAYROLL_PEOPLE,
+      inject: [CrmDirectoryService],
+      useFactory: (crm: CrmDirectoryService) => new PayrollPeopleAdapter(crm),
+    },
+
+    resolveActorId: (request: unknown) => resolvePrincipal(request)?.userId,
+
+    // ⚠ THE SAME ENGINE every module publishes into.
+    pubsubProvider: { provide: PAYROLL_PUBSUB, useValue: realtimePubSub() },
   }),
 
   /*

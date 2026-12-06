@@ -52,6 +52,7 @@ import {
   type NotificationTransaction,
   type NotificationWriteClient,
 } from '@kwtech/module-notification/server';
+import { PAYROLL_PRISMA_WRITE, type PayrollTransaction, type PayrollWriteClient } from '@kwtech/module-payroll/server';
 import {
   PERMISSIONS_PRISMA,
   PERMISSIONS_PRISMA_WRITE,
@@ -460,6 +461,27 @@ export const booksWritePrismaProvider: Provider = {
       booksSalesImport: prisma.booksSalesImport,
       booksProfitShare: prisma.booksProfitShare,
       booksSettings: prisma.booksSettings,
+    }),
+};
+
+/**
+ * Payroll writes only through this one client (#286). ⚠ A run's version,
+ * its payslips and their lines move together inside the transaction
+ * `withTransaction` dispatches: the version moved FIRST is what holds the run
+ * while the rest changes.
+ */
+export const payrollWritePrismaProvider: Provider = {
+  provide: PAYROLL_PRISMA_WRITE,
+  inject: [PrismaService],
+  useFactory: (prisma: PrismaService): PayrollWriteClient =>
+    withTransaction<PayrollTransaction, PayrollWriteClient>(prisma, {
+      payrollEmployee: prisma.payrollEmployee,
+      payrollRecurringLine: prisma.payrollRecurringLine,
+      payrollRun: prisma.payrollRun,
+      payrollPayslip: prisma.payrollPayslip,
+      payrollLine: prisma.payrollLine,
+      payrollChange: prisma.payrollChange,
+      payrollSettings: prisma.payrollSettings,
     }),
 };
 

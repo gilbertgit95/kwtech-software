@@ -26,6 +26,13 @@ input AddCrmDetailInput {
   value: String!
 }
 
+input AddPayrollContactInput {
+  companyName: String
+  email: String
+  name: String!
+  phone: String
+}
+
 input AddPosContactInput {
   companyName: String
   email: String
@@ -1223,6 +1230,11 @@ type Mutation {
   addBooksContact(input: AddBooksContactInput!, organizationId: String!, workspaceId: String!): BooksContactEntry!
   addCrmDetail(input: AddCrmDetailInput!, organizationId: String!, workspaceId: String!): CrmDetail!
   addMember(organizationId: String!, userId: String!): PermissionWriteResult!
+  addPayrollContact(input: AddPayrollContactInput!, organizationId: String!, workspaceId: String!): PayrollContactEntry!
+  addPayrollEmployee(crmContactId: String!, input: PayrollEmployeeInput!, organizationId: String!, workspaceId: String!): String!
+  addPayrollLine(expectedVersion: Int!, line: PayrollLineInput!, organizationId: String!, payslipId: String!, runId: String!, workspaceId: String!): Boolean!
+  addPayrollRecurringLine(employeeId: String!, line: PayrollLineInput!, organizationId: String!, workspaceId: String!): Boolean!
+  addPayrollRunEmployee(employeeId: String!, expectedVersion: Int!, organizationId: String!, runId: String!, workspaceId: String!): Boolean!
   addPosContact(input: AddPosContactInput!, organizationId: String!, workspaceId: String!): PosContactEntry!
   addPosOrderLine(itemId: String!, orderId: String!, organizationId: String!, quantity: Int!, variantId: String, version: Int!, workspaceId: String!): PosOrder!
   addStockSupplier(input: AddStockSupplierInput!, organizationId: String!, workspaceId: String!): StockContactEntry!
@@ -1256,12 +1268,14 @@ type Mutation {
   completeQueueTicket(organizationId: String!, ticketId: String!, workspaceId: String!): QueueTicket!
   confirmBookingAppointment(appointmentId: String!, organizationId: String!, workspaceId: String!): BookingAppointment!
   confirmStockTake(organizationId: String!, takeId: String!, workspaceId: String!): StockTake!
+  correctPayrollRun(expectedVersion: Int!, organizationId: String!, reason: String!, runId: String!, workspaceId: String!): String!
   createBackup: BackupFile!
   createBookingAppointment(input: BookingAppointmentInput!, organizationId: String!, workspaceId: String!): BookingAppointment!
   createCrmCompany(input: CreateCrmCompanyInput!, organizationId: String!, workspaceId: String!): CrmCompany!
   createCrmContact(input: CreateCrmContactInput!, organizationId: String!, workspaceId: String!): CrmContact!
   createNote(input: CreateNoteInput!, organizationId: String!, workspaceId: String!): Note!
   createOrganization(description: String, key: String!, name: String!): PermissionWriteResult!
+  createPayrollRun(frequency: String!, organizationId: String!, periodFrom: String!, workspaceId: String!): String!
   createPlan(input: PlanDraftInput!): PermissionPlanDetail!
   createPosOrder(label: String, organizationId: String!, workspaceId: String!): PosOrder!
   createPrintPairingCode(name: String!, organizationId: String!, workspaceId: String!): PrintPairingCode!
@@ -1288,6 +1302,7 @@ type Mutation {
   editChatMessage(body: String!, messageId: String!): ChatMessage!
   endSubscription(reason: String!, subscriptionId: String!): PermissionSubscription!
   enterPlatformBillingPayment(organizationId: String!, payment: PlatformBillingPaymentInput!, requestId: String!): PlatformBillingRequest!
+  finalizePayrollRun(expectedVersion: Int!, organizationId: String!, runId: String!, workspaceId: String!): Boolean!
   forgetMyDeviceDisplay(device: String!, layout: String!): DisplayPreferences!
   freeQueueWindow(organizationId: String!, windowId: String!, workspaceId: String!): Boolean!
   holdPosOrder(label: String, orderId: String!, organizationId: String!, version: Int!, workspaceId: String!): PosOrder!
@@ -1331,6 +1346,7 @@ type Mutation {
   recordBooksPosSales(clientId: String!, organizationId: String!, toDay: String!, workspaceId: String!): BooksSalesImport!
   recordStockWaste(input: RecordStockWasteInput!, organizationId: String!, workspaceId: String!): [StockMove!]!
   recordStudioPrint(input: StudioPrintInput!, organizationId: String!, workspaceId: String!): Boolean!
+  refreshPayrollRates(expectedVersion: Int!, organizationId: String!, runId: String!, workspaceId: String!): Boolean!
   refreshPosOrderLine(lineId: String!, orderId: String!, organizationId: String!, version: Int!, workspaceId: String!): PosOrder!
   refundPosOrder(input: RefundPosOrderInput!, orderId: String!, organizationId: String!, workspaceId: String!): PosOrder!
   rejectPlatformBillingRequest(reason: String!, requestId: String!): PlatformBillingRequest!
@@ -1338,6 +1354,9 @@ type Mutation {
   removeBookingException(exceptionId: String!, organizationId: String!, workspaceId: String!): Boolean!
   removeChatParticipant(conversationId: String!, userId: String!): Boolean!
   removeMember(organizationId: String!, userId: String!): PermissionWriteResult!
+  removePayrollLine(expectedVersion: Int!, lineId: String!, organizationId: String!, runId: String!, workspaceId: String!): Boolean!
+  removePayrollPayslip(expectedVersion: Int!, organizationId: String!, payslipId: String!, runId: String!, workspaceId: String!): Boolean!
+  removePayrollRecurringLine(lineId: String!, organizationId: String!, workspaceId: String!): Boolean!
   removePosOrderLine(lineId: String!, orderId: String!, organizationId: String!, version: Int!, workspaceId: String!): PosOrder!
   removeTaskChecklistItem(itemId: String!, organizationId: String!, taskId: String!, workspaceId: String!): Task!
   removeTaskColumn(boardId: String!, columnId: String!, destinationColumnId: String, organizationId: String!, workspaceId: String!): TaskBoard!
@@ -1345,6 +1364,7 @@ type Mutation {
   renameChat(conversationId: String!, icon: String, title: String): ChatConversation!
   renameMyOrganization(description: String, key: String!, name: String!, organizationId: String!): PermissionWriteResult!
   renewPlatformBilling(months: Int, organizationId: String!): PlatformBillingRequest!
+  reopenPayrollRun(expectedVersion: Int!, organizationId: String!, runId: String!, workspaceId: String!): Boolean!
   reportPrintAgentJob(jobId: String!, message: String, printed: Boolean!): Boolean!
   reportPrintAgentPrinters(printers: [PrintReportedPrinterInput!]!): Boolean!
   requestPlatformBillingPlan(kind: String!, months: Int, organizationId: String!, planKey: String!): PlatformBillingRequest!
@@ -1374,6 +1394,8 @@ type Mutation {
   saveBooksLoan(crmCompanyId: String, crmContactId: String, crmDetailId: String, loanId: String!, note: String, organizationId: String!, workspaceId: String!): BooksLoan!
   saveBooksSettings(organizationId: String!, posImportFrom: String, shareMode: String!, workspaceId: String!): BooksSettings!
   saveMyAppHubLayout(layout: String!, organizationId: String!, workspaceId: String!): Boolean!
+  savePayrollEmployee(employeeId: String!, expectedVersion: Int!, input: PayrollEmployeeInput!, organizationId: String!, workspaceId: String!): Boolean!
+  savePayrollSettings(expectedVersion: Int!, organizationId: String!, overtimeBp: Int!, weekStartsOn: Int!, workspaceId: String!): PayrollSettings!
   savePosAlertTones(organizationId: String!, tones: String!, workspaceId: String!): PosSettings!
   savePosCategory(categoryId: String, name: String!, organizationId: String!, sortOrder: Int, workspaceId: String!): PosCategory!
   savePosItem(input: SavePosItemInput!, organizationId: String!, workspaceId: String!): PosItem!
@@ -1410,6 +1432,7 @@ type Mutation {
   setMyTaskSettings(organizationId: String!, settings: TaskSettingsInput!, workspaceId: String!): TaskSettings!
   setNotePinned(noteId: String!, organizationId: String!, pinned: Boolean!, workspaceId: String!): Boolean!
   setNoteVisibility(noteId: String!, organizationId: String!, visibility: String!, workspaceId: String!): Note!
+  setPayrollPayDay(expectedVersion: Int!, organizationId: String!, payDay: String!, runId: String!, workspaceId: String!): Boolean!
   setPermissionDefault(key: String!, value: String): PermissionWriteResult!
   setPlanArchived(archived: Boolean!, planKey: String!): PermissionPlanDetail!
   setPlatformBillingAutoRenew(enabled: Boolean!, organizationId: String!): PlatformBillingOverview!
@@ -1467,6 +1490,7 @@ type Mutation {
   updateMyDisplay(input: UpdateDisplayInput!): DisplayPreferences!
   updateNote(expectedVersion: Int!, input: UpdateNoteInput!, noteId: String!, organizationId: String!, workspaceId: String!): Note!
   updateOrganization(description: String, key: String!, name: String!, organizationId: String!): PermissionWriteResult!
+  updatePayrollPayslip(baseOverride: Int, clearBaseOverride: Boolean, dayHundredths: Int, expectedVersion: Int!, hourMinutes: Int, organizationId: String!, overtimeMinutes: Int, payslipId: String!, runId: String!, workspaceId: String!): Boolean!
   updatePlan(input: PlanDraftInput!, planKey: String!): PermissionPlanDetail!
   updatePosOrderLine(lineId: String!, note: String, orderId: String!, organizationId: String!, quantity: Int, version: Int!, workspaceId: String!): PosOrder!
   updateProfile(input: UpdateProfileInput!): Viewer!
@@ -1483,6 +1507,7 @@ type Mutation {
   updateWorkspace(description: String, key: String!, name: String!, organizationId: String!, timeZone: String, workspaceId: String!): PermissionWriteResult!
   voidBooksEntry(entryId: String!, organizationId: String!, reason: String!, workspaceId: String!): BooksEntry!
   voidBooksProfitShare(organizationId: String!, reason: String!, shareId: String!, workspaceId: String!): BooksProfitShare!
+  voidPayrollRun(expectedVersion: Int!, organizationId: String!, reason: String!, runId: String!, workspaceId: String!): Boolean!
   voidPlatformBillingRequest(reason: String!, requestId: String!): PlatformBillingRequest!
   voidPosOrder(orderId: String!, organizationId: String!, reason: String!, version: Int!, workspaceId: String!): PosOrder!
   withdrawPlatformBillingRequest(organizationId: String!, reason: String, requestId: String!): PlatformBillingRequest!
@@ -1687,6 +1712,189 @@ input PayPosOrderInput {
   received: Float!
   reference: String
   tip: Float
+}
+
+type PayrollChange {
+  actorName: String!
+  at: String!
+  id: String!
+  text: String!
+}
+
+type PayrollContactDetail {
+  id: String!
+  kind: String!
+  label: String!
+  primary: Boolean!
+  value: String!
+}
+
+type PayrollContactDuplicate {
+  contactId: String!
+  entries: [PayrollContactEntry!]!
+  name: String!
+  reasons: [String!]!
+}
+
+type PayrollContactEntry {
+  companyId: String
+  companyName: String
+  contactId: String!
+  contactName: String!
+  details: [PayrollContactDetail!]!
+  email: String
+  label: String!
+  phone: String
+  title: String!
+}
+
+type PayrollContactGroup {
+  contactId: String!
+  entries: [PayrollContactEntry!]!
+  name: String!
+}
+
+type PayrollEmployee {
+  basis: String!
+  crmContactId: String!
+  crmNote: String
+  endDay: String
+  frequency: String!
+  frequencySince: String
+  id: String!
+  lastPaidDay: String
+  name: String!
+  position: String!
+  rate: Int!
+  recurringLines: [PayrollRecurringLine!]!
+  savedName: String
+  startDay: String!
+  version: Int!
+}
+
+input PayrollEmployeeInput {
+  basis: String!
+  endDay: String
+  frequency: String!
+  position: String!
+  rate: Int!
+  startDay: String!
+}
+
+type PayrollEvent {
+  actorId: String
+  kind: String!
+  runId: String
+}
+
+type PayrollLine {
+  amount: Int!
+  id: String!
+  kind: String!
+  label: String!
+  recurring: Boolean!
+}
+
+input PayrollLineInput {
+  amount: Int!
+  kind: String!
+  label: String!
+}
+
+type PayrollOverview {
+  crmUnavailable: Boolean!
+  employeeLimit: Int
+  employees: [PayrollEmployee!]!
+  runs: [PayrollRunSummary!]!
+  settings: PayrollSettings!
+  timeZone: String!
+  today: String!
+}
+
+type PayrollPayslip {
+  additions: Int!
+  base: Int!
+  baseOverride: Int
+  basis: String!
+  computedBase: Int!
+  coveredDays: Int!
+  coveredFrom: String!
+  coveredTo: String!
+  crmContactId: String!
+  dayHundredths: Int!
+  deductions: Int!
+  employeeId: String!
+  gross: Int!
+  hourMinutes: Int!
+  id: String!
+  lines: [PayrollLine!]!
+  name: String!
+  net: Int!
+  overtime: Int!
+  overtimeBp: Int!
+  overtimeMinutes: Int!
+  periodDays: Int!
+  position: String!
+  prorationNote: String
+  rate: Int!
+  rateChanged: Boolean!
+  selfEdited: Boolean!
+}
+
+type PayrollRecurringLine {
+  amount: Int!
+  id: String!
+  kind: String!
+  label: String!
+}
+
+type PayrollRun {
+  additions: Int!
+  changes: [PayrollChange!]!
+  correctedByRunId: String
+  correctsRunId: String
+  createdAt: String!
+  deductions: Int!
+  finalizedAt: String
+  frequency: String!
+  gross: Int!
+  id: String!
+  net: Int!
+  payDay: String!
+  payslips: [PayrollPayslip!]!
+  people: Int!
+  periodFrom: String!
+  periodTo: String!
+  reopened: Int!
+  status: String!
+  version: Int!
+  voidReason: String
+  voidedAt: String
+}
+
+type PayrollRunSummary {
+  additions: Int!
+  correctsRunId: String
+  createdAt: String!
+  deductions: Int!
+  finalizedAt: String
+  frequency: String!
+  gross: Int!
+  id: String!
+  net: Int!
+  payDay: String!
+  people: Int!
+  periodFrom: String!
+  periodTo: String!
+  reopened: Int!
+  status: String!
+  voidedAt: String
+}
+
+type PayrollSettings {
+  overtimeBp: Int!
+  version: Int!
+  weekStartsOn: Int!
 }
 
 type PermissionAccessExplanation {
@@ -2978,6 +3186,10 @@ type Query {
   notifications(after: String, archived: Boolean, before: String, first: Int, globalOnly: Boolean, order: String, organizationId: String, severity: String, source: String, unreadOnly: Boolean): NotificationPage!
   notificationsSince(since: String!): NotificationsMissed!
   orphanedTaskBoards(organizationId: String!, workspaceId: String!): [OrphanedTaskBoard!]!
+  payrollContactDuplicates(input: AddPayrollContactInput!, organizationId: String!, workspaceId: String!): [PayrollContactDuplicate!]!
+  payrollContacts(organizationId: String!, search: String, workspaceId: String!): [PayrollContactGroup!]!
+  payrollOverview(organizationId: String!, workspaceId: String!): PayrollOverview!
+  payrollRun(organizationId: String!, runId: String!, workspaceId: String!): PayrollRun!
   permissionAccessExplanation(organizationId: String!, userId: String!, workspaceId: String): PermissionAccessExplanation!
   permissionDefaults: [PermissionDefault!]!
   permissionFeatureHolders(feature: String!): PermissionFeatureHolders
@@ -3701,6 +3913,7 @@ type Subscription {
   fileEvents(organizationId: String!, workspaceId: String!): FileEvent!
   noteEvents(organizationId: String!, workspaceId: String!): NoteEvent!
   notificationEvents: NotificationEvent!
+  payrollEvents(organizationId: String!, workspaceId: String!): PayrollEvent!
   planChanged: PermissionPlanChanged!
   posEvents(organizationId: String!, workspaceId: String!): PosEvent!
   printAgentJobs: PrintAgentJob!

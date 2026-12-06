@@ -5,6 +5,7 @@ import { BOOKING_FEATURE, BOOKING_LIMIT } from '@kwtech/module-booking';
 import { CRM_LIMIT } from '@kwtech/module-crm';
 import { FILE_FEATURE, FILE_LIMIT } from '@kwtech/module-file-manager';
 import { NOTE_FEATURE, NOTE_LIMIT } from '@kwtech/module-note';
+import { PAYROLL_FEATURE, PAYROLL_LIMIT } from '@kwtech/module-payroll';
 import { assertPlanFeatureLevels, assertPlanLimits, FEATURE, LIMIT } from '@kwtech/module-permissions';
 import { PRINT_FEATURE, PRINT_LIMIT } from '@kwtech/module-print';
 import { STUDIO_FEATURE, STUDIO_LIMIT } from '@kwtech/module-print-studio';
@@ -95,7 +96,23 @@ describe('the seeded plans', () => {
   });
 
   it.each(PAID)('%s sets every plan cap, so none falls to the floor of 1', (key) => {
-    expect(PLAN_LIMIT_KEYS.filter((limit) => plan(key).limits[limit] === undefined)).toEqual([]);
+    // Payroll's cap only matters where payroll is sold (Pro up), so Basic need not set it.
+    const needed =
+      key === 'starter' ? PLAN_LIMIT_KEYS.filter((limit) => limit !== PAYROLL_LIMIT.employees) : PLAN_LIMIT_KEYS;
+    expect(needed.filter((limit) => plan(key).limits[limit] === undefined)).toEqual([]);
+  });
+
+  /*
+   * Payroll is sold ABOVE Basic (operator, 2026-12-06, #283): everybody's pay
+   * is a Pro feature. A hurried edit that moved it into every sub-app would
+   * give it to Basic with no error.
+   */
+  it('⚠ sells payroll on Pro and Custom only', () => {
+    const payroll = Object.values(PAYROLL_FEATURE);
+    for (const key of ['free', 'starter'])
+      expect(payroll.filter((feature) => plan(key).features.includes(feature))).toEqual([]);
+    for (const key of ['pro', 'enterprise'])
+      expect(payroll.filter((feature) => !plan(key).features.includes(feature))).toEqual([]);
   });
 
   /*
@@ -181,6 +198,7 @@ describe('the seeded plans', () => {
         [FILE_LIMIT.storage]: 5_000,
         [CRM_LIMIT.contacts]: 20_000,
         [CRM_LIMIT.companies]: 5_000,
+        [PAYROLL_LIMIT.employees]: 100,
       },
     ],
     [
@@ -203,6 +221,7 @@ describe('the seeded plans', () => {
         [FILE_LIMIT.storage]: 50_000,
         [CRM_LIMIT.contacts]: 200_000,
         [CRM_LIMIT.companies]: 50_000,
+        [PAYROLL_LIMIT.employees]: 5_000,
       },
     ],
   ] as const)('%s sets exactly the caps in the #89 table', (key, caps) => {

@@ -6,6 +6,7 @@ import { BOOKING_FEATURE, BOOKING_LIMIT } from '@kwtech/module-booking';
 import { CRM_FEATURE, CRM_LIMIT } from '@kwtech/module-crm';
 import { FILE_FEATURE, FILE_LIMIT } from '@kwtech/module-file-manager';
 import { NOTE_FEATURE, NOTE_LIMIT } from '@kwtech/module-note';
+import { PAYROLL_FEATURE, PAYROLL_LIMIT } from '@kwtech/module-payroll';
 import { canPlanEntitle, FEATURE, LIMIT, type PlanDefinition } from '@kwtech/module-permissions';
 import { PRINT_FEATURE, PRINT_LIMIT } from '@kwtech/module-print';
 import { STUDIO_FEATURE, STUDIO_LIMIT } from '@kwtech/module-print-studio';
@@ -227,6 +228,16 @@ const POS = Object.values(POS_FEATURE);
  * `/admin/plans`. Until then the app is not on the Apps page (not_entitled).
  */
 const BOOKS = Object.values(BOOKS_FEATURE);
+
+/**
+ * Payroll (#283, #286) — ABOVE Basic: Pro, and Custom through its derived
+ * list. Not in `EVERY_SUB_APP`, which Basic sells too (operator, 2026-12-06:
+ * "it should be above basic"). All three keys are workspace level.
+ *
+ * ⚠ `createPlanIfAbsent` NEVER REWRITES A PLAN THAT EXISTS: the migration
+ * `payroll_in_plans` gives existing Pro and Custom plans these keys once.
+ */
+const PAYROLL = Object.values(PAYROLL_FEATURE);
 
 /**
  * Stock, sold where the point of sale is: every paid tier. All three
@@ -458,7 +469,7 @@ const PRO: PlanDefinition = {
   label: 'Pro',
   isPublic: true,
   icon: 'zap',
-  features: [...EVERY_TIER, ...EVERY_SUB_APP],
+  features: [...EVERY_TIER, ...EVERY_SUB_APP, ...PAYROLL],
   limits: {
     [LIMIT.organizationMembers]: 50,
     [LIMIT.organizationWorkspaces]: 5,
@@ -479,6 +490,8 @@ const PRO: PlanDefinition = {
       crmContacts: 20_000,
       crmCompanies: 5_000,
     }),
+    // Payroll is sold from Pro up, so its cap is not in `appLimits` (every tier).
+    [PAYROLL_LIMIT.employees]: 100,
   },
 };
 
@@ -525,6 +538,7 @@ const ENTERPRISE: PlanDefinition = {
       crmContacts: 200_000,
       crmCompanies: 50_000,
     }),
+    [PAYROLL_LIMIT.employees]: 5_000,
   },
 };
 

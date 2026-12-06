@@ -3,13 +3,14 @@ import { StockSupplierService } from '@kwtech/module-basic-inventory/server';
 import { PosContactService } from '@kwtech/module-basic-pos/server';
 import { BookingContactService } from '@kwtech/module-booking/server';
 import type { CrmRelinker } from '@kwtech/module-crm/server';
+import { PayrollContactService } from '@kwtech/module-payroll/server';
 import type { ModuleRef } from '@nestjs/core';
 
 /**
  * THE APPS' PARTS OF A CRM MERGE (#256): each app that links contacts moves
  * its links from the merged contact to the kept one, through its own
  * service's `relink` — the POS's orders, the books' loans and investors,
- * booking's bookings, stock's deliveries.
+ * booking's bookings, stock's deliveries, payroll's employees.
  *
  * ## ⚠ FOUND LATE, through `ModuleRef`
  *
@@ -32,6 +33,8 @@ export function crmRelinkers(moduleRef: ModuleRef): readonly CrmRelinker[] {
     ['books', BooksContactService],
     ['booking', BookingContactService],
     ['stock', StockSupplierService],
+    // Payroll's employees (#286). Payslips keep the contact they were made for.
+    ['payroll', PayrollContactService],
   ];
   return apps.map(([app, type]) => ({
     app,
