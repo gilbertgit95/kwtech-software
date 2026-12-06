@@ -49,3 +49,12 @@ export const PAYROLL_PUBSUB = 'kwtech:payroll-pubsub';
  * connected"; "Post to books" records it once the app binds them.
  */
 export const PAYROLL_BOOKS_LEDGER = 'kwtech:payroll-books-ledger';
+
+/** A `PayrollWorkspaceDirectory` (#289). Unbound: "My payslips" says "A workspace" for each. */
+export const PAYROLL_WORKSPACE_DIRECTORY = 'kwtech:payroll-workspace-directory';
+
+/**
+ * A `PayrollNotifier` (#289). Unbound: nobody is told their payslip is ready —
+ * paying works the same, and "My payslips" shows it all the same.
+ */
+export const PAYROLL_NOTIFIER = 'kwtech:payroll-notifier';

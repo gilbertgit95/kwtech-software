@@ -221,6 +221,8 @@ export interface PayrollTransaction {
     findMany(args: {
       where:
         | (InScope & { id?: { in: string[] } })
+        /** The runs of my payslips (#289), across the organization. */
+        | { organizationId: string; id: { in: string[] } }
         /** The summary (#287): runs that COUNT in a range — paid by pay day, finalized by period end. */
         | (InScope & {
             OR: Array<{ status: 'paid'; payDay: DayRange } | { status: 'finalized'; periodTo: DayRange }>;
@@ -267,7 +269,12 @@ export interface PayrollTransaction {
       where:
         | (InScope & { runId: { in: string[] } })
         /** Overlap and "last paid day": every payslip of these employees whose days reach `coveredTo`. */
-        | (InScope & { employeeId: { in: string[] }; coveredTo?: DayRange; coveredFrom?: DayRange });
+        | (InScope & { employeeId: { in: string[] }; coveredTo?: DayRange; coveredFrom?: DayRange })
+        /**
+         * "My payslips" (#289): ACROSS THE ORGANIZATION, by the member recorded
+         * at finalize — the one read with no workspace, and it names the person.
+         */
+        | { organizationId: string; memberUserId: string };
       orderBy: Array<{ name: SortOrder } | { coveredTo: SortOrder } | { id: SortOrder }>;
       take: number;
     }): Promise<PayrollPayslipRow[]>;
@@ -290,7 +297,10 @@ export interface PayrollTransaction {
   payrollLine: {
     findFirst(args: { where: InScope & { id: string; runId: string } }): Promise<PayrollLineRow | null>;
     findMany(args: {
-      where: InScope & ({ runId: { in: string[] } } | { payslipId: string });
+      where:
+        | (InScope & ({ runId: { in: string[] } } | { payslipId: string }))
+        /** The lines of my payslips (#289), across the organization. */
+        | { organizationId: string; payslipId: { in: string[] } };
       orderBy: Array<{ createdAt: SortOrder } | { id: SortOrder }>;
       take: number;
     }): Promise<PayrollLineRow[]>;

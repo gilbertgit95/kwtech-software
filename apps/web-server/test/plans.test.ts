@@ -107,8 +107,10 @@ describe('the seeded plans', () => {
    * is a Pro feature. A hurried edit that moved it into every sub-app would
    * give it to Basic with no error.
    */
-  it('⚠ sells payroll on Pro and Custom only', () => {
-    const payroll = Object.values(PAYROLL_FEATURE);
+  it('⚠ sells payroll on Pro and Custom only — but "my payslips" on every plan (#289)', () => {
+    const payroll = Object.values(PAYROLL_FEATURE).filter((key) => key !== PAYROLL_FEATURE.viewOwn);
+    for (const key of ['free', 'starter', 'pro', 'enterprise'])
+      expect(plan(key).features).toContain(PAYROLL_FEATURE.viewOwn);
     for (const key of ['free', 'starter'])
       expect(payroll.filter((feature) => plan(key).features.includes(feature))).toEqual([]);
     for (const key of ['pro', 'enterprise'])

@@ -119,8 +119,10 @@ import {
   PAYROLL_CONTACT_DIRECTORY,
   PAYROLL_LIMIT_CHECKER,
   PAYROLL_MEMBER_DIRECTORY,
+  PAYROLL_NOTIFIER,
   PAYROLL_PEOPLE,
   PAYROLL_PUBSUB,
+  PAYROLL_WORKSPACE_DIRECTORY,
   PAYROLL_WORKSPACE_TIME_ZONE,
   payrollServerModule,
 } from '@kwtech/module-payroll/server';
@@ -215,7 +217,9 @@ import { NOTIFICATION_SOURCES } from './notifications/sources.js';
 import { NotificationUserDirectoryAdapter } from './notifications/user-directory.js';
 import { PayrollBooksLedgerAdapter } from './payroll/books-ledger.js';
 import { PayrollMemberDirectoryAdapter } from './payroll/member-directory.js';
+import { PayrollNotifierAdapter } from './payroll/notifier.js';
 import { PayrollPeopleAdapter } from './payroll/people.js';
+import { PayrollWorkspaceDirectoryAdapter } from './payroll/workspace-directory.js';
 import { PayrollWorkspaceTimeZoneAdapter } from './payroll/workspace-time-zone.js';
 import { sendInvitationEmail } from './permissions/invitation-mail.js';
 import { PlatformBillingNotifierAdapter } from './platform-billing/notifier.js';
@@ -1145,7 +1149,7 @@ const DECLARING_MODULES: readonly ServerModuleDescriptor[] = [
      * contacts, and who each contact IS comes from its account link (#284).
      * Without the people port, no run can be finalized (fail closed).
      */
-    imports: [CRM_SERVER_MODULE.nestModule, BOOKS_SERVER_MODULE.nestModule],
+    imports: [CRM_SERVER_MODULE.nestModule, BOOKS_SERVER_MODULE.nestModule, NOTIFICATION_SERVER_MODULE.nestModule],
     contactDirectoryProvider: {
       provide: PAYROLL_CONTACT_DIRECTORY,
       inject: [CrmDirectoryService],
@@ -1165,6 +1169,18 @@ const DECLARING_MODULES: readonly ServerModuleDescriptor[] = [
       provide: PAYROLL_BOOKS_LEDGER,
       inject: [BooksEntryService],
       useFactory: (books: BooksEntryService) => new PayrollBooksLedgerAdapter(books),
+    },
+    // Workspace names on My payslips (#289), across the organization.
+    workspaceDirectoryProvider: {
+      provide: PAYROLL_WORKSPACE_DIRECTORY,
+      inject: [PrismaService],
+      useFactory: (prisma: PrismaService) => new PayrollWorkspaceDirectoryAdapter(prisma),
+    },
+    // "Your payslip is ready" when a run is paid (#289) — never the amount.
+    notifierProvider: {
+      provide: PAYROLL_NOTIFIER,
+      inject: [NotificationSender],
+      useFactory: (sender: NotificationSender) => new PayrollNotifierAdapter(sender),
     },
 
     resolveActorId: (request: unknown) => resolvePrincipal(request)?.userId,

@@ -19,6 +19,17 @@ const RUN_VARS = `${SCOPE_VARS}, $runId: String!, $expectedVersion: Int!`;
 const RUN_ARGS = `${SCOPE_ARGS}, runId: $runId, expectedVersion: $expectedVersion`;
 
 export const PAYROLL_OPERATIONS = {
+  /** My payslips (#289): ORGANIZATION scope — no workspace, and no person named: the caller's own. */
+  myPayrollPayslips: `query MyPayrollPayslips($organizationId: String!) {
+    myPayrollPayslips(organizationId: $organizationId) {
+      items {
+        payslip { ${PAYSLIP} }
+        runId workspaceId workspaceName frequency status periodFrom periodTo payDay finalizedAt reopened paidAt
+      }
+      truncated
+    }
+  }`,
+
   // ── reading ───────────────────────────────────────────────────────────────
 
   payrollOverview: `query PayrollOverview(${SCOPE_VARS}) {

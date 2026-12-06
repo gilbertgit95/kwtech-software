@@ -15,8 +15,14 @@ describe('PAYROLL_FEATURE_REGISTRY', () => {
     expect(PAYROLL_FEATURE_REGISTRY.map((spec) => spec.key).sort()).toEqual(Object.values(PAYROLL_FEATURE).sort());
   });
 
-  it('⚠ is WORKSPACE LEVEL — a sub-app always lives under a workspace', () => {
-    expect(PAYROLL_FEATURE_REGISTRY.every((spec) => spec.level === 'workspace')).toBe(true);
+  it('⚠ is WORKSPACE LEVEL — a sub-app lives under a workspace — but for my own payslips (#289)', () => {
+    const levels = Object.fromEntries(PAYROLL_FEATURE_REGISTRY.map((spec) => [spec.key, spec.level]));
+    expect(levels[PAYROLL_FEATURE.viewOwn]).toBe('organization');
+    expect(
+      PAYROLL_FEATURE_REGISTRY.filter((spec) => spec.key !== PAYROLL_FEATURE.viewOwn).every(
+        (spec) => spec.level === 'workspace',
+      ),
+    ).toBe(true);
   });
 
   it('attributes every key to this module, prefixed with it', () => {
@@ -64,7 +70,12 @@ describe('PAYROLL_ROLE_PRESETS', () => {
     const declared = new Set<string>(Object.values(PAYROLL_FEATURE));
     for (const preset of PAYROLL_ROLE_PRESETS) expect(preset.features.every((key) => declared.has(key))).toBe(true);
     const manager = PAYROLL_ROLE_PRESETS.find((preset) => preset.key === 'payroll-manager');
-    expect([...(manager?.features ?? [])].sort()).toEqual(Object.values(PAYROLL_FEATURE).sort());
+    // Every WORKSPACE key: `view_own` is organization level, held through the organization roles instead.
+    expect([...(manager?.features ?? [])].sort()).toEqual(
+      Object.values(PAYROLL_FEATURE)
+        .filter((key) => key !== PAYROLL_FEATURE.viewOwn)
+        .sort(),
+    );
   });
 
   it('⚠ keeps freezing and paying from the preparer', () => {
@@ -88,8 +99,20 @@ describe('payrollWebModule', () => {
     ]);
   });
 
-  it('⚠ has no route and nothing in the drawer — a sub-app is reached from the Apps page', () => {
-    expect(composeRoutes([module])).toEqual([]);
+  it('⚠ puts the sub-app nowhere in the drawer — it is reached from the Apps page', () => {
     expect(composeNav([module], [PAYROLL_FEATURE.view], { params: {} })).toEqual([]);
+  });
+
+  it('has ONE page of its own, "My payslips", at organization level behind view_own (#289)', () => {
+    const routes = composeRoutes([module]);
+    expect(routes.map((route) => [route.path, route.feature])).toEqual([
+      ['/organizations/:organizationId/my-payslips', PAYROLL_FEATURE.viewOwn],
+    ]);
+    expect(composeNav([module], [PAYROLL_FEATURE.view], { params: { organizationId: 'org-1' } })).toEqual([]);
+    expect(
+      composeNav([module], [PAYROLL_FEATURE.viewOwn], { params: { organizationId: 'org-1' } }).map(
+        (entry) => entry.label,
+      ),
+    ).toEqual(['My payslips']);
   });
 });

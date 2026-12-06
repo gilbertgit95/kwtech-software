@@ -11,9 +11,15 @@ import type { PayrollEvent, PayrollPubSub } from '../src/server/payroll.pubsub.j
 import { PayrollService } from '../src/server/payroll.service.js';
 import { PayrollContactService } from '../src/server/payroll-contact.service.js';
 import { PayrollEmployeeService } from '../src/server/payroll-employee.service.js';
+import { PayrollMineService } from '../src/server/payroll-mine.service.js';
 import { PayrollRunService } from '../src/server/payroll-run.service.js';
 import { PayrollTimeZoneService } from '../src/server/payroll-time-zone.service.js';
-import type { PayrollBooksLedger, PayrollPeople } from '../src/server/ports.js';
+import type {
+  PayrollBooksLedger,
+  PayrollNotifier,
+  PayrollPeople,
+  PayrollWorkspaceDirectory,
+} from '../src/server/ports.js';
 import { type FakeClient, fakeClient } from './fake-client.js';
 
 export const SCOPE = { organizationId: 'org-1', workspaceId: 'ws-1' };
@@ -100,6 +106,7 @@ export interface Harness {
   reads: PayrollService;
   employees: PayrollEmployeeService;
   runs: PayrollRunService;
+  mine: PayrollMineService;
 }
 
 export function harness(
@@ -110,6 +117,10 @@ export function harness(
     timeZone?: string;
     /** The books (#288). Omitted: UNBOUND — no books in this install. */
     books?: FakeBooks;
+    /** Omitted: unbound — nobody is told (#289). */
+    notifier?: PayrollNotifier;
+    /** Omitted: unbound — "A workspace" (#289). */
+    workspaces?: PayrollWorkspaceDirectory;
   } = {},
 ): Harness {
   const client = fakeClient();
@@ -132,7 +143,8 @@ export function harness(
     events,
     reads: new PayrollService(client, contacts, zones, undefined, options.limits, options.books),
     employees: new PayrollEmployeeService(client, contacts, zones, publisher, options.limits),
-    runs: new PayrollRunService(client, contacts, publisher, zones, people, options.books),
+    runs: new PayrollRunService(client, contacts, publisher, zones, people, options.books, options.notifier),
+    mine: new PayrollMineService(client, options.workspaces),
   };
 }
 
@@ -148,9 +160,10 @@ export async function addEmployee(
     endDay: string | null;
     position: string;
   }> = {},
+  scope: { organizationId: string; workspaceId: string } = SCOPE,
 ): Promise<string> {
   return h.employees.add(
-    SCOPE,
+    scope,
     ACTOR,
     {
       crmContactId,

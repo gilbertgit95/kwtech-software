@@ -232,12 +232,20 @@ const BOOKS = Object.values(BOOKS_FEATURE);
 /**
  * Payroll (#283, #286) — ABOVE Basic: Pro, and Custom through its derived
  * list. Not in `EVERY_SUB_APP`, which Basic sells too (operator, 2026-12-06:
- * "it should be above basic"). All three keys are workspace level.
+ * "it should be above basic"). Its workspace keys (preparing, finalizing, paying, seeing it all); `view_own` is below.
  *
  * ⚠ `createPlanIfAbsent` NEVER REWRITES A PLAN THAT EXISTS: the migration
  * `payroll_in_plans` gives existing Pro and Custom plans these keys once.
  */
-const PAYROLL = Object.values(PAYROLL_FEATURE);
+const PAYROLL = Object.values(PAYROLL_FEATURE).filter((key) => key !== PAYROLL_FEATURE.viewOwn);
+
+/**
+ * A member's OWN payslips (#289) — in EVERY plan, Free and Basic included, so
+ * a downgrade never takes away what somebody was paid. Nothing new can be
+ * made without Pro: this only reads payslips that already exist. Organization
+ * level. The migration `payroll_my_payslips` gives existing plans the key once.
+ */
+const MY_PAYSLIPS = [PAYROLL_FEATURE.viewOwn];
 
 /**
  * Stock, sold where the point of sale is: every paid tier. All three
@@ -376,6 +384,7 @@ const EVERY_TIER = [
   ...TEAMWORK,
   ...APPS_PAGE,
   ...CRM,
+  ...MY_PAYSLIPS,
 ];
 
 /** Every sub-app. Each paid tier sells all of them; only the numbers differ. */

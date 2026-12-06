@@ -19,7 +19,11 @@ const FEATURE_MODULES = [..., payrollWebModule()];
 ```
 
 One sub-app, `payroll` ("Payroll", icon `banknote`, order 55, gated on
-`payroll:view`), component `PayrollApp`. No routes and no drawer entry.
+`payroll:view`), component `PayrollApp`, with no route and no drawer entry. And
+ONE page of its own, **My payslips** (#289), at
+`/organizations/:organizationId/my-payslips` (`MY_PAYSLIPS_ROUTE`,
+`myPayslipsHref`), in the drawer's Organization group behind
+`payroll:view_own`.
 Sections: **Runs**, **Employees**, **Summary**, and **Settings** for
 `payroll:finalize`.
 
@@ -59,6 +63,13 @@ Sections: **Runs**, **Employees**, **Summary**, and **Settings** for
   books** when the books missed it. Voiding or correcting a paid run voids its
   books entry first; refused when that day is closed (the fix then goes on the
   next run as a line).
+- **My payslips (#289)** is the signed-in member's own payslips, from every
+  workspace of the organization: grouped by year (with what was paid that
+  year), each row the period, the workspace and the net pay, chipped **Paid**
+  or **Not paid yet**. A row opens the payslip exactly as it prints (the same
+  HTML, in a sandboxed frame) with **Print**. Times are in the viewer's zone.
+  Empty, it says how a payslip gets there (a finalized run, and the CRM
+  contact linked to their account).
 - **Employees** adds people from the CRM through `ContactPicker` (or adds them
   to the CRM in the same step), with position, basis, frequency, rate, first
   and last day, and lines that repeat on every payslip.
@@ -77,8 +88,10 @@ payrollServerModule({
   workspaceTimeZoneProvider,    // PAYROLL_WORKSPACE_TIME_ZONE
   limitCheckerProvider,         // PAYROLL_LIMIT_CHECKER → the plan's payroll:employees cap
   booksLedgerProvider,          // PAYROLL_BOOKS_LEDGER → the books, for paid runs (#288)
+  workspaceDirectoryProvider,   // PAYROLL_WORKSPACE_DIRECTORY → workspace names on My payslips (#289)
+  notifierProvider,             // PAYROLL_NOTIFIER → module-notification: "your payslip is ready" (#289)
   pubsubProvider,               // PAYROLL_PUBSUB → the app's one engine
-  imports: [CRM_SERVER_MODULE.nestModule, BOOKS_SERVER_MODULE.nestModule],
+  imports: [CRM_SERVER_MODULE.nestModule, BOOKS_SERVER_MODULE.nestModule, NOTIFICATION_SERVER_MODULE.nestModule],
   resolveActorId: (req) => resolvePrincipal(req)?.userId,
 });
 ```
@@ -93,6 +106,8 @@ What unbound means, port by port:
 | `PAYROLL_WORKSPACE_TIME_ZONE` | Asia/Manila |
 | `PAYROLL_LIMIT_CHECKER` | the declared default cap, 10 |
 | `PAYROLL_BOOKS_LEDGER` | no books: runs are paid and read "Books not connected"; Post to books records them once it is bound |
+| `PAYROLL_WORKSPACE_DIRECTORY` | My payslips says "A workspace" |
+| `PAYROLL_NOTIFIER` | nobody is told a payslip is ready; it is on My payslips all the same |
 | `PAYROLL_PUBSUB` | not live; screens re-read on their own changes |
 
 `PayrollContactService.relink(org, from, to)` is the CRM merge's step (#256):
@@ -142,6 +157,14 @@ workspace (`isPayrollEventFor`); the app debounces and re-reads.
   clears it.
 - **A negative net cannot be finalized**; the refusal names the person.
 - **An archived contact** cannot be added, and is left off new runs.
+- **My payslips follows the member RECORDED at finalize**, never today's CRM
+  link: re-linking a contact shows the new account nothing from before. Drafts,
+  reopened and voided runs are never shown. The guard proves the caller is a
+  member holding `payroll:view_own`; the service returns only the caller's own
+  (no argument names a person). Newest 250 (`PAYROLL_MY_PAYSLIPS_MAX`).
+- **"Your payslip is ready"** goes to each recorded member when a run is
+  PAID, after the commit and never failing it, and ⚠ never carries the amount
+  (`payrollPayslipReadyTitle`).
 
 ## What it declares
 
@@ -151,8 +174,11 @@ workspace (`isPayrollEventFor`); the app debounces and re-reads.
 | `payroll:prepare` | workspace | employees, recurring lines, drafts: people, days, hours, lines, rates, pay day |
 | `payroll:finalize` (privileged) | workspace | finalize, reopen, void, correct, settings |
 | `payroll:pay` (privileged) | workspace | mark paid, post to books |
+| `payroll:view_own` | **organization** | My payslips (`myPayrollPayslips`, in `PayrollMineResolver`) |
 
 Limit `payroll:employees` (plan, per workspace, default 10): people employed on
 or after today. Presets: `payroll-preparer` (view, prepare) and
-`payroll-manager` (all four). The app gives `payroll-manager` to the workspace
-admin and sells payroll on Pro and Custom.
+`payroll-manager` (every workspace key). The app gives `payroll-manager` to the
+workspace admin and sells payroll on Pro and Custom; `payroll:view_own` goes to
+every organization role (user, admin, owner) and is in **every plan**, so a
+downgrade never takes away what somebody was paid.
