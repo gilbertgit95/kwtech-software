@@ -62,6 +62,11 @@ const DEFAULTS: Record<TableName, (id: string, now: Date) => Row> = {
     voidedAt: null,
     voidedById: null,
     voidReason: null,
+    paidAt: null,
+    paidById: null,
+    paidPlace: null,
+    booksState: 'none',
+    booksNote: null,
   }),
   payrollPayslip: (id, now) => ({
     id,

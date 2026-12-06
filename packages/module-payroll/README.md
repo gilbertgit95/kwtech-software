@@ -49,6 +49,16 @@ Sections: **Runs**, **Employees**, **Summary**, and **Settings** for
   employee** or **By run**, and **Export CSV** with the same numbers (pesos
   with two decimals, cells that start like a formula quoted). Past 400 runs or
   20,000 payslips it says the totals are incomplete (`truncated`).
+- **Paying (#288):** a finalized run shows **Pay**: where the money came from
+  (Cash, E-wallet, Bank) and the pay day (from the period's first day to
+  today), then **Mark paid**, with a confirmation that says what is recorded
+  ("This records ₱48,250.00 paid from cash … in the books"). A pay day the
+  books are closed on is refused before anything is written, with a button to
+  use the first open day. A paid run shows a books chip — **In the books**,
+  **Not in the books** (with why) or **Books not connected** — and **Post to
+  books** when the books missed it. Voiding or correcting a paid run voids its
+  books entry first; refused when that day is closed (the fix then goes on the
+  next run as a line).
 - **Employees** adds people from the CRM through `ContactPicker` (or adds them
   to the CRM in the same step), with position, basis, frequency, rate, first
   and last day, and lines that repeat on every payslip.
@@ -66,8 +76,9 @@ payrollServerModule({
   memberDirectoryProvider,      // PAYROLL_MEMBER_DIRECTORY → names for the history
   workspaceTimeZoneProvider,    // PAYROLL_WORKSPACE_TIME_ZONE
   limitCheckerProvider,         // PAYROLL_LIMIT_CHECKER → the plan's payroll:employees cap
+  booksLedgerProvider,          // PAYROLL_BOOKS_LEDGER → the books, for paid runs (#288)
   pubsubProvider,               // PAYROLL_PUBSUB → the app's one engine
-  imports: [CRM_SERVER_MODULE.nestModule],
+  imports: [CRM_SERVER_MODULE.nestModule, BOOKS_SERVER_MODULE.nestModule],
   resolveActorId: (req) => resolvePrincipal(req)?.userId,
 });
 ```
@@ -81,6 +92,7 @@ What unbound means, port by port:
 | `PAYROLL_MEMBER_DIRECTORY` | the history says "A former member" |
 | `PAYROLL_WORKSPACE_TIME_ZONE` | Asia/Manila |
 | `PAYROLL_LIMIT_CHECKER` | the declared default cap, 10 |
+| `PAYROLL_BOOKS_LEDGER` | no books: runs are paid and read "Books not connected"; Post to books records them once it is bound |
 | `PAYROLL_PUBSUB` | not live; screens re-read on their own changes |
 
 `PayrollContactService.relink(org, from, to)` is the CRM merge's step (#256):
@@ -100,7 +112,9 @@ workspace (`isPayrollEventFor`); the app debounces and re-reads.
   frequency, rate, first and last day. Ended, never deleted.
 - **Run**: one frequency, one period (weekly from the workspace's week-start
   day; twice a month 1–15 and 16–end; monthly the calendar month), a pay day,
-  and a status: `draft` → `finalized` → (`paid`, #288) or `voided`.
+  and a status: `draft` → `finalized` → `paid`, or `voided`. A paid run has
+  a place, a pay day and a **books state** (`posted`, `not_posted`,
+  `not_connected`).
 - **Payslip**: one person on one run. It stores the rate, the days it covers,
   the days or hours worked and every figure, on every change.
 - **Line**: an addition or deduction on a payslip; a **recurring line** is
@@ -136,8 +150,9 @@ workspace (`isPayrollEventFor`); the app debounces and re-reads.
 | `payroll:view` | workspace | the overview, a run, the summary, the live stream |
 | `payroll:prepare` | workspace | employees, recurring lines, drafts: people, days, hours, lines, rates, pay day |
 | `payroll:finalize` (privileged) | workspace | finalize, reopen, void, correct, settings |
+| `payroll:pay` (privileged) | workspace | mark paid, post to books |
 
 Limit `payroll:employees` (plan, per workspace, default 10): people employed on
 or after today. Presets: `payroll-preparer` (view, prepare) and
-`payroll-manager` (all three). The app gives `payroll-manager` to the workspace
+`payroll-manager` (all four). The app gives `payroll-manager` to the workspace
 admin and sells payroll on Pro and Custom.

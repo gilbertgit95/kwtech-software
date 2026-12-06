@@ -1,4 +1,4 @@
-import type { PayrollBasis, PayrollFrequency, PayrollLineKind, PayrollRunStatus } from '../types.js';
+import type { PayrollBasis, PayrollBooksState, PayrollFrequency, PayrollLineKind, PayrollRunStatus } from '../types.js';
 
 /**
  * The slice of a Prisma client payroll uses — declared STRUCTURALLY, never
@@ -75,6 +75,11 @@ export interface PayrollRunRow extends InScope {
   voidedAt: Date | null;
   voidedById: string | null;
   voidReason: string | null;
+  paidAt: Date | null;
+  paidById: string | null;
+  paidPlace: string | null;
+  booksState: PayrollBooksState;
+  booksNote: string | null;
 }
 
 /** A payslip's figures, as every change stores them. */
@@ -137,6 +142,23 @@ export interface PayrollSettingsRow {
   overtimeBp: number;
   version: number;
   updatedAt: Date;
+}
+
+/** What a change to a run sets beside its version (compare-and-set): status, pay day, who and when. */
+export interface PayrollRunVersionedData {
+  status?: PayrollRunStatus;
+  payDay?: Date;
+  reopened?: { increment: number };
+  finalizedAt?: Date | null;
+  finalizedById?: string | null;
+  voidedAt?: Date;
+  voidedById?: string;
+  voidReason?: string;
+  paidAt?: Date;
+  paidById?: string;
+  paidPlace?: string;
+  booksState?: PayrollBooksState;
+  booksNote?: string | null;
 }
 
 /** A day range, as a `where` asks for one. */
@@ -221,20 +243,22 @@ export interface PayrollTransaction {
      * their lines bumps it, and a screen holding an older one is refused
      * (`conflict`) rather than overwriting what somebody else just typed.
      */
-    updateMany(args: {
-      where: InScope & { id: string; version: number };
-      data: {
-        version: { increment: number };
-        status?: PayrollRunStatus;
-        payDay?: Date;
-        reopened?: { increment: number };
-        finalizedAt?: Date | null;
-        finalizedById?: string | null;
-        voidedAt?: Date;
-        voidedById?: string;
-        voidReason?: string;
-      };
-    }): Promise<{ count: number }>;
+    updateMany(
+      args:
+        | {
+            where: InScope & { id: string; version: number };
+            data: PayrollRunVersionedData & { version: { increment: number } };
+          }
+        /**
+         * Whether a paid run reached the books (#288). NOT a version move: it
+         * changes nothing a preparer typed, and a screen open on the run must
+         * not be told it fell behind because the books answered.
+         */
+        | {
+            where: InScope & { id: string; status: 'paid' };
+            data: { booksState: PayrollBooksState; booksNote: string | null };
+          },
+    ): Promise<{ count: number }>;
   };
 
   payrollPayslip: {

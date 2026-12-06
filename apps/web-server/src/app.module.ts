@@ -21,6 +21,7 @@ import {
   BOOKS_PUBSUB,
   BOOKS_SALES_SOURCE,
   BOOKS_WORKSPACE_TIME_ZONE,
+  BooksEntryService,
   booksServerModule,
 } from '@kwtech/module-basic-bookkeeping/server';
 import {
@@ -114,6 +115,7 @@ import {
   notificationServerModule,
 } from '@kwtech/module-notification/server';
 import {
+  PAYROLL_BOOKS_LEDGER,
   PAYROLL_CONTACT_DIRECTORY,
   PAYROLL_LIMIT_CHECKER,
   PAYROLL_MEMBER_DIRECTORY,
@@ -211,6 +213,7 @@ import { NoteManageAllAccess } from './note/access-check.js';
 import { NoteAuthorDirectoryAdapter } from './note/author-directory.js';
 import { NOTIFICATION_SOURCES } from './notifications/sources.js';
 import { NotificationUserDirectoryAdapter } from './notifications/user-directory.js';
+import { PayrollBooksLedgerAdapter } from './payroll/books-ledger.js';
 import { PayrollMemberDirectoryAdapter } from './payroll/member-directory.js';
 import { PayrollPeopleAdapter } from './payroll/people.js';
 import { PayrollWorkspaceTimeZoneAdapter } from './payroll/workspace-time-zone.js';
@@ -652,6 +655,69 @@ const POS_SERVER_MODULE: ServerModuleDescriptor = posServerModule({
   pubsubProvider: { provide: POS_PUBSUB, useValue: realtimePubSub() },
 });
 
+/*
+ * The books — a workspace sub-app: cash on hand, investors, profit shares and
+ * loans. Its ports read other modules' tables (grants, names, the
+ * workspace's zone) and the POS's takings. The adapters are in ./books/.
+ *
+ * HOISTED, as the POS is, because payroll imports this same Nest module object
+ * to record paid runs (`BooksEntryService`, #288): a second
+ * `booksServerModule()` would be a second set of books.
+ */
+const BOOKS_SERVER_MODULE: ServerModuleDescriptor = booksServerModule({
+  prismaProvider: booksPrismaProvider,
+  prismaWriteProvider: booksWritePrismaProvider,
+
+  // ⚠ Without it, nobody may void an investor's entry — fail closed.
+  accessCheckProvider: {
+    provide: BOOKS_ACCESS_CHECK,
+    inject: [PermissionsService],
+    useFactory: (permissions: PermissionsService) => new BooksKeyAccess(permissions),
+  },
+  // Without it, the ledger names nobody.
+  memberDirectoryProvider: {
+    provide: BOOKS_MEMBER_DIRECTORY,
+    inject: [PrismaService],
+    useFactory: (prisma: PrismaService) => new BooksMemberDirectoryAdapter(prisma),
+  },
+  // The workspace's zone: which day "today" is. Without it, every workspace runs on Asia/Manila.
+  workspaceTimeZoneProvider: {
+    provide: BOOKS_WORKSPACE_TIME_ZONE,
+    inject: [PrismaService],
+    useFactory: (prisma: PrismaService) => new BooksWorkspaceTimeZoneAdapter(prisma),
+  },
+
+  /*
+   * ⚠ THE POS'S OWN MODULE INSTANCE, imported so its `PosReportService` can be
+   * injected: the same descriptor object that is in this list, never a second
+   * `posServerModule()` — that would build a second POS with its own
+   * resolvers, and the schema would refuse the duplicate types at boot.
+   * Without it, the books have no point of sale and sales are entered by hand.
+   */
+  imports: [POS_SERVER_MODULE.nestModule, CRM_SERVER_MODULE.nestModule],
+  salesSourceProvider: {
+    provide: BOOKS_SALES_SOURCE,
+    inject: [PosReportService],
+    useFactory: (reports: PosReportService) => new BooksPosSalesSource(reports),
+  },
+  /*
+   * Investors and borrowers are the organization's CRM contacts (#253),
+   * read through the CRM's own directory (`crm/contact-directory.ts`) from
+   * its one module instance, imported above. Without it, nobody new can be
+   * picked, and names show as they were saved.
+   */
+  contactDirectoryProvider: {
+    provide: BOOKS_CONTACT_DIRECTORY,
+    inject: [CrmDirectoryService],
+    useFactory: (crm: CrmDirectoryService) => new CrmContactDirectory(crm),
+  },
+
+  resolveActorId: (request: unknown) => resolvePrincipal(request)?.userId,
+
+  // ⚠ THE SAME ENGINE every module publishes into; a second one is a silent ledger.
+  pubsubProvider: { provide: BOOKS_PUBSUB, useValue: realtimePubSub() },
+});
+
 /**
  * The printing side — the computers paired to print for a workspace, the
  * printers they report, and the relay a print job's file crosses on its way
@@ -1046,64 +1112,7 @@ const DECLARING_MODULES: readonly ServerModuleDescriptor[] = [
   CRM_SERVER_MODULE,
   POS_SERVER_MODULE,
 
-  /*
-   * The books — a workspace sub-app: cash on hand, investors, profit shares and
-   * loans. Its ports read other modules' tables (grants, names, the
-   * workspace's zone) and the POS's takings. The adapters are in ./books/.
-   */
-  booksServerModule({
-    prismaProvider: booksPrismaProvider,
-    prismaWriteProvider: booksWritePrismaProvider,
-
-    // ⚠ Without it, nobody may void an investor's entry — fail closed.
-    accessCheckProvider: {
-      provide: BOOKS_ACCESS_CHECK,
-      inject: [PermissionsService],
-      useFactory: (permissions: PermissionsService) => new BooksKeyAccess(permissions),
-    },
-    // Without it, the ledger names nobody.
-    memberDirectoryProvider: {
-      provide: BOOKS_MEMBER_DIRECTORY,
-      inject: [PrismaService],
-      useFactory: (prisma: PrismaService) => new BooksMemberDirectoryAdapter(prisma),
-    },
-    // The workspace's zone: which day "today" is. Without it, every workspace runs on Asia/Manila.
-    workspaceTimeZoneProvider: {
-      provide: BOOKS_WORKSPACE_TIME_ZONE,
-      inject: [PrismaService],
-      useFactory: (prisma: PrismaService) => new BooksWorkspaceTimeZoneAdapter(prisma),
-    },
-
-    /*
-     * ⚠ THE POS'S OWN MODULE INSTANCE, imported so its `PosReportService` can be
-     * injected: the same descriptor object that is in this list, never a second
-     * `posServerModule()` — that would build a second POS with its own
-     * resolvers, and the schema would refuse the duplicate types at boot.
-     * Without it, the books have no point of sale and sales are entered by hand.
-     */
-    imports: [POS_SERVER_MODULE.nestModule, CRM_SERVER_MODULE.nestModule],
-    salesSourceProvider: {
-      provide: BOOKS_SALES_SOURCE,
-      inject: [PosReportService],
-      useFactory: (reports: PosReportService) => new BooksPosSalesSource(reports),
-    },
-    /*
-     * Investors and borrowers are the organization's CRM contacts (#253),
-     * read through the CRM's own directory (`crm/contact-directory.ts`) from
-     * its one module instance, imported above. Without it, nobody new can be
-     * picked, and names show as they were saved.
-     */
-    contactDirectoryProvider: {
-      provide: BOOKS_CONTACT_DIRECTORY,
-      inject: [CrmDirectoryService],
-      useFactory: (crm: CrmDirectoryService) => new CrmContactDirectory(crm),
-    },
-
-    resolveActorId: (request: unknown) => resolvePrincipal(request)?.userId,
-
-    // ⚠ THE SAME ENGINE every module publishes into; a second one is a silent ledger.
-    pubsubProvider: { provide: BOOKS_PUBSUB, useValue: realtimePubSub() },
-  }),
+  BOOKS_SERVER_MODULE,
 
   /*
    * Payroll — a workspace sub-app (#283, #286): employees who are CRM
@@ -1136,7 +1145,7 @@ const DECLARING_MODULES: readonly ServerModuleDescriptor[] = [
      * contacts, and who each contact IS comes from its account link (#284).
      * Without the people port, no run can be finalized (fail closed).
      */
-    imports: [CRM_SERVER_MODULE.nestModule],
+    imports: [CRM_SERVER_MODULE.nestModule, BOOKS_SERVER_MODULE.nestModule],
     contactDirectoryProvider: {
       provide: PAYROLL_CONTACT_DIRECTORY,
       inject: [CrmDirectoryService],
@@ -1146,6 +1155,16 @@ const DECLARING_MODULES: readonly ServerModuleDescriptor[] = [
       provide: PAYROLL_PEOPLE,
       inject: [CrmDirectoryService],
       useFactory: (crm: CrmDirectoryService) => new PayrollPeopleAdapter(crm),
+    },
+    /*
+     * A paid run goes into the books (#288) as one `payroll` entry, through
+     * the books' own service from their one module instance, imported above.
+     * Without it, runs are paid and read "Books not connected".
+     */
+    booksLedgerProvider: {
+      provide: PAYROLL_BOOKS_LEDGER,
+      inject: [BooksEntryService],
+      useFactory: (books: BooksEntryService) => new PayrollBooksLedgerAdapter(books),
     },
 
     resolveActorId: (request: unknown) => resolvePrincipal(request)?.userId,

@@ -27,6 +27,7 @@ export const KIND_LABEL: Readonly<Record<BooksEntryKind, string>> = {
   transfer: 'Transfer',
   profit_share: 'Profit share',
   reinvest: 'Reinvested',
+  payroll: 'Payroll',
 };
 
 /** One line under each kind in the "record" form, so the person picks the right one. */

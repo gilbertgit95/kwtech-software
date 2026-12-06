@@ -338,6 +338,40 @@ export class PayrollResolver {
     return true;
   }
 
+  // ── paying (payroll:pay, #288) ─────────────────────────────────────────────
+
+  @Mutation(() => Boolean, { name: 'payPayrollRun' })
+  async payPayrollRun(
+    @Context() gql: { req?: unknown },
+    @Args('organizationId') organizationId: string,
+    @Args('workspaceId') workspaceId: string,
+    @Args('runId') runId: string,
+    @Args('expectedVersion', { type: () => Int }) expectedVersion: number,
+    @Args('place') place: string,
+    @Args('payDay') payDay: string,
+  ): Promise<boolean> {
+    await this.runs.pay(
+      { organizationId, workspaceId },
+      this.actor(gql.req),
+      runId,
+      expectedVersion,
+      { place, payDay },
+      new Date(),
+    );
+    return true;
+  }
+
+  @Mutation(() => Boolean, { name: 'postPayrollRunToBooks' })
+  async postPayrollRunToBooks(
+    @Context() gql: { req?: unknown },
+    @Args('organizationId') organizationId: string,
+    @Args('workspaceId') workspaceId: string,
+    @Args('runId') runId: string,
+  ): Promise<boolean> {
+    await this.runs.postToBooks({ organizationId, workspaceId }, this.actor(gql.req), runId, new Date());
+    return true;
+  }
+
   // ── freezing (payroll:finalize) ──────────────────────────────────────────
 
   @Mutation(() => Boolean, { name: 'finalizePayrollRun' })

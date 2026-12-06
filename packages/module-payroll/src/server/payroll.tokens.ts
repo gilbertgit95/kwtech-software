@@ -42,3 +42,10 @@ export const PAYROLL_LIMIT_CHECKER = 'kwtech:payroll-limit-checker';
  * engine, never a fresh one.
  */
 export const PAYROLL_PUBSUB = 'kwtech:payroll-pubsub';
+
+/**
+ * A `PayrollBooksLedger` (#288). ⚠ UNBOUND MEANS NO BOOKS: a run is still
+ * marked paid — paying people never waits on the books — and reads "Books not
+ * connected"; "Post to books" records it once the app binds them.
+ */
+export const PAYROLL_BOOKS_LEDGER = 'kwtech:payroll-books-ledger';

@@ -40,6 +40,26 @@ const RUN_TONES: Readonly<Record<PayrollRunStatus, StatusTone>> = {
   voided: 'neutral',
 };
 
+/**
+ * Whether a PAID run is in the books (#288), as a chip; null for a run that
+ * is not paid (or voided), where the question does not arise.
+ */
+export function booksChip(
+  run: Pick<PayrollRunSummaryView, 'status' | 'booksState'>,
+): { label: string; tone: StatusTone } | null {
+  if (run.status !== 'paid') return null;
+  switch (run.booksState) {
+    case 'posted':
+      return { label: 'In the books', tone: 'success' };
+    case 'not_posted':
+      return { label: 'Not in the books', tone: 'danger' };
+    case 'not_connected':
+      return { label: 'Books not connected', tone: 'neutral' };
+    case 'none':
+      return null;
+  }
+}
+
 /** "Twice a month · 1–15 Dec 2026". */
 export function runTitle(run: Pick<PayrollRunSummaryView, 'frequency' | 'periodFrom' | 'periodTo'>): string {
   return `${PAYROLL_FREQUENCY_LABELS[run.frequency]} · ${payrollPeriodText({ from: run.periodFrom, to: run.periodTo })}`;

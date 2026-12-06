@@ -111,6 +111,8 @@ export function booksRefusalMessage(reason: BooksRefusal): string {
       return 'Give a reason';
     case 'part_of_share':
       return 'That is part of a profit share — void the whole share instead';
+    case 'part_of_payroll':
+      return 'That is a pay run recorded by Payroll — void the run in Payroll instead';
     case 'still_invested':
       return 'They still have capital in the business — return it first';
     case 'contact_required':

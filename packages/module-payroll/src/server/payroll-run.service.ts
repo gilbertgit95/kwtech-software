@@ -1,5 +1,12 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
-import { isPayrollDay, payrollDayFromDate, payrollDaysInclusive, payrollDayToDate } from '../domain/days.js';
+import {
+  isPayrollDay,
+  payrollDayFromDate,
+  payrollDaysInclusive,
+  payrollDayText,
+  payrollDayToDate,
+  shiftPayrollDay,
+} from '../domain/days.js';
 import { pesoText } from '../domain/money.js';
 import {
   checkPayrollAmount,
@@ -26,11 +33,14 @@ import {
 import {
   checkRunEditable,
   checkRunFinalize,
+  checkRunPay,
+  checkRunPost,
   checkRunReopen,
   checkRunVoid,
+  PAYROLL_PLACE_LABELS,
   preparePayrollReason,
 } from '../domain/runs.js';
-import type { PayrollLineKind, PayrollSettingsView } from '../types.js';
+import type { PayrollLineKind, PayrollPlace, PayrollSettingsView } from '../types.js';
 import { payrollError, unwrap } from './payroll.errors.js';
 import { PayrollEventPublisher } from './payroll.events.js';
 import { countedPayslips } from './payroll.queries.js';
@@ -42,13 +52,15 @@ import type {
   PayrollPayslipRow,
   PayrollRecurringLineRow,
   PayrollRunRow,
+  PayrollRunVersionedData,
   PayrollTransaction,
   PayrollWriteClient,
 } from './payroll.repository.js';
-import { PAYROLL_PEOPLE, PAYROLL_PRISMA_WRITE } from './payroll.tokens.js';
+import { PAYROLL_BOOKS_LEDGER, PAYROLL_PEOPLE, PAYROLL_PRISMA_WRITE } from './payroll.tokens.js';
 import { renderPayrollSettings } from './payroll.views.js';
 import { PayrollContactService } from './payroll-contact.service.js';
-import type { PayrollPeople } from './ports.js';
+import { PayrollTimeZoneService } from './payroll-time-zone.service.js';
+import type { PayrollBooksLedger, PayrollBooksOutcome, PayrollPeople } from './ports.js';
 
 /** The most lines one payslip may carry: it is read by a person. */
 export const PAYROLL_LINES_MAX = 40;
@@ -90,8 +102,11 @@ export class PayrollRunService {
     @Inject(PAYROLL_PRISMA_WRITE) private readonly prisma: PayrollWriteClient,
     private readonly contacts: PayrollContactService,
     private readonly events: PayrollEventPublisher,
+    private readonly zones: PayrollTimeZoneService,
     /** ⚠ Unbound: no run can be finalized — see `PAYROLL_PEOPLE`. */
     @Optional() @Inject(PAYROLL_PEOPLE) private readonly people?: PayrollPeople,
+    /** Unbound: runs are paid with "Books not connected" — see `PAYROLL_BOOKS_LEDGER`. */
+    @Optional() @Inject(PAYROLL_BOOKS_LEDGER) private readonly books?: PayrollBooksLedger,
   ) {}
 
   // ── starting a run ────────────────────────────────────────────────────────
@@ -610,6 +625,7 @@ export class PayrollRunService {
     now: Date,
   ): Promise<void> {
     const { reason } = unwrap(preparePayrollReason(reasonText));
+    await this.undoBooks(scope, actorId, runId, expectedVersion, reason);
     await this.prisma.$transaction(async (tx) => {
       await this.voidInside(tx, scope, actorId, runId, expectedVersion, reason, now);
     });
@@ -631,6 +647,7 @@ export class PayrollRunService {
     now: Date,
   ): Promise<string> {
     const { reason } = unwrap(preparePayrollReason(reasonText));
+    await this.undoBooks(scope, actorId, runId, expectedVersion, reason);
     const copyId = await this.prisma.$transaction(async (tx) => {
       const run = await this.voidInside(tx, scope, actorId, runId, expectedVersion, reason, now);
       const copy = await tx.payrollRun.create({
@@ -688,6 +705,86 @@ export class PayrollRunService {
     return copyId;
   }
 
+  // ── paying (payroll:pay, #288) ──────────────────────────────────────────────
+
+  /**
+   * Marks a finalized run paid — from a place, on a day from the period's
+   * start to today — and records its net total in the books as ONE `payroll`
+   * entry keyed by the run's id.
+   *
+   * ⚠ PAYING NEVER WAITS ON THE BOOKS. The run is paid first; the books are
+   * written after the commit, and what they said is kept on the run
+   * (`booksState`). Refused there, or unreachable, the run reads "Not in the
+   * books" with why, and "Post to books" tries again — the run's id makes a
+   * retry record nothing twice.
+   *
+   * ⚠ A PAY DAY THE BOOKS ARE CLOSED ON IS REFUSED BEFORE ANYTHING IS
+   * WRITTEN, naming the first open day: paid there, it could never reach them.
+   */
+  async pay(
+    scope: InScope,
+    actorId: string,
+    runId: string,
+    expectedVersion: number,
+    input: { place: string; payDay: string },
+    now: Date,
+  ): Promise<void> {
+    const { today } = await this.zones.today(scope, now);
+    const firstOpen = await this.booksFirstOpenDay(scope);
+    if (firstOpen !== null && input.payDay < firstOpen) {
+      throw payrollError(
+        'books_closed',
+        `The books are closed through ${payrollDayText(shiftPayrollDay(firstOpen, -1), true)}, because profit was shared through then. Pay on ${payrollDayText(firstOpen, true)} or later.`,
+        { firstOpenDay: firstOpen },
+      );
+    }
+    await this.prisma.$transaction(async (tx) => {
+      const run = await this.openRun(tx, scope, runId, expectedVersion);
+      const slips = await tx.payrollPayslip.findMany({
+        where: { ...scope, runId: { in: [run.id] } },
+        orderBy: [{ id: 'asc' }],
+        take: PAYROLL_RUN_PEOPLE_MAX,
+      });
+      const net = slips.reduce((sum, slip) => sum + slip.net, 0);
+      const refused = checkRunPay(
+        { status: run.status, periodFrom: payrollDayFromDate(run.periodFrom), net },
+        input,
+        today,
+      );
+      if (refused) throw payrollError(refused);
+      await this.bump(tx, scope, run, expectedVersion, {
+        status: 'paid',
+        payDay: payrollDayToDate(input.payDay),
+        paidAt: now,
+        paidById: actorId,
+        paidPlace: input.place,
+        booksState: this.books ? 'not_posted' : 'not_connected',
+        booksNote: this.books ? 'Being recorded…' : null,
+      });
+      await this.log(
+        tx,
+        scope,
+        run.id,
+        actorId,
+        `Marked paid from ${PAYROLL_PLACE_LABELS[input.place as PayrollPlace].toLowerCase()} on ${payrollDayText(input.payDay, true)}: ${pesoText(net)} net.`,
+      );
+    });
+    if (this.books) await this.post(scope, actorId, runId, now);
+    await this.announce(scope, runId, actorId);
+  }
+
+  /** Records a paid run the books did not get — refused then, unreachable, or connected since. */
+  async postToBooks(scope: InScope, actorId: string, runId: string, now: Date): Promise<void> {
+    const run = await this.prisma.payrollRun.findFirst({ where: { ...scope, id: runId } });
+    if (!run) throw payrollError('not_found');
+    const refused = checkRunPost(run);
+    if (refused) throw payrollError(refused);
+    if (!this.books) throw payrollError('not_postable', 'There are no books here to post it to.');
+    const outcome = await this.post(scope, actorId, runId, now);
+    await this.announce(scope, runId, actorId);
+    if (!outcome.ok) throw payrollError(outcome.closed ? 'books_closed' : 'books_refused', outcome.message);
+  }
+
   /** The week-start day and the overtime rate. Draft payslips take a new overtime rate on "Refresh rates". */
   async saveSettings(
     scope: InScope,
@@ -723,6 +820,102 @@ export class PayrollRunService {
   }
 
   // ── internals ─────────────────────────────────────────────────────────────
+
+  /**
+   * One attempt to put a paid run in the books, and what came of it kept on
+   * the run. Never throws: the pay already happened.
+   */
+  private async post(scope: InScope, actorId: string, runId: string, now: Date): Promise<PayrollBooksOutcome> {
+    const run = await this.prisma.payrollRun.findFirst({ where: { ...scope, id: runId } });
+    if (!this.books || !run || run.status !== 'paid' || run.paidPlace === null) {
+      return { ok: false, closed: false, message: 'This run is not paid.' };
+    }
+    const slips = await this.prisma.payrollPayslip.findMany({
+      where: { ...scope, runId: { in: [run.id] } },
+      orderBy: [{ id: 'asc' }],
+      take: PAYROLL_RUN_PEOPLE_MAX,
+    });
+    const period = payrollPeriodText({
+      from: payrollDayFromDate(run.periodFrom),
+      to: payrollDayFromDate(run.periodTo),
+    });
+    let outcome: PayrollBooksOutcome;
+    try {
+      outcome = await this.books.record(
+        scope,
+        actorId,
+        {
+          // ⚠ The run's id: a retry, or two presses, record one entry.
+          clientId: run.id,
+          amount: slips.reduce((sum, slip) => sum + slip.net, 0),
+          place: run.paidPlace,
+          day: payrollDayFromDate(run.payDay),
+          description: `Payroll ${period} · ${counted(slips.length, 'person', 'people')}`,
+        },
+        now,
+      );
+    } catch (error) {
+      this.logger.warn(`A paid run could not reach the books: ${(error as Error).message}`);
+      outcome = { ok: false, closed: false, message: 'The books could not be reached. Try “Post to books” again.' };
+    }
+    await this.prisma.payrollRun.updateMany({
+      where: { ...scope, id: run.id, status: 'paid' },
+      data: outcome.ok
+        ? { booksState: 'posted', booksNote: null }
+        : { booksState: 'not_posted', booksNote: outcome.message },
+    });
+    await this.prisma.payrollChange.create({
+      data: {
+        ...scope,
+        runId: run.id,
+        actorId,
+        text: outcome.ok ? 'Recorded in the books.' : `Not recorded in the books: ${outcome.message}`,
+      },
+    });
+    return outcome;
+  }
+
+  /**
+   * Before a PAID run is voided or corrected, its books entry is voided —
+   * first, so a refusal (the day is closed) leaves the run paid and in the
+   * books, never voided here and still counted there.
+   */
+  private async undoBooks(
+    scope: InScope,
+    actorId: string,
+    runId: string,
+    expectedVersion: number,
+    reason: string,
+  ): Promise<void> {
+    const run = await this.prisma.payrollRun.findFirst({ where: { ...scope, id: runId } });
+    if (!run) throw payrollError('not_found');
+    // A stale screen must not undo the books for a run it is not looking at.
+    if (run.version !== expectedVersion) throw payrollError('conflict');
+    if (run.status !== 'paid' || run.booksState === 'not_connected') return;
+    if (!this.books) {
+      throw payrollError('books_refused', 'The books cannot be reached to undo this run’s entry. Try again later.');
+    }
+    const outcome = await this.books.void(scope, actorId, run.id, `Pay run voided in Payroll: ${reason}`);
+    if (outcome.ok) return;
+    if (outcome.closed) {
+      throw payrollError(
+        'books_closed',
+        'Profit was already shared through this run’s pay day, so its books entry cannot be undone. Put the fix on the next run as a line instead.',
+      );
+    }
+    throw payrollError('books_refused', outcome.message);
+  }
+
+  /** The books' first open day, or null when there are none or they cannot say (the record refuses then). */
+  private async booksFirstOpenDay(scope: InScope): Promise<string | null> {
+    if (!this.books) return null;
+    try {
+      return await this.books.firstOpenDay(scope);
+    } catch (error) {
+      this.logger.warn(`The books' first open day could not be read: ${(error as Error).message}`);
+      return null;
+    }
+  }
 
   private async voidInside(
     tx: PayrollTransaction,
@@ -778,7 +971,7 @@ export class PayrollRunService {
     scope: InScope,
     run: PayrollRunRow,
     expectedVersion: number,
-    data: Omit<Parameters<PayrollTransaction['payrollRun']['updateMany']>[0]['data'], 'version'> = {},
+    data: PayrollRunVersionedData = {},
   ): Promise<void> {
     const moved = await tx.payrollRun.updateMany({
       where: { ...scope, id: run.id, version: expectedVersion },

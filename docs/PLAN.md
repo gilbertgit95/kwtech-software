@@ -645,6 +645,13 @@ Decisions 1, 2, 3 and 5 gate the next step.
 
 ## 13. Decision log
 
+- **2026-12-06** — **A paid pay run is one `payroll` entry in the books, written by Payroll and voided only from it (#288).** Cause: paying staff outside the app left the books short of their biggest expense unless somebody typed it in.
+  - **A new books kind, `payroll`**: money out, an expense in profit (category "Payroll"), closed by a profit share like any expense. Not a GraphQL operation: the app's adapter calls `BooksEntryService.recordPayroll`, keyed by the run's id (`clientId`), so pressing twice or retrying records once. The books' own Void refuses it (`part_of_payroll`): the run would still read "In the books".
+  - **One entry for the run's net total**, not one per person (operator: "1 book is enough"). Per-person detail stays in Payroll's payslips and summary.
+  - **Paying never waits on the books.** The run is marked paid first; the books are written after the commit and what they said is kept on the run (`posted`, `not_posted` with the reason, `not_connected` when no books are bound). **Post to books** retries. A pay day the books are closed on is refused before anything is written, naming the first open day.
+  - **Voiding or correcting a paid run voids its entry first**, so a refusal (the day is closed) leaves both as they were; the fix then goes on the next run as a line.
+  - **`payroll:pay`, privileged**, in `payroll-manager` (the workspace admin), Pro and Custom (a migration gives existing plans the key once). Payroll does not ask for a books key: it is the app's port, and Pro and Custom always include the books.
+  - **Not done:** paying part of a run; a payout file for banks (§12.159).
 - **2026-12-06** — **Payroll is a workspace sub-app whose employees are CRM contacts; runs are drafted, finalized and corrected, never edited after (#283, #286).** Cause: shops pay staff by salary, day or hour, weekly, twice a month or monthly, and need payslips they can trust and fix.
   - **An employee is a CRM contact plus pay settings**, `@@unique([workspaceId, crmContactId])`. Names, phones and who the person is (the account link, #284) stay in the CRM; payroll stores the name only as it was, for payslips. An archived or merged-away contact cannot be added, and a run leaves off an employee whose contact is archived, saying so in its history.
   - **Money is whole centavos, days in hundredths and hours in minutes, rounded half up once per line**; a payslip STORES its figures on every change, so a finalized one is read, never recomputed. A mid-period salary is prorated by calendar days and can be overridden, with the change logged and flagged when the preparer edits their own payslip.

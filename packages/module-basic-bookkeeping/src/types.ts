@@ -65,7 +65,9 @@ export type BooksEntryKind =
   | 'adjustment_out'
   | 'transfer'
   | 'profit_share'
-  | 'reinvest';
+  | 'reinvest'
+  /** A pay run paid, recorded by Payroll (#288): money out, an expense in profit. Voided only from Payroll. */
+  | 'payroll';
 
 /**
  * How investors' shares of profit are decided (BOOKKEEPING-PLAN §3).
@@ -113,6 +115,8 @@ export type BooksRefusal =
   | 'already_voided'
   | 'reason_required'
   | 'part_of_share'
+  /** A payroll entry: voided only by voiding its pay run in Payroll (#288). */
+  | 'part_of_payroll'
   | 'still_invested'
   /** A new investor or loan needs a person picked from the CRM (#253). */
   | 'contact_required'

@@ -160,6 +160,11 @@ export function renderPayrollRunSummary(
     createdAt: row.createdAt.toISOString(),
     finalizedAt: iso(row.finalizedAt),
     voidedAt: iso(row.voidedAt),
+    paidAt: iso(row.paidAt),
+    // A wire string narrowed: only `pay` writes it, from `isPayrollPlace`.
+    paidPlace: row.paidPlace as PayrollRunSummaryView['paidPlace'],
+    booksState: row.booksState,
+    booksNote: row.booksNote,
   };
 }
 

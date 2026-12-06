@@ -16,7 +16,7 @@ import {
 import type { PayrollFrequency, PayrollOverviewView, PayrollPeriod } from '../../types.js';
 import type { PayrollContext } from '../use-payroll.js';
 import { usePayrollAction } from '../use-payroll.js';
-import { frequenciesInUse, runChip, runTitle, suggestedPeriod } from '../view/labels.js';
+import { booksChip, frequenciesInUse, runChip, runTitle, suggestedPeriod } from '../view/labels.js';
 import { buttonClass, Modal } from './controls.js';
 import { Alert, RowButton, StatusChip, Tabs } from './layout.js';
 
@@ -107,6 +107,11 @@ export function RunsSection({
                   </span>
                   <span className="flex shrink-0 items-center gap-2">
                     <span className="hidden text-sm font-medium tabular-nums @sm:inline">{pesoText(run.net)}</span>
+                    {booksChip(run) ? (
+                      <span className="hidden @md:inline-flex">
+                        <StatusChip label={booksChip(run)?.label ?? ''} tone={booksChip(run)?.tone ?? 'neutral'} />
+                      </span>
+                    ) : null}
                     <StatusChip label={chip.label} tone={chip.tone} />
                   </span>
                 </RowButton>

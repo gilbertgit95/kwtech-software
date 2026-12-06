@@ -165,6 +165,7 @@ read the overview again.
 | `payout`, `capital_return` | out | `recordBooksInvestorEntry` (`books:manage_investors`) |
 | `reinvest` | no money moves | `recordBooksInvestorEntry` (`books:manage_investors`) |
 | `profit_share` | no money moves | `shareBooksProfit` (`books:manage_investors`) |
+| `payroll` | out (an expense in profit, category "Payroll") | none: Payroll's adapter calls `BooksEntryService.recordPayroll` when a run is paid (#288) |
 
 ## The domain entry point
 
@@ -194,6 +195,13 @@ read the overview again.
   loan. A void may not leave capital or a loan below zero.
 - **Voiding an investor's entry needs `books:manage_investors`** as well as the
   binding's `books:record`, asked through the access port.
+- **A pay run is one `payroll` entry**, written by Payroll when the run is
+  marked paid (#288): `recordPayroll` (`clientId` = the run's id, so a retry
+  records once), `voidPayroll` (by the run, when the run is voided or
+  corrected) and `firstOpenDay` (the day after profit was last shared). It is
+  an expense, so it is closed by a profit share like one; the ledger offers no
+  Void on it and `voidBooksEntry` refuses it (`part_of_payroll`) — the run
+  would still read "In the books".
 - **A profit share and a POS import are voided whole, latest first.** Voiding
   any entry of an import voids the import, and its days can be brought in again.
 - **POS sales come in whole days, once, in order**, from the chosen first day

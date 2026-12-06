@@ -8,7 +8,7 @@
 const LINE = 'id kind label amount';
 const EMPLOYEE = `id crmContactId name savedName crmNote position basis frequency rate startDay endDay frequencySince lastPaidDay recurringLines { ${LINE} } version`;
 const SUMMARY =
-  'id frequency periodFrom periodTo payDay status people gross additions deductions net reopened correctsRunId createdAt finalizedAt voidedAt';
+  'id frequency periodFrom periodTo payDay status people gross additions deductions net reopened correctsRunId createdAt finalizedAt voidedAt paidAt paidPlace booksState booksNote';
 const PAYSLIP = `id employeeId crmContactId name position basis rate coveredFrom coveredTo periodDays coveredDays dayHundredths hourMinutes overtimeMinutes overtimeBp baseOverride computedBase base overtime gross additions deductions net prorationNote rateChanged selfEdited lines { ${LINE} recurring }`;
 const SETTINGS = 'weekStartsOn overtimeBp version';
 const CONTACT_ENTRY =
@@ -29,7 +29,7 @@ export const PAYROLL_OPERATIONS = {
 
   payrollRun: `query PayrollRun(${SCOPE_VARS}, $runId: String!) {
     payrollRun(${SCOPE_ARGS}, runId: $runId) {
-      ${SUMMARY} version voidReason correctedByRunId payslips { ${PAYSLIP} } changes { id at actorName text }
+      ${SUMMARY} version voidReason correctedByRunId payslips { ${PAYSLIP} } changes { id at actorName text } booksConnected booksFirstOpenDay
     }
   }`,
 
@@ -112,6 +112,14 @@ export const PAYROLL_OPERATIONS = {
   }`,
 
   // ── freezing ──────────────────────────────────────────────────────────────
+
+  payPayrollRun: `mutation PayPayrollRun(${RUN_VARS}, $place: String!, $payDay: String!) {
+    payPayrollRun(${RUN_ARGS}, place: $place, payDay: $payDay)
+  }`,
+
+  postPayrollRunToBooks: `mutation PostPayrollRunToBooks(${SCOPE_VARS}, $runId: String!) {
+    postPayrollRunToBooks(${SCOPE_ARGS}, runId: $runId)
+  }`,
 
   finalizePayrollRun: `mutation FinalizePayrollRun(${RUN_VARS}) {
     finalizePayrollRun(${RUN_ARGS})

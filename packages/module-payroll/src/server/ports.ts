@@ -40,3 +40,30 @@ export interface PayrollMemberDirectory {
 export interface PayrollWorkspaceTimeZone {
   timeZoneOf(organizationId: string, workspaceId: string): Promise<string | null>;
 }
+
+/** What the books said to a pay run: done, or why not — and whether it was because the day is closed. */
+export type PayrollBooksOutcome = { ok: true } | { ok: false; closed: boolean; message: string };
+
+/**
+ * THE BOOKS, for paid runs (#288): one `payroll` entry a run, keyed by the
+ * run's id so a retry records nothing new. Answered by `module-basic-
+ * bookkeeping` through the app's adapter.
+ */
+export interface PayrollBooksLedger {
+  /** Records the run's net total as paid. Never throws for a refusal: says it. */
+  record(
+    scope: { organizationId: string; workspaceId: string },
+    actorId: string,
+    entry: { clientId: string; amount: number; place: string; day: string; description: string },
+    now: Date,
+  ): Promise<PayrollBooksOutcome>;
+  /** Voids the run's entry; ok when there is none left to void. */
+  void(
+    scope: { organizationId: string; workspaceId: string },
+    actorId: string,
+    clientId: string,
+    reason: string,
+  ): Promise<PayrollBooksOutcome>;
+  /** The first day the books take an expense on; null: any day. */
+  firstOpenDay(scope: { organizationId: string; workspaceId: string }): Promise<string | null>;
+}

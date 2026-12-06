@@ -83,6 +83,8 @@ export interface PayrollClient {
   removeLine(scope: PayrollScopeView, run: PayrollRunRef, lineId: string): Promise<boolean>;
   refreshRates(scope: PayrollScopeView, run: PayrollRunRef): Promise<boolean>;
   setPayDay(scope: PayrollScopeView, run: PayrollRunRef, payDay: string): Promise<boolean>;
+  pay(scope: PayrollScopeView, run: PayrollRunRef, input: { place: string; payDay: string }): Promise<boolean>;
+  postToBooks(scope: PayrollScopeView, runId: string): Promise<boolean>;
   finalize(scope: PayrollScopeView, run: PayrollRunRef): Promise<boolean>;
   reopen(scope: PayrollScopeView, run: PayrollRunRef): Promise<boolean>;
   voidRun(scope: PayrollScopeView, run: PayrollRunRef, reason: string): Promise<boolean>;
@@ -156,6 +158,8 @@ export function createPayrollClient(options: { graphqlPath?: string } = {}): Pay
     removeLine: (scope, run, lineId) => call('removePayrollLine', scope, { ...runVars(run), lineId }),
     refreshRates: (scope, run) => call('refreshPayrollRates', scope, runVars(run)),
     setPayDay: (scope, run, payDay) => call('setPayrollPayDay', scope, { ...runVars(run), payDay }),
+    pay: (scope, run, input) => call('payPayrollRun', scope, { ...runVars(run), ...input }),
+    postToBooks: (scope, runId) => call('postPayrollRunToBooks', scope, { runId }),
     finalize: (scope, run) => call('finalizePayrollRun', scope, runVars(run)),
     reopen: (scope, run) => call('reopenPayrollRun', scope, runVars(run)),
     voidRun: (scope, run, reason) => call('voidPayrollRun', scope, { ...runVars(run), reason }),

@@ -1,7 +1,7 @@
 import type { ContactLink, ContactRef } from '@kwtech/module-kit';
 import { Inject, Injectable } from '@nestjs/common';
 import { investorBalance, investorBalances, loanBalances } from '../domain/balances.js';
-import { booksDayFromDate, booksDayToDate, prepareBooksDay, previousBooksDay } from '../domain/days.js';
+import { booksDayFromDate, booksDayToDate, nextBooksDay, prepareBooksDay, previousBooksDay } from '../domain/days.js';
 import { BOOKS_INVESTOR_KINDS, BOOKS_RECORDED_KINDS, decidesShares, prepareBooksEntry } from '../domain/entries.js';
 import { checkInvestorEntry, checkLoanRepayment, isInvestorEntryKind } from '../domain/investors.js';
 import { prepareBooksLine, prepareBooksReason, prepareBooksText } from '../domain/text.js';
@@ -15,6 +15,7 @@ import {
   lockBooks,
   moveMarks,
   readEntries,
+  readSettings,
   toLedgerEntry,
 } from './books.lookup.js';
 import type { BooksEntryRow, BooksLoanRow, BooksTransaction, BooksWriteClient, InScope } from './books.repository.js';
@@ -54,6 +55,21 @@ export interface RecordBooksInvestorEntryInput {
   clientId: string;
 }
 
+/**
+ * A pay run paid, as Payroll sends it (#288). Not a GraphQL operation: the
+ * app's payroll adapter calls it, after Payroll checked `payroll:pay`.
+ */
+export interface RecordBooksPayrollInput {
+  /** The run's total net pay, in centavos. */
+  amount: number;
+  place: string;
+  day: string;
+  /** "Payroll 1–15 Dec 2026 · 4 people". */
+  description: string;
+  /** ⚠ The pay run's id: the same run posts once, however often it is retried. */
+  clientId: string;
+}
+
 /** Lending: to a new borrower (`loanId` omitted, `pick` given), or more to one already owing. */
 export interface LendBooksMoneyInput {
   loanId?: string | null | undefined;
@@ -83,6 +99,9 @@ interface PreparedEntry {
   advance: boolean;
   clientId: string;
 }
+
+/** The category a paid pay run is filed under, so the monthly table groups every run together. */
+export const BOOKS_PAYROLL_CATEGORY = 'Payroll';
 
 /** A client id as stored: a short, plain token. */
 function prepareClientId(raw: string): string {
@@ -272,6 +291,8 @@ export class BooksEntryService {
     const found = await this.prisma.booksEntry.findFirst({ where: { ...scope, id: entryId } });
     if (!found) throw refusalError('not_found');
     if (found.kind === 'profit_share') throw refusalError('part_of_share');
+    // ⚠ Payroll's run would still read "in the books"; it is voided by voiding the run (#288).
+    if (found.kind === 'payroll') throw refusalError('part_of_payroll');
     if (isInvestorEntryKind(found.kind) && !(await this.access.holds(scope, actorId, BOOKS_FEATURE.manageInvestors))) {
       throw refusalError('not_permitted');
     }
@@ -300,6 +321,74 @@ export class BooksEntryService {
     const after = await this.prisma.booksEntry.findFirst({ where: { ...scope, id: entryId } });
     if (!after) throw refusalError('not_found');
     return renderEntry(after);
+  }
+
+  /**
+   * Records a paid pay run (#288): one `payroll` entry for its net total,
+   * category "Payroll" so the monthly table groups it. A replay of the same
+   * run returns the entry already there. Dated in a period whose profit is
+   * shared, it is refused (`day_shared`), as an expense would be.
+   */
+  async recordPayroll(
+    scope: InScope,
+    actorId: string,
+    input: RecordBooksPayrollInput,
+    now: Date,
+  ): Promise<BooksEntryView> {
+    const entry = await this.prepare(scope, now, {
+      kind: 'payroll',
+      amount: input.amount,
+      place: input.place,
+      toPlace: null,
+      day: input.day,
+      category: BOOKS_PAYROLL_CATEGORY,
+      description: input.description,
+      reference: null,
+      investorId: null,
+      loanId: null,
+      advance: false,
+      clientId: input.clientId,
+    });
+    return this.write(scope, actorId, entry, async () => undefined);
+  }
+
+  /**
+   * Voids the entry a pay run posted (#288) — the only way a `payroll` entry
+   * is voided. `absent`: the run never reached the books, or its entry is
+   * already voided; either way nothing is left to undo. Dated in a shared
+   * period it is refused (`day_shared`).
+   */
+  async voidPayroll(
+    scope: InScope,
+    actorId: string,
+    clientId: string,
+    rawReason: string,
+  ): Promise<'voided' | 'absent'> {
+    const { reason } = unwrap(prepareBooksReason(rawReason));
+    const id = prepareClientId(clientId);
+    const found = await this.prisma.booksEntry.findFirst({ where: { ...scope, clientId: id } });
+    if (found?.kind !== 'payroll' || found.voidedAt !== null) return 'absent';
+    const outcome = await this.prisma.$transaction(async (tx) => {
+      const settings = await lockBooks(tx, scope, actorId);
+      if (isShared(settings, booksDayFromDate(found.day))) throw refusalError('day_shared');
+      const updated = await tx.booksEntry.updateMany({
+        where: { ...scope, id: found.id, voidedAt: null },
+        data: { voidedAt: new Date(), voidedById: actorId, voidReason: reason },
+      });
+      return updated.count === 0 ? 'absent' : 'voided';
+    });
+    if (outcome === 'voided') await this.events.changed(scope, actorId);
+    return outcome;
+  }
+
+  /**
+   * The first day an expense may still be recorded or voided on: the day after
+   * profit was last shared, or null when nothing is shared yet (#288). Payroll
+   * shows it beside a refused pay day, with a button to use it.
+   */
+  async firstOpenDay(scope: InScope): Promise<BooksDay | null> {
+    const settings = await readSettings(this.prisma, scope);
+    return settings.sharedThrough === null ? null : nextBooksDay(settings.sharedThrough);
   }
 
   /** Normalises and validates a draft — everything that needs no database. */

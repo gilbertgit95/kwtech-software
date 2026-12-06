@@ -21,6 +21,8 @@ export const PAYROLL_FEATURE = {
   prepare: 'payroll:prepare',
   /** Freeze a run (finalize), reopen it before it is paid, void it or correct it, and the payroll settings. */
   finalize: 'payroll:finalize',
+  /** Mark a finalized run paid, which records it in the books, and post a paid run the books missed (#288). */
+  pay: 'payroll:pay',
 } as const;
 
 export type PayrollFeatureKey = (typeof PAYROLL_FEATURE)[keyof typeof PAYROLL_FEATURE];
@@ -99,6 +101,21 @@ export const PAYROLL_FEATURE_REGISTRY: readonly FeatureContribution[] = [
       op('Mutation.savePayrollSettings'),
     ],
   },
+  {
+    key: PAYROLL_FEATURE.pay,
+    module: 'payroll',
+    /*
+     * ⚠ PRIVILEGED: money moves. Marking a run paid writes it into the books
+     * (#288), out of cash on hand and into the month's expenses.
+     */
+    isPrivileged: true,
+    level: 'workspace',
+    label: 'Pay payroll',
+    description:
+      'Mark a finalized run paid, which records its net pay in the books, and post a paid run the books missed.',
+    tags: ['payroll'],
+    bindings: [op('Mutation.payPayrollRun'), op('Mutation.postPayrollRunToBooks')],
+  },
 ];
 
 export const PAYROLL_LIMIT = {
@@ -137,7 +154,8 @@ export interface PayrollRolePreset {
 
 /**
  * ⚠ THE MANAGER HOLDS EVERY KEY: grants add up, so a business with nobody
- * else runs payroll with that role alone. A preparer drafts and cannot freeze.
+ * else runs payroll with that role alone. A preparer drafts and can neither
+ * freeze nor pay.
  */
 export const PAYROLL_ROLE_PRESETS: readonly PayrollRolePreset[] = [
   {
@@ -152,6 +170,6 @@ export const PAYROLL_ROLE_PRESETS: readonly PayrollRolePreset[] = [
     label: 'Payroll manager',
     icon: 'banknote',
     level: 'workspace',
-    features: [PAYROLL_FEATURE.view, PAYROLL_FEATURE.prepare, PAYROLL_FEATURE.finalize],
+    features: [PAYROLL_FEATURE.view, PAYROLL_FEATURE.prepare, PAYROLL_FEATURE.finalize, PAYROLL_FEATURE.pay],
   },
 ];

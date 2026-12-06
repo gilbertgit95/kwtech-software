@@ -7,7 +7,12 @@ import type { PayrollOverviewView, PayrollRunView, PayrollSummaryView } from '..
 import { payrollError } from './payroll.errors.js';
 import { lastPaidDays } from './payroll.queries.js';
 import type { InScope, PayrollWriteClient } from './payroll.repository.js';
-import { PAYROLL_LIMIT_CHECKER, PAYROLL_MEMBER_DIRECTORY, PAYROLL_PRISMA_WRITE } from './payroll.tokens.js';
+import {
+  PAYROLL_BOOKS_LEDGER,
+  PAYROLL_LIMIT_CHECKER,
+  PAYROLL_MEMBER_DIRECTORY,
+  PAYROLL_PRISMA_WRITE,
+} from './payroll.tokens.js';
 import {
   payslipRateChanged,
   renderPayrollChange,
@@ -18,7 +23,7 @@ import {
 } from './payroll.views.js';
 import { PayrollContactService } from './payroll-contact.service.js';
 import { PayrollTimeZoneService } from './payroll-time-zone.service.js';
-import type { PayrollMemberDirectory } from './ports.js';
+import type { PayrollBooksLedger, PayrollMemberDirectory } from './ports.js';
 
 /** How many employees and runs the overview reads. A small business's payroll fits many times over. */
 const EMPLOYEES_MAX = 500;
@@ -42,6 +47,7 @@ export class PayrollService {
     private readonly zones: PayrollTimeZoneService,
     @Optional() @Inject(PAYROLL_MEMBER_DIRECTORY) private readonly members?: PayrollMemberDirectory,
     @Optional() @Inject(PAYROLL_LIMIT_CHECKER) private readonly limits?: LimitChecker,
+    @Optional() @Inject(PAYROLL_BOOKS_LEDGER) private readonly books?: PayrollBooksLedger,
   ) {}
 
   async overview(scope: InScope, actorId: string, now: Date): Promise<PayrollOverviewView> {
@@ -138,7 +144,13 @@ export class PayrollService {
         : [];
     const employeeById = new Map(employees.map((row) => [row.id, row]));
     const overtimeBp = renderPayrollSettings(settings).overtimeBp;
-    const names = await this.names(changes.map((change) => change.actorId));
+    const [names, booksFirstOpenDay] = await Promise.all([
+      this.names(changes.map((change) => change.actorId)),
+      // Asked only where a pay day is still to be chosen or posted: finalized, or paid and not in the books.
+      run.status === 'finalized' || (run.status === 'paid' && run.booksState !== 'posted')
+        ? this.firstOpenDay(scope)
+        : null,
+    ]);
     return {
       ...renderPayrollRunSummary(run, payslips),
       version: run.version,
@@ -154,6 +166,8 @@ export class PayrollService {
         }),
       ),
       changes: changes.map((change) => renderPayrollChange(change, names)),
+      booksConnected: this.books !== undefined,
+      booksFirstOpenDay,
     };
   }
 
@@ -198,6 +212,17 @@ export class PayrollService {
       })),
       { from, to, truncated: runs.length > PAYROLL_SUMMARY_RUNS_MAX || payslips.length > SUMMARY_PAYSLIPS_MAX },
     );
+  }
+
+  /** The books' first open day, as a hint. Never throws: the pay itself asks again and refuses there. */
+  private async firstOpenDay(scope: InScope): Promise<string | null> {
+    if (!this.books) return null;
+    try {
+      return await this.books.firstOpenDay(scope);
+    } catch (error) {
+      this.logger.warn(`The books' first open day could not be read: ${(error as Error).message}`);
+      return null;
+    }
   }
 
   /** Names for the history. Never throws: a directory that fails names nobody. */

@@ -79,6 +79,8 @@ describe('the payroll resolver', () => {
     expect(BOUND.get('Mutation.correctPayrollRun')).toBe(PAYROLL_FEATURE.finalize);
     expect(BOUND.get('Mutation.updatePayrollPayslip')).toBe(PAYROLL_FEATURE.prepare);
     expect(BOUND.get('Query.payrollOverview')).toBe(PAYROLL_FEATURE.view);
+    expect(BOUND.get('Mutation.payPayrollRun')).toBe(PAYROLL_FEATURE.pay);
+    expect(BOUND.get('Mutation.postPayrollRunToBooks')).toBe(PAYROLL_FEATURE.pay);
   });
 });
 

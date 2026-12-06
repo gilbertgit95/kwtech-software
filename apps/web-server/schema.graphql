@@ -1334,7 +1334,9 @@ type Mutation {
   pairPrintAgent(agentVersion: String, code: String!, hostName: String): PrintAgentPairing
   pauseJobProcess(processKey: String!, reason: String!): JobProcess!
   payLaterPosOrder(orderId: String!, organizationId: String!, version: Int!, workspaceId: String!): PosOrder!
+  payPayrollRun(expectedVersion: Int!, organizationId: String!, payDay: String!, place: String!, runId: String!, workspaceId: String!): Boolean!
   payPosOrder(input: PayPosOrderInput!, orderId: String!, organizationId: String!, version: Int!, workspaceId: String!): PosOrder!
+  postPayrollRunToBooks(organizationId: String!, runId: String!, workspaceId: String!): Boolean!
   previewPlanClone(current: [String!]!, mode: String!, sourcePlanKey: String!): PlanClonePreview!
   previewRoleClone(current: [String!]!, level: String!, mode: String!, sourceRoleId: String!): RoleClonePreview!
   printAgentHeartbeat: Boolean!
@@ -1850,6 +1852,10 @@ type PayrollRecurringLine {
 
 type PayrollRun {
   additions: Int!
+  booksConnected: Boolean!
+  booksFirstOpenDay: String
+  booksNote: String
+  booksState: String!
   changes: [PayrollChange!]!
   correctedByRunId: String
   correctsRunId: String
@@ -1860,6 +1866,8 @@ type PayrollRun {
   gross: Int!
   id: String!
   net: Int!
+  paidAt: String
+  paidPlace: String
   payDay: String!
   payslips: [PayrollPayslip!]!
   people: Int!
@@ -1874,6 +1882,8 @@ type PayrollRun {
 
 type PayrollRunSummary {
   additions: Int!
+  booksNote: String
+  booksState: String!
   correctsRunId: String
   createdAt: String!
   deductions: Int!
@@ -1882,6 +1892,8 @@ type PayrollRunSummary {
   gross: Int!
   id: String!
   net: Int!
+  paidAt: String
+  paidPlace: String
   payDay: String!
   people: Int!
   periodFrom: String!
