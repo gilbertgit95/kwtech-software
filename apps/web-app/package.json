@@ -27,6 +27,7 @@
     "@kwtech/module-local-network": "workspace:*",
     "@kwtech/module-note": "workspace:*",
     "@kwtech/module-notification": "workspace:*",
+    "@kwtech/module-payroll": "workspace:*",
     "@kwtech/module-permissions": "workspace:*",
     "@kwtech/module-platform-billing": "workspace:*",
     "@kwtech/module-print": "workspace:*",

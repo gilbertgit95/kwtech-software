@@ -13,6 +13,7 @@ import { composeApps, type WebModuleDescriptor } from '@kwtech/module-kit';
 import { localNetworkWebModule } from '@kwtech/module-local-network/react';
 import { noteWebModule } from '@kwtech/module-note/react';
 import { notificationWebModule } from '@kwtech/module-notification/react';
+import { payrollWebModule } from '@kwtech/module-payroll/react';
 import { permissionsWebModuleWith } from '@kwtech/module-permissions/react';
 import { PLATFORM_BILLING_FEATURE } from '@kwtech/module-platform-billing';
 import { platformBillingWebModule } from '@kwtech/module-platform-billing/react';
@@ -76,6 +77,8 @@ const FEATURE_MODULES: readonly WebModuleDescriptor[] = [
   stockWebModule(),
   // The books: cash on hand, investors, profit shares and loans — after the POS on the Apps page.
   booksWebModule(),
+  // Payroll: staff from the CRM, salary, daily or hourly, and runs — after the books (#286).
+  payrollWebModule(),
   // Booking: services, who performs them and when, and the day's reservations — after the books.
   bookingWebModule(),
   // The print studio: photos laid out on paper at exact sizes, and documents — after booking.

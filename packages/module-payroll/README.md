@@ -1,0 +1,126 @@
+# @kwtech/module-payroll
+
+Paying a workspace's staff, run as a **sub-app** on the workspace's Apps page
+(`module-app-hub`). Employees are the organization's **CRM contacts** with pay
+settings: a salary, a daily rate or an hourly rate, paid weekly, twice a month
+or monthly. Pay is worked out in **runs**, one period of one frequency, drafted
+step by step, then finalized. The prefix is `payroll` (`payroll:*` keys, app
+key `payroll`, `Payroll*` models, `payroll_*` tables).
+
+The spec and its phases: issue #283 (phase 2, this module's core, is #286).
+The decisions: PLAN §13, 2026-12-06. What is left out: PLAN §12.155–§12.160.
+
+## In a Next.js app
+
+```ts
+// apps/web-app/src/modules.ts
+import { payrollWebModule } from '@kwtech/module-payroll/react';
+const FEATURE_MODULES = [..., payrollWebModule()];
+```
+
+One sub-app, `payroll` ("Payroll", icon `banknote`, order 55, gated on
+`payroll:view`), component `PayrollApp`. No routes and no drawer entry.
+Sections: **Runs**, **Employees**, and **Settings** for `payroll:finalize`.
+
+- **Runs** lists every run with a status chip (Draft, Reopened, Finalized,
+  Paid, Voided). **New run** picks a frequency and a period (‹ › steps through
+  them, suggesting the one after the latest run) and shows who will be on it.
+- **A run** is a guided flow: **Days & hours** (a grid, one row a person, the
+  fields their basis needs, gross worked out as they type and saved on leaving
+  the field), **Additions & deductions** (per payslip, + or −, a name with
+  suggestions, an amount), **Review & finalize** (what to check, red items
+  block, then Finalize). A finalized run offers **Reopen** (not paid yet),
+  **Correct** (void and copy) and **Void**, each asking why. The history is
+  folded under the run.
+- **Employees** adds people from the CRM through `ContactPicker` (or adds them
+  to the CRM in the same step), with position, basis, frequency, rate, first
+  and last day, and lines that repeat on every payslip.
+
+Every change sends the run's `version`; a screen that fell behind is refused
+and reloads. Times in the history are in the workspace's zone.
+
+## In a NestJS app
+
+```ts
+payrollServerModule({
+  prismaWriteProvider,          // ⚠ required: the write client, with $transaction
+  contactDirectoryProvider,     // PAYROLL_CONTACT_DIRECTORY → the CRM (module-kit's ContactDirectory)
+  peopleProvider,               // PAYROLL_PEOPLE → who each contact is (the CRM's account link)
+  memberDirectoryProvider,      // PAYROLL_MEMBER_DIRECTORY → names for the history
+  workspaceTimeZoneProvider,    // PAYROLL_WORKSPACE_TIME_ZONE
+  limitCheckerProvider,         // PAYROLL_LIMIT_CHECKER → the plan's payroll:employees cap
+  pubsubProvider,               // PAYROLL_PUBSUB → the app's one engine
+  imports: [CRM_SERVER_MODULE.nestModule],
+  resolveActorId: (req) => resolvePrincipal(req)?.userId,
+});
+```
+
+What unbound means, port by port:
+
+| Port | Unbound |
+|---|---|
+| `PAYROLL_CONTACT_DIRECTORY` | nobody new can be added; names show as saved, with "the CRM can't be reached" |
+| `PAYROLL_PEOPLE` | ⚠ **no run can be finalized** (`crm_unavailable`): a payslip must record who it is for |
+| `PAYROLL_MEMBER_DIRECTORY` | the history says "A former member" |
+| `PAYROLL_WORKSPACE_TIME_ZONE` | Asia/Manila |
+| `PAYROLL_LIMIT_CHECKER` | the declared default cap, 10 |
+| `PAYROLL_PUBSUB` | not live; screens re-read on their own changes |
+
+`PayrollContactService.relink(org, from, to)` is the CRM merge's step (#256):
+it moves employees to the kept contact, and skips a workspace where the kept
+contact already is an employee. Payslips keep the contact they were made for.
+
+## Realtime
+
+`payroll.changed`, ids only: `{ organizationId, workspaceId, runId, actorId }`.
+`workspaceId: null` reaches every workspace of the organization (a CRM change).
+The subscription `payrollEvents` is wrapped in `withCatchUp` and filtered per
+workspace (`isPayrollEventFor`); the app debounces and re-reads.
+
+## Vocabulary
+
+- **Employee**: a CRM contact on this workspace's payroll, with basis,
+  frequency, rate, first and last day. Ended, never deleted.
+- **Run**: one frequency, one period (weekly from the workspace's week-start
+  day; twice a month 1–15 and 16–end; monthly the calendar month), a pay day,
+  and a status: `draft` → `finalized` → (`paid`, #288) or `voided`.
+- **Payslip**: one person on one run. It stores the rate, the days it covers,
+  the days or hours worked and every figure, on every change.
+- **Line**: an addition or deduction on a payslip; a **recurring line** is
+  copied onto every new payslip of that person.
+
+## The domain entry point
+
+`@kwtech/module-payroll` exports the pure rules: `payrollPeriodContaining`,
+`payrollBasePay`, `payrollPayslipFigures`, `planFrequencySince`,
+`checkRunFinalize` and the rest, the money and quantity parsers
+(`parsePesos`, `parsePayrollDays`, `parsePayrollHours`), the feature keys,
+`PAYROLL_OPERATIONS` and `payrollRefusalMessage`.
+
+## The rules that keep the numbers honest
+
+- **Whole centavos**, days in hundredths, hours in minutes; rounded half up,
+  once per figure. A salary covering part of a period is prorated by calendar
+  days (and the preparer may override the amount; the change is logged, and
+  flagged when somebody edits their own payslip).
+- **One person, one live run per day.** Creating a run leaves off anybody
+  already paid for those days, and finalizing checks again. A frequency change
+  starts after the last day already on a run.
+- **Finalized is frozen**: Reopen, Correct or Void, never edit. Finalizing
+  records which member each payslip's contact is linked to, then; reopening
+  clears it.
+- **A negative net cannot be finalized**; the refusal names the person.
+- **An archived contact** cannot be added, and is left off new runs.
+
+## What it declares
+
+| Key | Level | Guards |
+|---|---|---|
+| `payroll:view` | workspace | the overview, a run, the live stream |
+| `payroll:prepare` | workspace | employees, recurring lines, drafts: people, days, hours, lines, rates, pay day |
+| `payroll:finalize` (privileged) | workspace | finalize, reopen, void, correct, settings |
+
+Limit `payroll:employees` (plan, per workspace, default 10): people employed on
+or after today. Presets: `payroll-preparer` (view, prepare) and
+`payroll-manager` (all three). The app gives `payroll-manager` to the workspace
+admin and sells payroll on Pro and Custom.

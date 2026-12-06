@@ -28,6 +28,7 @@ import {
 import { LOCAL_NETWORK_FEATURE_REGISTRY } from '@kwtech/module-local-network';
 import { NOTE_FEATURE_REGISTRY, NOTE_LIMIT_REGISTRY } from '@kwtech/module-note';
 import { NOTIFICATION_FEATURE_REGISTRY } from '@kwtech/module-notification';
+import { PAYROLL_FEATURE_REGISTRY, PAYROLL_LIMIT_REGISTRY } from '@kwtech/module-payroll';
 import type { AppDefaultSpec, FeatureSpec, LimitSpec, RoleLevel } from '@kwtech/module-permissions';
 import {
   APP_DEFAULT_MOMENT_REGISTRY,
@@ -214,6 +215,12 @@ const MODULE_DECLARATIONS: readonly ModuleDeclaration[] = [
    * every bookkeeping operation is reachable by anybody signed in.
    */
   { key: 'books', features: BOOKS_FEATURE_REGISTRY },
+  /*
+   * ⚠ And payroll's — everybody's pay. Leave this out and every payroll
+   * operation is reachable by anybody signed in, and the employee cap is never
+   * mirrored for plans.
+   */
+  { key: 'payroll', features: PAYROLL_FEATURE_REGISTRY, limits: PAYROLL_LIMIT_REGISTRY },
   /*
    * ⚠ And stock's — a confirmed stock take overwrites on hand. Leave this out
    * and every stock operation is reachable by anybody signed in, the item cap

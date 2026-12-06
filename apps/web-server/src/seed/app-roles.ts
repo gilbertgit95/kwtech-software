@@ -12,6 +12,7 @@ import { JOBS_FEATURE } from '@kwtech/module-jobs';
 import { LOCAL_NETWORK_FEATURE } from '@kwtech/module-local-network';
 import { NOTE_ROLE_PRESETS, type NoteRolePreset } from '@kwtech/module-note';
 import { NOTIFICATION_FEATURE, NOTIFICATION_ROLE_PRESETS } from '@kwtech/module-notification';
+import { PAYROLL_ROLE_PRESETS, type PayrollRolePreset } from '@kwtech/module-payroll';
 import { FEATURE, LIMIT } from '@kwtech/module-permissions';
 import { registryFeatureKeys, type SystemRoleDefinition } from '@kwtech/module-permissions/server';
 import { PLATFORM_BILLING_ROLE_PRESETS, type PlatformBillingRolePreset } from '@kwtech/module-platform-billing';
@@ -506,6 +507,20 @@ function booksPreset(key: string): BooksRolePreset {
 }
 
 /**
+ * A payroll preset, read by key (#283, #286). Only the workspace ADMIN holds
+ * payroll (`payroll-manager`: prepare, finalize, settings): everybody's pay is
+ * the most private thing in a workspace, so neither the supervisor nor staff
+ * get any of it. A shop where a supervisor prepares payroll builds a role with
+ * `payroll-preparer` on `/admin/roles`. Seeing one's OWN payslips is phase 5's
+ * organization-level key, for every member. THROWS if a preset is gone.
+ */
+function payrollPreset(key: string): PayrollRolePreset {
+  const preset = PAYROLL_ROLE_PRESETS.find((one) => one.key === key);
+  if (!preset) throw new Error(`module-payroll no longer ships a '${key}' preset; app-roles.ts must be updated.`);
+  return preset;
+}
+
+/**
  * A stock preset, read by key (INVENTORY-PLAN §8). Folded into the two
  * workspace roles, as the point of sale's are (operator, 2026-10-21): a
  * workspace admin is `stock-manager` (items, materials lists, stock takes) and
@@ -634,6 +649,8 @@ const WORKSPACE_ADMIN: SystemRoleDefinition = {
     ...posPreset('pos-manager').features,
     // The books: cash on hand, recording money, investors and sharing profit.
     ...booksPreset('books-owner').features,
+    // Payroll: employees, runs, finalizing them, and the settings.
+    ...payrollPreset('payroll-manager').features,
     // Stock: what is counted, what each product uses up, deliveries, waste and stock takes.
     ...stockPreset('stock-manager').features,
     // Booking: the day, the bookings, and what can be booked when.

@@ -10,6 +10,7 @@ import type { FilePrismaClient, FileTransaction } from '@kwtech/module-file-mana
 import type { JobsSyncClient, JobsTransaction } from '@kwtech/module-jobs/server';
 import type { NotePrismaClient, NoteTransaction } from '@kwtech/module-note/server';
 import type { NotificationPrismaClient, NotificationTransaction } from '@kwtech/module-notification/server';
+import type { PayrollTransaction } from '@kwtech/module-payroll/server';
 import type { PermissionsPrismaClient, PermissionsTransaction } from '@kwtech/module-permissions/server';
 import type { PlatformBillingPrismaClient, PlatformBillingTransaction } from '@kwtech/module-platform-billing/server';
 import type { PrintPrismaClient, PrintTransaction } from '@kwtech/module-print/server';
@@ -86,6 +87,8 @@ export const _posReadClientFits: PosPrismaClient = client;
 export const _posWriteDelegatesFit: PosTransaction = client;
 export const _booksReadClientFits: BooksPrismaClient = client;
 export const _booksWriteDelegatesFit: BooksTransaction = client;
+/** Payroll reads through its write client too (one client, #286): the delegates are what must fit. */
+export const _payrollWriteDelegatesFit: PayrollTransaction = client;
 export const _stockReadClientFits: StockPrismaClient = client;
 export const _stockWriteDelegatesFit: StockTransaction = client;
 export const _bookingReadClientFits: BookingPrismaClient = client;

@@ -6,6 +6,7 @@ import { BOOKING_ROLE_PRESETS } from '@kwtech/module-booking';
 import { CRM_ROLE_PRESETS } from '@kwtech/module-crm';
 import { FILE_ROLE_PRESETS } from '@kwtech/module-file-manager';
 import { NOTE_FEATURE, NOTE_ROLE_PRESETS } from '@kwtech/module-note';
+import { PAYROLL_ROLE_PRESETS } from '@kwtech/module-payroll';
 import { FEATURE } from '@kwtech/module-permissions';
 import { PRINT_FEATURE, PRINT_ROLE_PRESETS } from '@kwtech/module-print';
 import { STUDIO_FEATURE, STUDIO_ROLE_PRESETS } from '@kwtech/module-print-studio';
@@ -29,6 +30,7 @@ const PRESETS: readonly { key: string; features: readonly string[] }[] = [
   ...TASK_ROLE_PRESETS,
   ...POS_ROLE_PRESETS,
   ...BOOKS_ROLE_PRESETS,
+  ...PAYROLL_ROLE_PRESETS,
   ...STOCK_ROLE_PRESETS,
   ...BOOKING_ROLE_PRESETS,
   ...STUDIO_ROLE_PRESETS,
@@ -77,6 +79,7 @@ const TIERS: Readonly<Record<string, { presets: readonly string[]; extra: readon
       'task-admin',
       'pos-manager',
       'books-owner',
+      'payroll-manager',
       'stock-manager',
       'booking-manager',
       'studio-admin',

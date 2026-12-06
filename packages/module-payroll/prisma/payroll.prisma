@@ -1,0 +1,233 @@
+// Payroll's slice of the data model (#283, #286).
+//
+// Composed into each consuming app's Prisma schema at generate time — this file
+// is the source. Models are prefixed `Payroll` and mapped to `payroll_*`.
+//
+//   employee (a CRM contact) ──▶ recurring lines
+//   run (one period of one frequency) ──▶ payslip (one employee) ──▶ lines
+//   change: the history of a run, line by line
+//   settings: one per workspace (week start, overtime)
+//
+// ⚠ PEOPLE ARE THE CRM'S. `crmContactId` is a bare string with no foreign key
+// (crm_* belongs to module-crm, PLAN §9); the name beside it is the name AT THE
+// TIME, for when the CRM cannot be asked. There is no account id on an employee:
+// the account link is the CRM contact's (#284). A payslip records the member
+// linked WHEN THE RUN WAS FINALIZED (`memberUserId`, #283 loophole 2), so
+// re-linking a contact later never hands old payslips to a new account.
+//
+// ⚠ MONEY IS AN INTEGER NUMBER OF CENTAVOS (₱12.50 is 1250), in `Int`: one
+// amount is capped at ₱10,000,000 (10^9 centavos, `PAYROLL_AMOUNT_MAX`), and a
+// payslip's net at a few of those, below 2^31. Days are in HUNDREDTHS and hours
+// in MINUTES, so a month of half-days never drifts.
+//
+// ⚠ EVERY ROW CARRIES `workspaceId` AND `organizationId`, and every lookup by
+// id also names the workspace. The guard proves the caller is a member of the
+// workspace in the request, not that the row is in it.
+//
+// ⚠ NOTHING IS DELETED. Employees are ended (`endDay`), runs are voided, and
+// payroll records are kept (the Philippines expects at least three years). A
+// payslip or a line is removed only from a DRAFT, and the history says so.
+
+/// How an employee's gross pay is worked out.
+enum PayrollBasis {
+  salary
+  daily
+  hourly
+}
+
+/// How often an employee is paid, and so which runs they are on.
+enum PayrollFrequency {
+  weekly
+  semi_monthly
+  monthly
+}
+
+/// draft → finalized → paid (#288); any but voided → voided. Finalized → draft is a reopen.
+enum PayrollRunStatus {
+  draft
+  finalized
+  paid
+  voided
+}
+
+enum PayrollLineKind {
+  addition
+  deduction
+}
+
+model PayrollEmployee {
+  id             String           @id @default(cuid())
+  organizationId String
+  workspaceId    String
+  /// The CRM contact this is. No foreign key: crm_contact is module-crm's.
+  crmContactId   String
+  /// The contact's name when this row was last saved — shown only when the CRM cannot be asked.
+  name           String
+  position       String           @default("")
+  basis          PayrollBasis
+  frequency      PayrollFrequency
+  /// Centavos: per period (salary), per day (daily), per hour (hourly).
+  rate           Int
+  startDay       DateTime         @db.Date
+  /// The last day they work. Null: still employed. Never deleted.
+  endDay         DateTime?        @db.Date
+  /// The first day the CURRENT frequency applies (a change starts at the next boundary). Null: from the start.
+  frequencySince DateTime?        @db.Date
+  version        Int              @default(1)
+  createdById    String
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  recurringLines PayrollRecurringLine[]
+  payslips       PayrollPayslip[]
+
+  /// One employee row per person per workspace: a second would pay them twice.
+  @@unique([workspaceId, crmContactId])
+  @@index([organizationId, crmContactId])
+  @@map("payroll_employee")
+}
+
+/// A line added to every new payslip of an employee ("SSS", "Rice allowance").
+model PayrollRecurringLine {
+  id             String          @id @default(cuid())
+  organizationId String
+  workspaceId    String
+  employeeId     String
+  employee       PayrollEmployee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  kind           PayrollLineKind
+  label          String
+  amount         Int
+  createdAt      DateTime        @default(now())
+
+  @@index([employeeId])
+  @@map("payroll_recurring_line")
+}
+
+model PayrollRun {
+  id             String           @id @default(cuid())
+  organizationId String
+  workspaceId    String
+  frequency      PayrollFrequency
+  periodFrom     DateTime         @db.Date
+  periodTo       DateTime         @db.Date
+  /// The day it is (to be) paid. Defaults to the last day of the period.
+  payDay         DateTime         @db.Date
+  status         PayrollRunStatus @default(draft)
+  /// Bumped by EVERY change to the run, its payslips or their lines: a screen sends the one it read (compare-and-set).
+  version        Int              @default(1)
+  /// How many times it went from finalized back to a draft.
+  reopened       Int              @default(0)
+  /// The voided run this one was copied from by Correct.
+  correctsRunId  String?
+  createdById    String
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  finalizedAt    DateTime?
+  finalizedById  String?
+  voidedAt       DateTime?
+  voidedById     String?
+  voidReason     String?
+
+  payslips PayrollPayslip[]
+  changes  PayrollChange[]
+
+  @@index([organizationId])
+  @@index([workspaceId, periodFrom])
+  @@index([workspaceId, frequency, periodFrom])
+  @@map("payroll_run")
+}
+
+/// One employee on one run. Its figures are STORED on every change, so a finalized payslip is read, never recomputed.
+model PayrollPayslip {
+  id              String          @id @default(cuid())
+  organizationId  String
+  workspaceId     String
+  runId           String
+  run             PayrollRun      @relation(fields: [runId], references: [id], onDelete: Restrict)
+  employeeId      String
+  employee        PayrollEmployee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  crmContactId    String
+  /// Name and position AT THE TIME the payslip was made or its rates refreshed.
+  name            String
+  position        String          @default("")
+  basis           PayrollBasis
+  rate            Int
+  /// The days of the period this person is on (after their start, end and frequency change).
+  coveredFrom     DateTime        @db.Date
+  coveredTo       DateTime        @db.Date
+  periodDays      Int
+  coveredDays     Int
+  dayHundredths   Int             @default(0)
+  hourMinutes     Int             @default(0)
+  overtimeMinutes Int             @default(0)
+  overtimeBp      Int
+  /// The base pay set by hand (a prorated salary changed). Null: worked out.
+  baseOverride    Int?
+  base            Int
+  overtime        Int             @default(0)
+  gross           Int
+  additions       Int             @default(0)
+  deductions      Int             @default(0)
+  net             Int
+  /// Somebody changed their own payslip on this run. Shown at review; never blocks.
+  selfEdited      Boolean         @default(false)
+  /// The member the CRM contact was linked to WHEN THE RUN WAS FINALIZED (#283). Null: nobody, or still a draft.
+  memberUserId    String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  lines PayrollLine[]
+
+  @@unique([runId, employeeId])
+  /// Overlap checks: every payslip of one person.
+  @@index([employeeId, coveredFrom])
+  /// "My payslips" (#289).
+  @@index([organizationId, memberUserId])
+  @@map("payroll_payslip")
+}
+
+model PayrollLine {
+  id             String          @id @default(cuid())
+  organizationId String
+  workspaceId    String
+  runId          String
+  payslipId      String
+  payslip        PayrollPayslip  @relation(fields: [payslipId], references: [id], onDelete: Restrict)
+  kind           PayrollLineKind
+  label          String
+  amount         Int
+  /// Copied from the employee's recurring lines.
+  recurring      Boolean         @default(false)
+  createdAt      DateTime        @default(now())
+
+  @@index([payslipId])
+  @@map("payroll_line")
+}
+
+/// A run's history, in words a person reads: "Set Ana's days to 5.5", "Finalized".
+model PayrollChange {
+  id             String     @id @default(cuid())
+  organizationId String
+  workspaceId    String
+  runId          String
+  run            PayrollRun @relation(fields: [runId], references: [id], onDelete: Restrict)
+  actorId        String
+  text           String
+  createdAt      DateTime   @default(now())
+
+  @@index([runId, createdAt])
+  @@map("payroll_change")
+}
+
+model PayrollSettings {
+  workspaceId    String   @id
+  organizationId String
+  /// 0 for Sunday … 6 for Saturday.
+  weekStartsOn   Int      @default(1)
+  /// Overtime as a multiple of the hourly rate, in basis points: 12,500 is ×1.25.
+  overtimeBp     Int      @default(12500)
+  version        Int      @default(1)
+  updatedAt      DateTime @updatedAt
+
+  @@map("payroll_settings")
+}
