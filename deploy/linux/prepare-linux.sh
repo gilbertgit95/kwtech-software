@@ -6,13 +6,13 @@
 #   sudo bash linux/prepare-linux.sh             do it
 #   sudo bash linux/prepare-linux.sh --dry-run   say what it would do, change nothing
 #
-# Supported: Ubuntu 22.04 / 24.04 and Debian 12, 64-bit (amd64 or arm64).
+# Supported: Ubuntu 22.04 / 24.04 / 26.04 and Debian 12 / 13, 64-bit (amd64 or arm64).
 # Docker Engine and its compose plugin come from Docker's own apt repository
 # (docs.docker.com/engine/install), not the distribution's older packages.
 # Every step checks first, so running it again is safe.
 #
 # !! Tested on a real shop PC: not yet (#285). The Installer CI runs it on
-# Ubuntu, and its checks on Debian 12. Try it on one before a shop relies on it.
+# Ubuntu, and prepares every supported release in a container. Try it on one before a shop relies on it.
 set -euo pipefail
 
 DRY=0
@@ -57,9 +57,9 @@ fi
 # shellcheck disable=SC1090,SC1091
 . "$ROOT/etc/os-release"
 case "${ID:-}:${VERSION_ID:-}" in
-  ubuntu:22.04 | ubuntu:24.04 | debian:12) ok "${PRETTY_NAME:-$ID $VERSION_ID}" ;;
-  ubuntu:* | debian:*) stop "${PRETTY_NAME:-$ID $VERSION_ID}. Ubuntu 22.04 or 24.04, or Debian 12, is needed: install one of those (the LTS releases)." ;;
-  *) stop "${PRETTY_NAME:-${ID:-unknown}}. This script knows Ubuntu 22.04 / 24.04 and Debian 12. On another Linux, install Docker Engine and its compose plugin yourself (docs.docker.com/engine/install), open ports 80 and 443, then run install.sh." ;;
+  ubuntu:22.04 | ubuntu:24.04 | ubuntu:26.04 | debian:12 | debian:13) ok "${PRETTY_NAME:-$ID $VERSION_ID}" ;;
+  ubuntu:* | debian:*) stop "${PRETTY_NAME:-$ID $VERSION_ID}. Ubuntu 22.04, 24.04 or 26.04, or Debian 12 or 13, is needed: install one of those (the LTS releases)." ;;
+  *) stop "${PRETTY_NAME:-${ID:-unknown}}. This script knows Ubuntu 22.04 / 24.04 / 26.04 and Debian 12 / 13. On another Linux, install Docker Engine and its compose plugin yourself (docs.docker.com/engine/install), open ports 80 and 443, then run install.sh." ;;
 esac
 DOCKER_DISTRO=$ID
 

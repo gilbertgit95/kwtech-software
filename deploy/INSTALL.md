@@ -190,9 +190,9 @@ and the app comes back by itself.
 ## On a Linux PC (Ubuntu or Debian)
 
 ⚠ **Not yet run on a real shop PC** (#285): the Installer CI runs it on
-Ubuntu, and prepares Debian 12. Try it on one before a shop relies on it.
+Ubuntu, and prepares every supported release in a container. Try it on one before a shop relies on it.
 
-**The PC:** **Ubuntu 22.04 or 24.04 LTS, or Debian 12**, 64-bit (an ordinary
+**The PC:** **Ubuntu 22.04, 24.04 or 26.04 LTS, or Debian 12 or 13**, 64-bit (an ordinary
 Intel/AMD PC, or arm64), at least **8 GB** of memory and **20 GB** free, wired
 or on the shop's own Wi-Fi (not a guest network), and a user who can use
 `sudo`. Desktop or server edition, either works. Printing still needs a
