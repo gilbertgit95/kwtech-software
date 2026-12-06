@@ -103,6 +103,18 @@ model PayrollRecurringLine {
   @@map("payroll_recurring_line")
 }
 
+/// Whether a paid run reached the books (#288).
+enum PayrollBooksState {
+  /// Not paid yet: nothing to record.
+  none
+  /// One `payroll` entry holds the run's net total.
+  posted
+  /// The books refused it or could not be reached; `booksNote` says why. "Post to books" tries again.
+  not_posted
+  /// No books in this install when it was paid. "Post to books" records it once they are.
+  not_connected
+}
+
 model PayrollRun {
   id             String           @id @default(cuid())
   organizationId String
@@ -127,6 +139,13 @@ model PayrollRun {
   voidedAt       DateTime?
   voidedById     String?
   voidReason     String?
+  /// When it was marked paid, by whom, and from where (`cash`, `ewallet`, `bank`).
+  paidAt         DateTime?
+  paidById       String?
+  paidPlace      String?
+  booksState     PayrollBooksState @default(none)
+  /// Why it is not in the books, in a sentence; null otherwise.
+  booksNote      String?
 
   payslips PayrollPayslip[]
   changes  PayrollChange[]

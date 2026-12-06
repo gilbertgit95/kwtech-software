@@ -69,5 +69,19 @@ export function payrollRefusalMessage(reason: PayrollRefusal): string {
       return `Say why, in ${PAYROLL_REASON_MIN} to ${PAYROLL_REASON_MAX} characters. It stays with the run.`;
     case 'end_before_paid':
       return 'They were already paid for days after that. Void that run first, or choose a later last day.';
+    case 'not_finalized':
+      return 'Only a finalized run can be marked paid. Finalize it first.';
+    case 'invalid_place':
+      return 'Choose where the pay came from: cash, an e-wallet or the bank.';
+    case 'future_day':
+      return 'That day has not come yet. Mark it paid once the money has moved.';
+    case 'nothing_to_pay':
+      return 'This run adds up to ₱0.00 net, so there is nothing to pay.';
+    case 'books_closed':
+      return 'The books are closed on that day because profit was already shared through it. Choose a later pay day.';
+    case 'books_refused':
+      return 'The books refused to undo this run’s entry. Put the fix on the next run as a line instead.';
+    case 'not_postable':
+      return 'Only a paid run that is not in the books yet can be posted to them.';
   }
 }

@@ -4,6 +4,7 @@ import { PayrollEventPublisher } from './payroll.events.js';
 import type { PayrollModuleOptions } from './payroll.options.js';
 import { PayrollService } from './payroll.service.js';
 import {
+  PAYROLL_BOOKS_LEDGER,
   PAYROLL_CONTACT_DIRECTORY,
   PAYROLL_LIMIT_CHECKER,
   PAYROLL_MEMBER_DIRECTORY,
@@ -47,6 +48,7 @@ export class PayrollModule {
       [options.memberDirectoryProvider, PAYROLL_MEMBER_DIRECTORY],
       [options.workspaceTimeZoneProvider, PAYROLL_WORKSPACE_TIME_ZONE],
       [options.limitCheckerProvider, PAYROLL_LIMIT_CHECKER],
+      [options.booksLedgerProvider, PAYROLL_BOOKS_LEDGER],
       [options.pubsubProvider, PAYROLL_PUBSUB],
     ];
     for (const [provider, token] of optional) {

@@ -34,6 +34,7 @@ export function entryDirection(kind: BooksEntryKind): BooksDirection {
     case 'payout':
     case 'capital_return':
     case 'adjustment_out':
+    case 'payroll':
       return 'out';
     case 'transfer':
       return 'transfer';
@@ -82,6 +83,7 @@ const NEEDS_CATEGORY: ReadonlySet<BooksEntryKind> = new Set(['expense', 'purchas
 
 /** Kinds that may carry a category at all. */
 const TAKES_CATEGORY: ReadonlySet<BooksEntryKind> = new Set([
+  'payroll',
   'expense',
   'purchase',
   'sales',
@@ -132,6 +134,8 @@ export function decidesShares(kind: BooksEntryKind): boolean {
     case 'sales':
     case 'refund':
     case 'expense':
+    // Pay is an expense: once a period's profit is shared, its pay runs are closed too (#288).
+    case 'payroll':
     case 'capital':
     case 'capital_return':
     case 'reinvest':

@@ -50,6 +50,7 @@ function investorChange(kind: BooksEntryKind, amount: number): { capital: number
     case 'loan_out':
     case 'adjustment_out':
     case 'transfer':
+    case 'payroll':
       return { capital: 0, owed: 0 };
   }
 }

@@ -25,9 +25,10 @@ describe('PAYROLL_FEATURE_REGISTRY', () => {
     );
   });
 
-  it('flags only finalizing as privileged — it makes the numbers official', () => {
+  it('flags finalizing (the numbers become official) and paying (money moves) as privileged', () => {
     expect(PAYROLL_FEATURE_REGISTRY.filter((spec) => spec.isPrivileged).map((spec) => spec.key)).toEqual([
       PAYROLL_FEATURE.finalize,
+      PAYROLL_FEATURE.pay,
     ]);
   });
 
@@ -66,9 +67,10 @@ describe('PAYROLL_ROLE_PRESETS', () => {
     expect([...(manager?.features ?? [])].sort()).toEqual(Object.values(PAYROLL_FEATURE).sort());
   });
 
-  it('⚠ keeps freezing from the preparer', () => {
+  it('⚠ keeps freezing and paying from the preparer', () => {
     const preparer = PAYROLL_ROLE_PRESETS.find((preset) => preset.key === 'payroll-preparer');
     expect(preparer?.features).not.toContain(PAYROLL_FEATURE.finalize);
+    expect(preparer?.features).not.toContain(PAYROLL_FEATURE.pay);
   });
 });
 

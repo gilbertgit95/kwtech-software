@@ -17,6 +17,12 @@ export type PayrollBasis =
 /** Mirrors `enum PayrollFrequency`: how often an employee is paid, and so which runs they are on. */
 export type PayrollFrequency = 'weekly' | 'semi_monthly' | 'monthly';
 
+/** Mirrors `enum PayrollBooksState`: whether a paid run reached the books (#288). */
+export type PayrollBooksState = 'none' | 'posted' | 'not_posted' | 'not_connected';
+
+/** Where pay came from: the books' places. */
+export type PayrollPlace = 'cash' | 'ewallet' | 'bank';
+
 /**
  * Mirrors `enum PayrollRunStatus`. `draft` → `finalized` → `paid` (#288), or
  * `voided` from any of the first three. A finalized run that is not paid may
@@ -85,7 +91,19 @@ export type PayrollRefusal =
   /** A void's reason: 3 to 200 characters. */
   | 'invalid_reason'
   /** The employee is on a run that is not voided: their pay cannot be undone by ending them earlier than that. */
-  | 'end_before_paid';
+  | 'end_before_paid'
+  /** Paying (#288): only a finalized run is paid. */
+  | 'not_finalized'
+  | 'invalid_place'
+  | 'future_day'
+  /** The run's net total is ₱0: nothing to pay. */
+  | 'nothing_to_pay'
+  /** The books are closed on the pay day (profit shared through it). */
+  | 'books_closed'
+  /** Post to books: the run is not paid, or already in the books. */
+  | 'not_postable'
+  /** The books refused to void a paid run's entry, for a reason of their own. */
+  | 'books_refused';
 
 // ── what the screens receive ────────────────────────────────────────────────
 
@@ -193,6 +211,12 @@ export interface PayrollRunSummaryView {
   createdAt: string;
   finalizedAt: string | null;
   voidedAt: string | null;
+  /** When it was marked paid, and from where; null until then (#288). */
+  paidAt: string | null;
+  paidPlace: PayrollPlace | null;
+  booksState: PayrollBooksState;
+  /** Why it is not in the books, in a sentence. */
+  booksNote: string | null;
 }
 
 /** One run, whole. */
@@ -203,6 +227,10 @@ export interface PayrollRunView extends PayrollRunSummaryView {
   correctedByRunId: string | null;
   payslips: PayrollPayslipView[];
   changes: PayrollChangeView[];
+  /** Whether this install has books for payroll to record into (#288). */
+  booksConnected: boolean;
+  /** The first day the books take a pay run on (the day after profit was last shared); null: any day. */
+  booksFirstOpenDay: PayrollDay | null;
 }
 
 export interface PayrollSettingsView {

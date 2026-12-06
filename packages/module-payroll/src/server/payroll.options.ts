@@ -13,6 +13,8 @@ export interface PayrollModuleOptions {
   memberDirectoryProvider?: unknown;
   /** A `PayrollWorkspaceTimeZone`. Unbound: Asia/Manila. */
   workspaceTimeZoneProvider?: unknown;
+  /** A `PayrollBooksLedger` (#288). Unbound: runs are paid with "Books not connected". */
+  booksLedgerProvider?: unknown;
   /** A `LimitChecker` for `payroll:employees`. Unbound: the declared default cap. */
   limitCheckerProvider?: unknown;
   /** The app's ONE pub/sub engine. ⚠ Unbound: not live. */

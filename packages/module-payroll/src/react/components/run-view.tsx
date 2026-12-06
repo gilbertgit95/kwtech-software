@@ -5,6 +5,7 @@ import { ConfirmDialog, cn } from '@kwtech/web-ui/react';
 import {
   AlertTriangle,
   ArrowLeft,
+  BookCheck,
   Check,
   CheckCircle2,
   History,
@@ -16,6 +17,7 @@ import {
   RotateCcw,
   Trash2,
   Undo2,
+  Wallet,
   X,
 } from 'lucide-react';
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
@@ -29,14 +31,14 @@ import {
   payrollHoursText,
 } from '../../domain/pay.js';
 import { payrollPayslipFigures } from '../../domain/payslips.js';
-import { PAYROLL_REASON_MAX } from '../../domain/runs.js';
-import type { PayrollOverviewView, PayrollPayslipView, PayrollRunView } from '../../types.js';
+import { PAYROLL_PLACE_LABELS, PAYROLL_PLACES, PAYROLL_REASON_MAX } from '../../domain/runs.js';
+import type { PayrollOverviewView, PayrollPayslipView, PayrollPlace, PayrollRunView } from '../../types.js';
 import type { PayrollPayslipChangeView, PayrollRunRef } from '../payroll-client.js';
 import { type PayrollContext, usePayrollAction, usePayrollData } from '../use-payroll.js';
-import { rateText, reviewNotes, runChip, runTitle, workText } from '../view/labels.js';
+import { booksChip, rateText, reviewNotes, runChip, runTitle, workText } from '../view/labels.js';
 import { payslipsHtml } from '../view/payslip.js';
 import { buttonClass, Field, INPUT_CLASS, Modal } from './controls.js';
-import { Alert, Empty, StatusChip } from './layout.js';
+import { Alert, Empty, StatusChip, Tabs } from './layout.js';
 import { printHtml } from './print-frame.js';
 
 type Step = 'work' | 'lines' | 'review';
@@ -77,6 +79,7 @@ export function RunView({
   runId,
   canPrepare,
   canFinalize,
+  canPay,
   onBack,
   onOpenRun,
   onChanged,
@@ -86,6 +89,7 @@ export function RunView({
   runId: string;
   canPrepare: boolean;
   canFinalize: boolean;
+  canPay: boolean;
   onBack: () => void;
   onOpenRun: (runId: string) => void;
   onChanged: () => void;
@@ -159,6 +163,17 @@ export function RunView({
           ) : null}
         </div>
         <RunBanners run={run} onOpenRun={onOpenRun} />
+        <BooksBanner
+          run={run}
+          canPay={canPay}
+          busy={action.busy}
+          payroll={payroll}
+          onDone={() => {
+            void data.reload();
+            onChanged();
+          }}
+          onError={action.setError}
+        />
         <Totals run={run} />
         <PayDay
           run={run}
@@ -211,6 +226,14 @@ export function RunView({
           onPrint={print}
         />
       )}
+      {run.status === 'finalized' && canPay ? (
+        <PayStep run={run} today={overview.today} busy={action.busy} change={change} payroll={payroll} />
+      ) : null}
+      {run.status === 'finalized' && !canPay ? (
+        <p className="text-sm text-muted-foreground">
+          Somebody with “Pay payroll” marks the run paid, which records it in the books.
+        </p>
+      ) : null}
 
       <RunHistory run={run} timeZone={overview.timeZone} />
     </div>
@@ -1057,6 +1080,196 @@ function PayslipTable({
         </tbody>
       </table>
     </div>
+  );
+}
+
+// ── paying (#288) ───────────────────────────────────────────────────────────
+
+/**
+ * Whether a PAID run is in the books, with why not and the next step: "Post
+ * to books" for a run the books missed (refused, unreachable, or connected
+ * since).
+ */
+function BooksBanner({
+  run,
+  canPay,
+  busy,
+  payroll,
+  onDone,
+  onError,
+}: {
+  run: PayrollRunView;
+  canPay: boolean;
+  busy: boolean;
+  payroll: PayrollContext;
+  onDone: () => void;
+  onError: (message: string | null) => void;
+}) {
+  const [posting, setPosting] = useState(false);
+  const chip = booksChip(run);
+  if (!chip) return null;
+  const paidLine = run.paidAt
+    ? `Paid from ${PAYROLL_PLACE_LABELS[run.paidPlace ?? 'cash'].toLowerCase()} on ${payrollDayText(run.payDay, true)}.`
+    : '';
+  const postable = canPay && run.booksConnected && run.booksState !== 'posted';
+  const note =
+    run.booksState === 'posted'
+      ? `${pesoText(run.net)} is recorded in the books as payroll.`
+      : run.booksState === 'not_connected'
+        ? run.booksConnected
+          ? 'The books were not connected when it was paid. Post it to them now.'
+          : 'There are no books in this workspace, so nothing was recorded in them.'
+        : (run.booksNote ?? 'The books did not get it.');
+  return (
+    <div
+      role="status"
+      className={cn(
+        'flex flex-wrap items-center justify-between gap-2 rounded-md px-3 py-2 text-sm',
+        run.booksState === 'not_posted'
+          ? 'bg-status-error text-status-error-foreground'
+          : 'bg-muted text-muted-foreground',
+      )}
+    >
+      <span className="flex flex-wrap items-center gap-2">
+        <StatusChip label={chip.label} tone={chip.tone} />
+        <span>
+          {paidLine} {note}
+        </span>
+      </span>
+      {postable ? (
+        <button
+          type="button"
+          className={buttonClass('secondary', 'sm')}
+          disabled={busy || posting}
+          onClick={async () => {
+            setPosting(true);
+            onError(null);
+            try {
+              await payroll.client.postToBooks(payroll.scope, run.id);
+            } catch (caught) {
+              onError(caught instanceof Error ? caught.message : 'Could not post it to the books.');
+            } finally {
+              setPosting(false);
+              onDone();
+            }
+          }}
+        >
+          <BookCheck aria-hidden="true" className="size-3.5" />
+          {posting ? 'Posting…' : 'Post to books'}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * THE LAST STEP: mark a finalized run paid — where the money came from and
+ * on which day — with a confirmation that says exactly what happens in the
+ * books. A day the books are closed on shows the first open day, with a
+ * button to use it.
+ */
+function PayStep({
+  run,
+  today,
+  busy,
+  change,
+  payroll,
+}: {
+  run: PayrollRunView;
+  today: string;
+  busy: boolean;
+  change: Change;
+  payroll: PayrollContext;
+}) {
+  const [place, setPlace] = useState<PayrollPlace>('cash');
+  const [payDay, setPayDay] = useState(() => (run.payDay <= today ? run.payDay : today));
+  const [confirming, setConfirming] = useState(false);
+  const open = run.booksFirstOpenDay;
+  const closed = open !== null && payDay < open;
+  const future = payDay > today;
+  const early = payDay < run.periodFrom;
+  const blocked = closed || future || early || !payDay;
+  const where = PAYROLL_PLACE_LABELS[place].toLowerCase();
+  return (
+    <section
+      aria-labelledby="payroll-pay"
+      className="flex flex-col gap-3 rounded-lg border border-primary/40 bg-primary/5 p-3"
+    >
+      <h3 id="payroll-pay" className="flex items-center gap-2 font-semibold">
+        <Wallet aria-hidden="true" className="size-4" />
+        Pay
+      </h3>
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="flex flex-col gap-1">
+          <span className="text-xs text-muted-foreground">Paid from</span>
+          <Tabs
+            label="Paid from"
+            tabs={PAYROLL_PLACES.map((key) => ({ key, label: PAYROLL_PLACE_LABELS[key] }))}
+            current={place}
+            onChange={setPlace}
+          />
+        </div>
+        <label className="flex flex-col gap-1">
+          <span className="text-xs text-muted-foreground">Pay day</span>
+          <input
+            type="date"
+            className={cn(INPUT_CLASS, 'w-auto')}
+            value={payDay}
+            min={run.periodFrom}
+            max={today}
+            onChange={(event) => setPayDay(event.target.value)}
+          />
+        </label>
+        <button
+          type="button"
+          className={buttonClass('primary')}
+          disabled={busy || blocked}
+          onClick={() => setConfirming(true)}
+        >
+          <Check aria-hidden="true" className="size-4" />
+          Mark paid
+        </button>
+      </div>
+      {closed && open ? (
+        <p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
+          The books are closed on that day, because profit was already shared through it.
+          <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => setPayDay(open)}>
+            Use {payrollDayText(open, true)}
+          </button>
+        </p>
+      ) : null}
+      {future ? (
+        <p role="alert" className="text-sm text-destructive">
+          That day has not come yet. Mark it paid once the money has moved.
+        </p>
+      ) : null}
+      {early ? (
+        <p role="alert" className="text-sm text-destructive">
+          Pay cannot be dated before the period starts.
+        </p>
+      ) : null}
+      <p className="text-xs text-muted-foreground">
+        {run.booksConnected
+          ? `This records ${pesoText(run.net)} paid from ${where} in the books, as payroll. Paid runs are corrected by voiding them, which undoes that entry.`
+          : 'There are no books in this workspace, so only the run is marked paid.'}
+      </p>
+      <ConfirmDialog
+        open={confirming}
+        title={`Mark ${pesoText(run.net)} paid?`}
+        description={
+          run.booksConnected
+            ? `This records ${pesoText(run.net)} paid from ${where} on ${payrollDayText(payDay, true)} in the books, as payroll for ${run.people === 1 ? '1 person' : `${run.people} people`}.`
+            : `The run is marked paid from ${where} on ${payrollDayText(payDay, true)}. Nothing is recorded in the books: there are none here.`
+        }
+        confirmLabel="Mark paid"
+        pending={busy}
+        onCancel={() => setConfirming(false)}
+        onConfirm={() => {
+          setConfirming(false);
+          void change((ref) => payroll.client.pay(payroll.scope, ref, { place, payDay }), 'Could not mark it paid.');
+        }}
+      />
+    </section>
   );
 }
 

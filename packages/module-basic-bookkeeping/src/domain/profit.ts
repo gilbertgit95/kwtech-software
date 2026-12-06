@@ -51,7 +51,8 @@ export function profitBetween(
     if (entry.voided || !within(entry.day)) continue;
     if (entry.kind === 'sales') sales += entry.amount;
     if (entry.kind === 'refund') refunds += entry.amount;
-    if (entry.kind === 'expense') expenses += entry.amount;
+    // A paid pay run is an expense (#288), grouped under its category, "Payroll".
+    if (entry.kind === 'expense' || entry.kind === 'payroll') expenses += entry.amount;
     if (entry.kind === 'purchase') purchases += entry.amount;
   }
   const costOfGoods = imports

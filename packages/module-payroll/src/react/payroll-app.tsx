@@ -30,6 +30,7 @@ export function PayrollApp({ organizationId, workspaceId, client }: AppProps & {
   const payroll = usePayrollContext(organizationId, workspaceId, client ? { client } : {});
   const canPrepare = useHoldsFeature(PAYROLL_FEATURE.prepare);
   const canFinalize = useHoldsFeature(PAYROLL_FEATURE.finalize);
+  const canPay = useHoldsFeature(PAYROLL_FEATURE.pay);
   const load = useCallback(() => payroll.client.overview(payroll.scope), [payroll.client, payroll.scope]);
   const overview = usePayrollData(payroll.scope, load, 'Could not load payroll.');
   const [section, setSection] = useState<Section>('runs');
@@ -76,6 +77,7 @@ export function PayrollApp({ organizationId, workspaceId, client }: AppProps & {
               runId={openRunId}
               canPrepare={canPrepare}
               canFinalize={canFinalize}
+              canPay={canPay}
               onBack={() => setOpenRunId(null)}
               onOpenRun={setOpenRunId}
               onChanged={reload}

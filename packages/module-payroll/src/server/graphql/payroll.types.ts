@@ -105,6 +105,12 @@ export class PayrollRunSummaryType {
   @Field() createdAt!: string;
   @Field(() => String, { nullable: true }) finalizedAt!: string | null;
   @Field(() => String, { nullable: true }) voidedAt!: string | null;
+  @Field(() => String, { nullable: true }) paidAt!: string | null;
+  /** `cash`, `ewallet` or `bank`; null until paid. */
+  @Field(() => String, { nullable: true }) paidPlace!: string | null;
+  /** `none`, `posted`, `not_posted` or `not_connected`. */
+  @Field() booksState!: string;
+  @Field(() => String, { nullable: true }) booksNote!: string | null;
 }
 
 @ObjectType('PayrollRun')
@@ -114,6 +120,8 @@ export class PayrollRunType extends PayrollRunSummaryType {
   @Field(() => String, { nullable: true }) correctedByRunId!: string | null;
   @Field(() => [PayrollPayslipType]) payslips!: PayrollPayslipType[];
   @Field(() => [PayrollChangeType]) changes!: PayrollChangeType[];
+  @Field() booksConnected!: boolean;
+  @Field(() => String, { nullable: true }) booksFirstOpenDay!: string | null;
 }
 
 @ObjectType('PayrollSettings')

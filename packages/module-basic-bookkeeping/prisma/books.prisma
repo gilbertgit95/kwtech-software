@@ -44,6 +44,8 @@ enum BooksEntryKind {
   transfer
   profit_share
   reinvest
+  /// A pay run paid, recorded by Payroll (#288): money out, an expense in profit.
+  payroll
 }
 
 /// Where the money is: the drawer, an e-wallet, a bank account.

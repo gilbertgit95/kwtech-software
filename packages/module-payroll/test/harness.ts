@@ -13,7 +13,7 @@ import { PayrollContactService } from '../src/server/payroll-contact.service.js'
 import { PayrollEmployeeService } from '../src/server/payroll-employee.service.js';
 import { PayrollRunService } from '../src/server/payroll-run.service.js';
 import { PayrollTimeZoneService } from '../src/server/payroll-time-zone.service.js';
-import type { PayrollPeople } from '../src/server/ports.js';
+import type { PayrollBooksLedger, PayrollPeople } from '../src/server/ports.js';
 import { type FakeClient, fakeClient } from './fake-client.js';
 
 export const SCOPE = { organizationId: 'org-1', workspaceId: 'ws-1' };
@@ -108,6 +108,8 @@ export function harness(
     people?: PayrollPeople | null;
     limits?: LimitChecker;
     timeZone?: string;
+    /** The books (#288). Omitted: UNBOUND — no books in this install. */
+    books?: FakeBooks;
   } = {},
 ): Harness {
   const client = fakeClient();
@@ -128,9 +130,9 @@ export function harness(
   return {
     client,
     events,
-    reads: new PayrollService(client, contacts, zones, undefined, options.limits),
+    reads: new PayrollService(client, contacts, zones, undefined, options.limits, options.books),
     employees: new PayrollEmployeeService(client, contacts, zones, publisher, options.limits),
-    runs: new PayrollRunService(client, contacts, publisher, people),
+    runs: new PayrollRunService(client, contacts, publisher, zones, people, options.books),
   };
 }
 
@@ -161,4 +163,46 @@ export async function addEmployee(
     },
     NOW,
   );
+}
+
+/** An in-memory books (#288): entries by client id, closed through a day, and able to fail. */
+export interface FakeBooks extends PayrollBooksLedger {
+  entries: Map<string, { amount: number; place: string; day: string; voided: boolean }>;
+  closedThrough: string | null;
+  down: boolean;
+}
+
+export function fakeBooks(): FakeBooks {
+  const books: FakeBooks = {
+    entries: new Map(),
+    closedThrough: null,
+    down: false,
+    async record(_scope, _actorId, entry) {
+      if (books.down) throw new Error('books are down');
+      if (books.closedThrough !== null && entry.day <= books.closedThrough) {
+        return { ok: false, closed: true, message: 'That day is closed.' };
+      }
+      // A replay returns what is there: one entry a run.
+      if (!books.entries.has(entry.clientId)) {
+        books.entries.set(entry.clientId, { amount: entry.amount, place: entry.place, day: entry.day, voided: false });
+      }
+      return { ok: true };
+    },
+    async void(_scope, _actorId, clientId) {
+      const entry = books.entries.get(clientId);
+      if (!entry || entry.voided) return { ok: true };
+      if (books.closedThrough !== null && entry.day <= books.closedThrough) {
+        return { ok: false, closed: true, message: 'That day is closed.' };
+      }
+      entry.voided = true;
+      return { ok: true };
+    },
+    async firstOpenDay() {
+      if (books.closedThrough === null) return null;
+      const next = new Date(`${books.closedThrough}T00:00:00Z`);
+      next.setUTCDate(next.getUTCDate() + 1);
+      return next.toISOString().slice(0, 10);
+    },
+  };
+  return books;
 }

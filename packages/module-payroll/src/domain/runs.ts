@@ -1,4 +1,5 @@
-import type { PayrollRefusal, PayrollRunStatus } from '../types.js';
+import type { PayrollBooksState, PayrollPlace, PayrollRefusal, PayrollRunStatus } from '../types.js';
+import { isPayrollDay } from './days.js';
 
 /**
  * WHAT A RUN MAY DO NEXT (#286). A run moves
@@ -71,4 +72,42 @@ export function preparePayrollReason(raw: string): { reason: string } | { refuse
 /** Whether a run still counts for "is this person already paid for these days": every run but a voided one. */
 export function isRunCounted(status: PayrollRunStatus): boolean {
   return status !== 'voided';
+}
+
+/** Where pay may come from: the books' places (#288). */
+export const PAYROLL_PLACES: readonly PayrollPlace[] = ['cash', 'ewallet', 'bank'];
+
+export const PAYROLL_PLACE_LABELS: Readonly<Record<PayrollPlace, string>> = {
+  cash: 'Cash',
+  ewallet: 'E-wallet',
+  bank: 'Bank',
+};
+
+export function isPayrollPlace(value: string): value is PayrollPlace {
+  return (PAYROLL_PLACES as readonly string[]).includes(value);
+}
+
+/**
+ * Whether a run may be marked paid (#288): finalized, from a place, on a day
+ * from the period's first day to today (pay may come before the period ends),
+ * and for more than nothing.
+ */
+export function checkRunPay(
+  run: { status: PayrollRunStatus; periodFrom: string; net: number },
+  input: { place: string; payDay: string },
+  today: string,
+): PayrollRefusal | null {
+  if (run.status === 'voided') return 'already_voided';
+  if (run.status !== 'finalized') return 'not_finalized';
+  if (!isPayrollPlace(input.place)) return 'invalid_place';
+  if (!isPayrollDay(input.payDay) || input.payDay < run.periodFrom) return 'invalid_day';
+  if (input.payDay > today) return 'future_day';
+  if (run.net <= 0) return 'nothing_to_pay';
+  return null;
+}
+
+/** Whether "Post to books" applies: paid, and not in the books yet. */
+export function checkRunPost(run: { status: PayrollRunStatus; booksState: PayrollBooksState }): PayrollRefusal | null {
+  if (run.status !== 'paid') return 'not_postable';
+  return run.booksState === 'posted' ? 'not_postable' : null;
 }

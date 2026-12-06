@@ -39,7 +39,7 @@ export function ledgerLines(entries: readonly BooksEntryView[]): BooksLedgerLine
 /**
  * Whether the ledger offers "Void" on a line — the server's rule, shown: not
  * once voided; never a profit share's part (its whole share is voided from
- * Investors); an investor's money only with `books:manage_investors`; anything
+ * Investors); never a pay run (voided from Payroll, #288); an investor's money only with `books:manage_investors`; anything
  * else with `books:record`. The server refuses what this hides anyway.
  */
 export function canVoidEntry(
@@ -47,7 +47,7 @@ export function canVoidEntry(
   can: { canRecord: boolean; canManage: boolean },
 ): boolean {
   if (entry.voidedAt !== null || !can.canRecord) return false;
-  if (entry.kind === 'profit_share') return false;
+  if (entry.kind === 'profit_share' || entry.kind === 'payroll') return false;
   if (isKnownKind(entry.kind) && isInvestorEntryKind(entry.kind)) return can.canManage;
   return true;
 }

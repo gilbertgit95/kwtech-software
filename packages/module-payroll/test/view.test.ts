@@ -1,4 +1,12 @@
-import { employmentText, rateText, reviewNotes, runChip, suggestedPeriod, workText } from '../src/react/view/labels.js';
+import {
+  booksChip,
+  employmentText,
+  rateText,
+  reviewNotes,
+  runChip,
+  suggestedPeriod,
+  workText,
+} from '../src/react/view/labels.js';
 import type { PayrollPayslipView } from '../src/types.js';
 
 const SLIP: PayrollPayslipView = {
@@ -70,5 +78,17 @@ describe('the screens’ rules', () => {
     ]);
     expect(notes.filter((note) => note.blocking).map((note) => note.key)).toEqual(['net-s1']);
     expect(notes.map((note) => note.key)).toEqual(['net-s1', 'zero-s2', 'rate-s2', 'self-s2']);
+  });
+});
+
+describe('the books chip (#288)', () => {
+  it('says where a paid run stands with the books, and nothing for other runs', () => {
+    expect(booksChip({ status: 'paid', booksState: 'posted' })).toEqual({ label: 'In the books', tone: 'success' });
+    expect(booksChip({ status: 'paid', booksState: 'not_posted' })).toEqual({
+      label: 'Not in the books',
+      tone: 'danger',
+    });
+    expect(booksChip({ status: 'paid', booksState: 'not_connected' })?.label).toBe('Books not connected');
+    expect(booksChip({ status: 'finalized', booksState: 'none' })).toBeNull();
   });
 });
