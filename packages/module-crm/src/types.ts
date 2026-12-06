@@ -38,7 +38,9 @@ export type CrmChangeField =
   | 'archived'
   | 'restored'
   /** On the kept contact: another was merged into it (`fromValue` its name). On the merged one: into whom (`toValue`). */
-  | 'merged';
+  | 'merged'
+  /** #284: linked to an account (`toValue` the user id) or unlinked (`fromValue` the user id). Ids, never names. */
+  | 'member';
 
 /**
  * Who a detail belongs to: the contact as themselves, the contact at a
@@ -74,4 +76,22 @@ export type CrmRefusal =
   /** A contact merged into itself, or into one that was itself merged away (#256). */
   | 'invalid_merge'
   /** That contact was already merged into another one. */
-  | 'already_merged';
+  | 'already_merged'
+  /** #284: the account picked is not a current member of this organization. */
+  | 'not_a_member'
+  /** #284: the membership port is unbound, so nobody can be linked. */
+  | 'members_unavailable'
+  /** #284: that member is already linked to another contact here. */
+  | 'member_already_linked'
+  /** #284: this contact is already linked to an account; unlink it first. */
+  | 'contact_already_linked'
+  /** #284: two contacts linked to different accounts cannot be merged. */
+  | 'merge_linked_members';
+
+/**
+ * Where a contact's account link stands (#284), asked of the membership port
+ * on every read: `member` (still in the organization), `former_member` (left;
+ * the link is kept and does nothing), `unknown` (the port is unbound, so
+ * nobody can tell — treated as NOT a member by every app).
+ */
+export type CrmMemberLinkState = 'member' | 'former_member' | 'unknown';

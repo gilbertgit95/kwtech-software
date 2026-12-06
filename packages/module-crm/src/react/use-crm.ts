@@ -50,6 +50,8 @@ export interface CrmState {
   client: CrmClient;
   canUse: boolean;
   canManage: boolean;
+  /** #284: `crm:link_members`, organization level — link a contact to an account. Cosmetic: the API checks again. */
+  canLinkMembers: boolean;
   live: boolean;
   tab: CrmTab;
   setTab(tab: CrmTab): void;
@@ -85,6 +87,7 @@ export function useCrm(organizationId: string, workspaceId: string, options: { c
   const live = useRealtimeLive(NOT_LIVE_AFTER_MS);
   const canUse = useHoldsFeature(CRM_FEATURE.use);
   const canManage = useHoldsFeature(CRM_FEATURE.manage);
+  const canLinkMembers = useHoldsFeature(CRM_FEATURE.linkMembers);
 
   const [tab, setTab] = useState<CrmTab>('contacts');
   const [search, setSearch] = useState('');
@@ -258,6 +261,7 @@ export function useCrm(organizationId: string, workspaceId: string, options: { c
     client,
     canUse,
     canManage,
+    canLinkMembers,
     live,
     tab,
     setTab: changeTab,

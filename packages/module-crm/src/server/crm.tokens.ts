@@ -40,3 +40,13 @@ export const CRM_CHANGE_LISTENER = 'kwtech:crm-change-listener';
  * read as the kept contact through `mergedIntoId`.
  */
 export const CRM_RELINKERS = 'kwtech:crm-relinkers';
+
+/**
+ * A `CrmMemberDirectory` (#284): the organization's members and whether a
+ * linked account still is one. ⚠ Unbound: nobody can be linked, and every
+ * existing link reads as "membership unknown" — never as a member.
+ */
+export const CRM_MEMBER_DIRECTORY = 'kwtech:crm-member-directory';
+
+/** A `CrmNotifier` (#284). Unbound: a member is not told their account was linked; the change log still says so. */
+export const CRM_NOTIFIER = 'kwtech:crm-notifier';

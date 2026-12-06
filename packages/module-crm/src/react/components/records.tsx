@@ -23,6 +23,7 @@ import type { CrmState } from '../use-crm.js';
 import { changeSentence } from '../view/crm-view.js';
 import { mergeOutcomeText } from '../view/merge.js';
 import { birthdayDraftOf, birthdayFromDraft, type CrmBirthdayDraft } from '../view/profile-view.js';
+import { AccountLinkSection } from './account-link.js';
 import { Avatar, buttonClass, Chip, Field, inputClass, Section, SkeletonRows } from './controls.js';
 import { DetailList } from './details.js';
 import { CompanyDuplicates, ContactDuplicates } from './duplicates.js';
@@ -603,6 +604,8 @@ export function ContactPage({ state, contact }: { state: CrmState; contact: CrmC
           there.
         </p>
       ) : null}
+
+      <AccountLinkSection state={state} contact={contact} />
 
       <Section title="How to pick them">
         <p className="mb-2 text-xs text-muted-foreground">

@@ -16,6 +16,7 @@ const COMPANY_SUMMARY = 'id name countryCode archivedAt contactCount phone email
 const COMPANY_CONTACT_ROW =
   'id title version archivedAt contactId contactName contactArchived companyId companyName companyArchived phone email';
 const CONTACT = `id name note version archivedAt mergedIntoId countryCode nickname birthday createdAt updatedAt
+  member { userId displayName email state }
   details { ${DETAIL} }
   companies { id title version archivedAt companyId companyName companyArchived details { ${DETAIL} } }
   entries { ${ENTRY} }
@@ -131,5 +132,19 @@ export const CRM_OPERATIONS = {
 
   setCrmDetailArchived: `mutation SetCrmDetailArchived(${SCOPE_VARS}, $detailId: String!, $expectedVersion: Int!, $archived: Boolean!) {
     setCrmDetailArchived(${SCOPE_ARGS}, detailId: $detailId, expectedVersion: $expectedVersion, archived: $archived) { ${DETAIL} }
+  }`,
+
+  /** #284, `crm:link_members`: current members for the link picker, and who already has each. */
+  crmLinkableMembers: `query CrmLinkableMembers(${SCOPE_VARS}, $search: String) {
+    crmLinkableMembers(${SCOPE_ARGS}, search: $search) { userId displayName email linkedContactId linkedContactName }
+  }`,
+
+  /** #284: this contact IS that member. The member is told. */
+  linkCrmContactMember: `mutation LinkCrmContactMember(${SCOPE_VARS}, $contactId: String!, $expectedVersion: Int!, $userId: String!) {
+    linkCrmContactMember(${SCOPE_ARGS}, contactId: $contactId, expectedVersion: $expectedVersion, userId: $userId) { ${CONTACT} }
+  }`,
+
+  unlinkCrmContactMember: `mutation UnlinkCrmContactMember(${SCOPE_VARS}, $contactId: String!, $expectedVersion: Int!) {
+    unlinkCrmContactMember(${SCOPE_ARGS}, contactId: $contactId, expectedVersion: $expectedVersion) { ${CONTACT} }
   }`,
 } as const;

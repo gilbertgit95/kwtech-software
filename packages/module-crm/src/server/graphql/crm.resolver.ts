@@ -37,6 +37,7 @@ import {
   CrmDuplicateProbeInputType,
   CrmDuplicatesType,
   CrmEventType,
+  CrmLinkableMemberType,
   CrmMergeType,
   CrmNamePeriodType,
   CrmPickEntryType,
@@ -491,6 +492,56 @@ export class CrmResolver {
     return this.detailById(organizationId, detailId);
   }
 
+  // ── the account link (crm:link_members, organization level — #284) ──────
+
+  /**
+   * Current members the picker offers, each with the contact that already
+   * has them. ⚠ Bound to `crm:link_members`, not `crm:use`: the list of the
+   * organization's accounts and e-mails is for those who may link them.
+   */
+  @Query(() => [CrmLinkableMemberType], { name: 'crmLinkableMembers' })
+  async linkableMembers(
+    @Context() gql: { req?: unknown },
+    @Args('organizationId') organizationId: string,
+    @Args('workspaceId') _workspaceId: string,
+    @Args('search', { type: () => String, nullable: true }) search?: string | null,
+  ): Promise<CrmLinkableMemberType[]> {
+    this.actor(gql.req);
+    const members = await this.crm.linkableMembers({ organizationId }, search ?? '');
+    return members.map((member) => ({ ...member }));
+  }
+
+  @Mutation(() => CrmContactType, { name: 'linkCrmContactMember' })
+  async linkMember(
+    @Context() gql: { req?: unknown },
+    @Args('organizationId') organizationId: string,
+    @Args('workspaceId') workspaceId: string,
+    @Args('contactId') contactId: string,
+    @Args('expectedVersion', { type: () => Int }) expectedVersion: number,
+    @Args('userId') userId: string,
+  ): Promise<CrmContactType> {
+    await this.writes.linkMember(
+      { organizationId, workspaceId },
+      this.actor(gql.req),
+      contactId,
+      expectedVersion,
+      userId,
+    );
+    return this.contactAfter(organizationId, contactId);
+  }
+
+  @Mutation(() => CrmContactType, { name: 'unlinkCrmContactMember' })
+  async unlinkMember(
+    @Context() gql: { req?: unknown },
+    @Args('organizationId') organizationId: string,
+    @Args('workspaceId') workspaceId: string,
+    @Args('contactId') contactId: string,
+    @Args('expectedVersion', { type: () => Int }) expectedVersion: number,
+  ): Promise<CrmContactType> {
+    await this.writes.unlinkMember({ organizationId, workspaceId }, this.actor(gql.req), contactId, expectedVersion);
+    return this.contactAfter(organizationId, contactId);
+  }
+
   // ── internals ─────────────────────────────────────────────────────────────
 
   private async contactAfter(organizationId: string, contactId: string): Promise<CrmContactType> {
@@ -601,6 +652,7 @@ function renderContact(page: CrmContactPageView): CrmContactType {
     countryCode: contact.countryCode,
     nickname: contact.nickname,
     birthday: contact.birthday,
+    member: page.member ? { ...page.member } : null,
     createdAt: contact.createdAt.toISOString(),
     updatedAt: contact.updatedAt.toISOString(),
     details: page.details.map(renderDetail),

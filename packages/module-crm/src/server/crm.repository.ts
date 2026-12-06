@@ -43,6 +43,8 @@ export interface CrmContactRow extends Stamped {
   nicknameKey: string;
   /** `YYYY-MM-DD`, or `--MM-DD` with no year (domain/profile.ts); null for none. */
   birthday: string | null;
+  /** #284: the organization member this person is; null for none. Kept when they leave. */
+  userId: string | null;
 }
 
 export interface CrmCompanyRow extends Stamped {
@@ -153,6 +155,8 @@ export interface CrmContactFields {
   nickname?: string;
   nicknameKey?: string;
   birthday?: string | null;
+  /** #284: linking (an id) and unlinking (null). Only `CrmWriteService.linkMember` / `unlinkMember` and a merge write it. */
+  userId?: string | null;
 }
 
 /** #268: a company's own fields, on create and on edit. */
@@ -175,9 +179,13 @@ interface RecordUpdate {
   version: { increment: 1 };
 }
 
-/** The delegate shape contacts and companies share; `Fields` and `Condition` are each one's own (#268). */
-interface NamedDelegate<Row, Fields, Condition> {
-  findFirst(args: { where: InOrganization & { id: string } }): Promise<Row | null>;
+/**
+ * The delegate shape contacts and companies share; `Fields` and `Condition`
+ * are each one's own (#268), and `Lookup` another way to find ONE row —
+ * a contact by its linked member (#284).
+ */
+interface NamedDelegate<Row, Fields, Condition, Lookup = never> {
+  findFirst(args: { where: InOrganization & ({ id: string } | Lookup) }): Promise<Row | null>;
   findMany(args: {
     where:
       | CrmNamedListWhere<Condition>
@@ -213,7 +221,7 @@ export interface CrmDetailWhere extends InOrganization {
 }
 
 export interface CrmTransaction {
-  crmContact: NamedDelegate<CrmContactRow, CrmContactFields, CrmContactCondition>;
+  crmContact: NamedDelegate<CrmContactRow, CrmContactFields, CrmContactCondition, { userId: string }>;
   crmCompany: NamedDelegate<CrmCompanyRow, CrmCompanyFields, CrmCompanyCondition>;
 
   crmCompanyContact: {

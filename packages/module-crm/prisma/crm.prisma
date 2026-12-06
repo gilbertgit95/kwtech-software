@@ -76,6 +76,13 @@ model CrmContact {
   // `YYYY-MM-DD`, or `--MM-DD` when the year is not known (ISO 8601); null for none.
   birthday    String?
 
+  /// The organization member this person IS (#284): the one link between a
+  /// CRM contact and an app account, for every app (#283). A BARE user id,
+  /// set only with `crm:link_members`. ⚠ KEPT when the member leaves: reads
+  /// ask the membership port every time, so a former member's link does
+  /// nothing and shows as "no longer a member".
+  userId String?
+
   createdById String
   updatedById String
   createdAt   DateTime @default(now())
@@ -83,6 +90,10 @@ model CrmContact {
 
   companies CrmCompanyContact[]
   details   CrmDetail[]
+
+  /// One contact per member in an organization, and (a column) one member per contact.
+  /// NULLs never collide, so every unlinked contact passes.
+  @@unique([organizationId, userId])
 
   /// The list, alphabetical, and the search by name.
   @@index([organizationId, archivedAt, nameKey])

@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { planCrmMergeLink } from '../domain/members.js';
 import { CRM_NOTE_MAX } from '../domain/names.js';
 import { crmRefusal, isUniqueViolation } from './crm.errors.js';
 import { CrmEventPublisher } from './crm.events.js';
@@ -96,6 +97,9 @@ export class CrmMergeService {
         // The kept one must be live and still itself; the merged one must not have gone already.
         if (kept.archivedAt !== null || kept.mergedIntoId !== null) throw crmRefusal('invalid_merge');
         if (merged.mergedIntoId !== null) throw crmRefusal('already_merged');
+        // #284: two different accounts are two different people — refused before anything moves.
+        const link = planCrmMergeLink(kept.userId, merged.userId);
+        if (link.kind === 'refuse') throw crmRefusal('merge_linked_members');
 
         const row = await tx.crmMerge.create({
           data: { ...org, keptContactId: keptId, mergedContactId: mergedId, actorId },
@@ -108,11 +112,14 @@ export class CrmMergeService {
           data: {
             archivedAt: merged.archivedAt ?? new Date(),
             mergedIntoId: kept.id,
+            // ⚠ Cleared FIRST: the one-member-one-contact unique would refuse the kept one taking it below.
+            ...(link.kind === 'move' ? { userId: null } : {}),
             updatedById: actorId,
             version: { increment: 1 },
           },
         });
         if (archived.count === 0) throw crmRefusal('conflict');
+        if (link.kind === 'move') await moveMemberLink(tx, org, actorId, kept.id, merged.id, link.userId);
         await tx.crmChange.createMany({
           data: [
             change(org, actorId, kept.id, { field: 'merged', fromValue: merged.name, toValue: kept.name }),
@@ -159,6 +166,34 @@ export class CrmMergeService {
 }
 
 type Tx = CrmTransaction & CrmMergeDelegates;
+
+/**
+ * The merged contact's account link, onto the kept one (#284), which had
+ * none (`planCrmMergeLink`). Read again for its version: the merge has
+ * already changed the kept contact's note or fields in this transaction.
+ */
+async function moveMemberLink(
+  tx: Tx,
+  org: CrmOrg,
+  actorId: string,
+  keptId: string,
+  mergedId: string,
+  userId: string,
+): Promise<void> {
+  const kept = await tx.crmContact.findFirst({ where: { ...org, id: keptId } });
+  if (!kept) throw crmRefusal('not_found');
+  const moved = await tx.crmContact.updateMany({
+    where: { ...org, id: kept.id, version: kept.version },
+    data: { userId, updatedById: actorId, version: { increment: 1 } },
+  });
+  if (moved.count === 0) throw crmRefusal('conflict');
+  await tx.crmChange.createMany({
+    data: [
+      change(org, actorId, kept.id, { field: 'member', fromValue: null, toValue: userId }),
+      change(org, actorId, mergedId, { field: 'member', fromValue: userId, toValue: null }),
+    ],
+  });
+}
 type Owner = { contactId: string } | { companyContactId: string };
 
 /**

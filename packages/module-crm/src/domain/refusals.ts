@@ -38,6 +38,14 @@ export const CRM_REFUSAL_MESSAGES: Readonly<Record<CrmRefusal, string>> = {
   already_linked: 'That person is already linked to that company.',
   invalid_merge: 'Those two cannot be merged: pick two different people, and keep one who has not been merged away.',
   already_merged: 'That contact was already merged into somebody else. Open the one it was merged into.',
+  not_a_member: 'That account is not a member of this organization. Invite them first, then link them.',
+  members_unavailable:
+    'The organization’s member list cannot be read right now, so nobody can be linked. Try again later.',
+  // The service writes the contact's name into its own sentence; this is the fallback.
+  member_already_linked: 'That member is already linked to another contact. Unlink them there first.',
+  contact_already_linked: 'This contact is already linked to an account. Unlink it first, then link the other one.',
+  merge_linked_members:
+    'These two are linked to different accounts, so they are different people. Unlink one of them first if they really are the same person.',
 };
 
 /** True when an error message is the conflict refusal, so a screen offers Reload rather than a retry. */

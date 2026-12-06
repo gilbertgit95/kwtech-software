@@ -188,6 +188,51 @@ export class CrmDirectoryService {
     return entry;
   }
 
+  // ── the account link (#284) ───────────────────────────────────────────────
+
+  /**
+   * The CURRENT member each of these contacts is linked to, keyed by the id
+   * as asked — what payroll records on a payslip when it is finalized (#283).
+   * A contact with no link, a link to someone who left, or any link while the
+   * membership port is unbound is LEFT OUT: fail closed, so nobody is shown
+   * as their own what belongs to somebody else.
+   *
+   * ⚠ A merged contact answers with the link of the one it was merged into
+   * (#256), as `current` does.
+   */
+  async linkedMembers(org: CrmOrg, contactIds: readonly string[]): Promise<ReadonlyMap<string, string>> {
+    const asked = [...new Set(contactIds)].slice(0, CRM_DIRECTORY_LOOKUP_MAX);
+    if (asked.length === 0) return new Map();
+    const merged = await this.mergedInto(org, asked);
+    const ids = [...new Set(asked.map((id) => merged.get(id) ?? id))];
+    const rows = await this.reads.contactsById(org, ids);
+    const userOf = new Map<string, string>();
+    for (const row of rows.values()) if (row.userId !== null) userOf.set(row.id, row.userId);
+    const current = await this.reads.currentMembers(org, [...userOf.values()]);
+    const answer = new Map<string, string>();
+    for (const id of asked) {
+      const userId = userOf.get(merged.get(id) ?? id);
+      if (userId && current.has(userId)) answer.set(id, userId);
+    }
+    return answer;
+  }
+
+  /**
+   * The contact a signed-in member IS in this organization, or null: no
+   * link, they are no longer a member, or the membership port is unbound.
+   * An archived contact still answers, marked — it is still who they are.
+   */
+  async contactForMember(
+    org: CrmOrg,
+    userId: string,
+  ): Promise<{ contactId: string; name: string; archived: boolean } | null> {
+    const row = await this.prisma.crmContact.findFirst({ where: { ...org, userId } });
+    if (!row) return null;
+    const current = await this.reads.currentMembers(org, [userId]);
+    if (!current.has(userId)) return null;
+    return { contactId: row.id, name: row.name, archived: row.archivedAt !== null };
+  }
+
   // ── internals ─────────────────────────────────────────────────────────────
 
   /** Merged contacts among these, to the contact each was merged into — followed to the end of a chain. */

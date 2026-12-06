@@ -6,7 +6,7 @@ import type { CrmWriteClient } from '../src/server/crm.repository.js';
  *
  *   - `contains` / `startsWith` with LIKE semantics (`%`, `_`, `\`), as Postgres;
  *   - the ROLLBACK of a failed transaction;
- *   - `@@unique([contactId, companyId])` raising `P2002`;
+ *   - `@@unique([contactId, companyId])` and `@@unique([organizationId, userId])` raising `P2002`;
  *   - the `crm_detail_one_owner` CHECK: a detail with no owner, or two, is refused;
  *   - `updatedAt` moving on every update.
  *
@@ -33,7 +33,8 @@ export type TableName = (typeof TABLES)[number];
 export type FakeState = Record<TableName, Row[]>;
 
 const UNIQUES: Record<TableName, string[][]> = {
-  crmContact: [['id']],
+  // #284: one contact per member in an organization; NULL never collides (`same` below must treat it so).
+  crmContact: [['id'], ['organizationId', 'userId']],
   crmCompany: [['id']],
   crmCompanyContact: [['id'], ['contactId', 'companyId']],
   crmDetail: [['id']],
@@ -60,6 +61,7 @@ const DEFAULTS: Record<TableName, (id: string, now: Date) => Row> = {
     nickname: '',
     nicknameKey: '',
     birthday: null,
+    userId: null,
   }),
   crmCompany: (id, now) => ({
     ...STAMPED(id, now),
@@ -152,6 +154,10 @@ function sortRows(rows: Row[], orderBy: unknown): Row[] {
 
 const copy = (row: Row): Row => ({ ...row });
 
+/** The values an update sets, without its `{ increment }` operations — enough for a unique check. */
+const plain = (data: Row): Row =>
+  Object.fromEntries(Object.entries(data).filter(([, value]) => !(isPlainObject(value) && 'increment' in value)));
+
 export interface FakeClient extends CrmWriteClient {
   state: FakeState;
   /** Run before the next `updateMany` — to lose a race on purpose. */
@@ -164,9 +170,15 @@ export function fakeClient(state: FakeState = emptyState()): FakeClient {
   const nextId = (table: TableName) => `${table}-${++tick}`;
   let hook: (() => void) | null = null;
 
-  function assertUnique(table: TableName, candidate: Row): void {
+  /**
+   * As Postgres: a key with a NULL part never collides (two unlinked contacts),
+   * and an UPDATE is checked too — linking an account is an `updateMany` (#284).
+   */
+  function assertUnique(table: TableName, candidate: Row, self?: Row): void {
     for (const fields of UNIQUES[table]) {
-      if (state[table].some((row) => fields.every((field) => same(row[field], candidate[field])))) {
+      if (fields.some((field) => candidate[field] === null || candidate[field] === undefined)) continue;
+      const clash = (row: Row) => row !== self && fields.every((field) => same(row[field], candidate[field]));
+      if (state[table].some(clash)) {
         throw Object.assign(new Error(`Unique constraint failed on ${table}(${fields.join(', ')})`), { code: 'P2002' });
       }
     }
@@ -216,6 +228,7 @@ export function fakeClient(state: FakeState = emptyState()): FakeClient {
         hook = null;
         pending?.();
         const rows = state[table].filter((row) => matches(row, where));
+        for (const row of rows) assertUnique(table, { ...row, ...plain(data) }, row);
         for (const row of rows) apply(row, data);
         return { count: rows.length };
       },

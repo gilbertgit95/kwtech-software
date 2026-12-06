@@ -47,6 +47,8 @@ crmServerModule({
   pubsubProvider,                            // CRM_PUBSUB
   changeListenerProvider,                    // CRM_CHANGE_LISTENER
   relinkersProvider,                         // CRM_RELINKERS
+  memberDirectoryProvider,                   // CRM_MEMBER_DIRECTORY (#284)
+  notifierProvider,                          // CRM_NOTIFIER (#284)
   resolveActorId,
 })
 ```
@@ -58,6 +60,8 @@ crmServerModule({
 | `CRM_PUBSUB` | not live: other people's changes show on reload |
 | `CRM_CHANGE_LISTENER` | the other apps show a rename on their next read, not at once |
 | `CRM_RELINKERS` | a merge does only the CRM's part; the apps' records keep naming the merged contact, which still reads as the kept one |
+| `CRM_MEMBER_DIRECTORY` | ⚠ nobody can be linked to an account (`members_unavailable`), and every existing link reads `unknown` — which every app treats as not linked |
+| `CRM_NOTIFIER` | a member is not told their account was linked; the change log still says so |
 
 ### Other apps pick contacts through `CrmDirectoryService` (#252)
 
@@ -168,6 +172,40 @@ The books keep one investor per contact and company: an investor whose
 workspace already has the kept contact as the same investor stays on the
 merged one (still read as the kept one); see PLAN §12.
 
+## A contact linked to an account (#284)
+
+The ONE link between a person in the CRM and an app account, for every app
+(#283: payroll shows a linked member their own payslips). No app keeps a
+`userId` link of its own.
+
+- **`CrmContact.userId`**, a bare user id, unique both ways in an organization
+  (`@@unique([organizationId, userId])`).
+- **Set only with `crm:link_members`** (organization level, privileged; the
+  owner and admins): `linkCrmContactMember`, `unlinkCrmContactMember`, and the
+  picker's `crmLinkableMembers`. Refused (`checkCrmMemberLink`): a merged or
+  archived contact, a contact with another account (unlink first), an account
+  that is not a current member, a member already linked elsewhere (the
+  refusal names that contact), and anything while the membership port is
+  unbound.
+- **Membership is asked on every read.** A member who leaves keeps the link
+  (`state: former_member`, "No longer a member"), and it does nothing:
+  `CrmDirectoryService.linkedMembers` and `contactForMember` leave them out, as
+  they do every link while the port is unbound (`unknown`).
+- **Logged and told:** a `member` change (ids, never names), and a notification
+  to the member (`CRM_NOTIFIER`), after the commit; a failed notice never fails
+  the link.
+- **Merges:** two contacts linked to different accounts are refused
+  (`merge_linked_members`); a single link moves to the kept contact.
+- **The contact's page** shows "Linked account" to every `crm:use` holder;
+  only `crm:link_members` sees Link account and Unlink.
+
+For other apps, `CrmDirectoryService` adds:
+
+| Method | Answers |
+|---|---|
+| `linkedMembers(org, contactIds)` | the CURRENT member each contact is linked to (a merged one answers with its kept contact's), keyed by the id as asked |
+| `contactForMember(org, userId)` | the contact a current member is, or null |
+
 ## Rules
 
 - **Nothing is deleted or erased.** Archive and restore. Erasure on request is
@@ -184,6 +222,7 @@ merged one (still read as the kept one); see PLAN §12.
 |---|---|---|---|
 | `crm:use` | workspace | every workspace role | open, list, search, view; add contacts, companies, details; link a contact to a company |
 | `crm:manage` (privileged) | workspace | workspace admin, supervisor | edit, archive and restore; the change log |
+| `crm:link_members` (privileged) | **organization** | organization owner, admin | link a contact to an organization member, and unlink (#284) |
 
 | Limit | Counted over | Default | Plans |
 |---|---|---|---|

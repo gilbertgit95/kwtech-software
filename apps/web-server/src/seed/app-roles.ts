@@ -6,7 +6,7 @@ import { STOCK_ROLE_PRESETS, type StockRolePreset } from '@kwtech/module-basic-i
 import { POS_ROLE_PRESETS, type PosRolePreset } from '@kwtech/module-basic-pos';
 import { BOOKING_ROLE_PRESETS, type BookingRolePreset } from '@kwtech/module-booking';
 import { CHAT_FEATURE, CHAT_ROLE_PRESETS } from '@kwtech/module-chat';
-import { CRM_ROLE_PRESETS, type CrmRolePreset } from '@kwtech/module-crm';
+import { CRM_FEATURE, CRM_ROLE_PRESETS, type CrmRolePreset } from '@kwtech/module-crm';
 import { FILE_ROLE_PRESETS, type FileRolePreset } from '@kwtech/module-file-manager';
 import { JOBS_FEATURE } from '@kwtech/module-jobs';
 import { LOCAL_NETWORK_FEATURE } from '@kwtech/module-local-network';
@@ -368,6 +368,14 @@ const ORGANIZATION_ADMIN: SystemRoleDefinition = {
 
     // Billing: renew, pay and read, never choose the plan (D8). Works without a plan (D13).
     ...BILLING_ADMIN.features,
+
+    /*
+     * #284: link a CRM contact to an organization member — ORGANIZATION level,
+     * the owner's and the admins' alone (the owner inherits it from this list).
+     * The link decides what every app shows a member as their own (payslips,
+     * #283), so a workspace role must never carry it.
+     */
+    CRM_FEATURE.linkMembers,
   ],
   limits: {},
 };

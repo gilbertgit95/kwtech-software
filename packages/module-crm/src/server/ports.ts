@@ -46,3 +46,58 @@ export interface CrmChangeListener {
  * moved yet. A merge is marked complete once every bound app is done.
  */
 export type CrmRelinker = ContactRelinker;
+
+/** An organization member as the link picker and a contact's page show them (#284). */
+export interface CrmMember {
+  userId: string;
+  displayName: string;
+  /** Their sign-in e-mail, so two members with one name read apart; null if the account has none. */
+  email: string | null;
+}
+
+/**
+ * The organization's MEMBERS (#284): who may be linked to a contact, and
+ * whether a linked account is still a member. Memberships belong to
+ * `module-permissions` and names to `module-auth`, which the CRM may not read
+ * (PLAN §9).
+ *
+ * ⚠ UNBOUND means NOBODY CAN BE LINKED (`members_unavailable`), and every
+ * existing link reads as `unknown` — which every app treats as not linked.
+ * Never "anybody is a member".
+ */
+export interface CrmMemberDirectory {
+  /** CURRENT members whose name or e-mail contains `term` ('' for the first ones), at most `limit`. */
+  search(organizationId: string, term: string, limit: number): Promise<readonly CrmMember[]>;
+  /**
+   * These accounts, each with whether it is a CURRENT member of the
+   * organization. An id it cannot find at all is left out (read as a former member).
+   */
+  describe(
+    organizationId: string,
+    userIds: readonly string[],
+  ): Promise<ReadonlyArray<CrmMember & { isMember: boolean }>>;
+}
+
+/** Told to a member when their account is linked to a contact, or unlinked (#284). Ids and the contact's name only. */
+export interface CrmMemberLinkNotice {
+  organizationId: string;
+  /** The workspace it was done from, for the notification's button. */
+  workspaceId: string;
+  userId: string;
+  contactId: string;
+  contactName: string;
+  linked: boolean;
+  actorId: string;
+}
+
+/**
+ * Tells a member their account was linked to a CRM contact, or unlinked
+ * (#284): being linked decides what other apps show them as their own (their
+ * payslips, #283), so it is never done behind their back. Called AFTER the
+ * commit; a failure is logged and never fails the link.
+ *
+ * UNBOUND means nobody is told; linking still works and is in the change log.
+ */
+export interface CrmNotifier {
+  memberLinkChanged(notice: CrmMemberLinkNotice): Promise<void>;
+}
