@@ -193,6 +193,29 @@ jobs:
             -H 'origin: https://127.0.0.1:18443' \
             --data '{"identifier":"owner@install.test","password":"a brand new passphrase 9"}' | grep -q '"ok":true'
 
+      # #285: a Windows server in forwarded mode hides every phone behind ONE
+      # address, so the installer counts sign-in attempts per account too.
+      # From one address here: one account's wrong passwords are refused, and
+      # another account still signs in.
+      - name: Forwarded mode counts sign-in limits per account
+        run: |
+          set -x
+          "$BUNDLE/install.sh" --dir "$DIR" --images kwtech --no-pull --network forwarded < /dev/null | tee "$RUNNER_TEMP/forwarded.log"
+          grep -q 'network: forwarded' "$RUNNER_TEMP/forwarded.log"
+          grep -q '^KWTECH_CREDENTIAL_SCOPE="address_and_account"$' "$DIR/.env"
+          "$DIR/kwtech" status | tee "$RUNNER_TEMP/status.log"
+          grep -q 'Network: forwarded by Windows' "$RUNNER_TEMP/status.log"
+          signin() { curl -sk -o /dev/null -w '%{http_code}' -X POST https://127.0.0.1:18443/api/auth/signin \
+            -H 'content-type: application/json' -H 'origin: https://127.0.0.1:18443' --data "$1"; }
+          for _ in $(seq 1 12); do last=$(signin '{"identifier":"nobody-else@install.test","password":"wrong"}'); done
+          [ "$last" = 429 ]
+          curl -sk -X POST https://127.0.0.1:18443/api/auth/signin -H 'content-type: application/json' \
+            -H 'origin: https://127.0.0.1:18443' \
+            --data '{"identifier":"owner@install.test","password":"a brand new passphrase 9"}' | grep -q '"ok":true'
+          # And back: direct puts the default (per device) back.
+          "$BUNDLE/install.sh" --dir "$DIR" --images kwtech --no-pull --network direct < /dev/null > /dev/null
+          grep -q '^KWTECH_CREDENTIAL_SCOPE=""$' "$DIR/.env"
+
       - name: Logs, if anything failed
         if: failure()
         run: docker compose --project-directory "$DIR" -f "$DIR/compose.yml" --env-file "$DIR/.env" logs --tail=60 || true

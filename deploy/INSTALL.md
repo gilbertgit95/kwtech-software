@@ -16,11 +16,22 @@ installer does and shows the rest. Print it before going.
       or Staff). The owner is required. **Never write passwords on it.**
 - [ ] **The printers' drivers**, from each maker's website.
 
-The server PC must be **Windows 11, version 22H2 or newer** (Settings,
-System, About), 64-bit, with **8 GB of memory** and **20 GB free**, signed in
-with an **administrator** account, and updated (Windows Update, then restart).
-Windows 10 cannot be the server yet. A **Linux PC** (Ubuntu or Debian) or an
-**Apple Silicon Mac** can: see their sections near the end.
+The server PC: **Windows 11** (best), **Windows 10 version 22H2**, or
+**Windows Server 2022 / 2025** (Settings, System, About), 64-bit, with
+**8 GB of memory** and **20 GB free**, signed in with an **administrator**
+account, and updated (Windows Update, then restart). A **Linux PC** (Ubuntu
+or Debian) or an **Apple Silicon Mac** can be the server too: see their
+sections near the end.
+
+- **Windows 11 22H2 or newer** shares its network with the app directly.
+- **Windows 10 22H2, Windows 11 21H2 and Windows Server** work through
+  *forwarding*: Windows passes ports 80 and 443 to the app, and a task keeps
+  that up to date (#285). The installer picks this by itself and says
+  `Network: forwarded`. ⚠ **Windows 10 no longer gets security updates**
+  (since 14 October 2025): the installer asks before going on. Plan to move
+  the shop to Windows 11 or a newer PC.
+- Older Windows (Windows 10 before 22H2, Windows Server 2019) cannot be the
+  server.
 
 ## 1. Prepare the PC (by hand, 5 minutes)
 
@@ -272,7 +283,9 @@ then `kwtech update --bundle <that folder as WSL sees it, e.g. /mnt/d/kwtech-ins
 
 | What you see | Why | What to do |
 |---|---|---|
-| "Windows 11 version 22H2 or newer is needed" | Windows 10 or an old Windows 11 | Update Windows; Windows 10 cannot be the server |
+| "Windows 10 version 22H2, or Windows 11 is needed" | an old Windows 10 (or Server before 2022) | Update Windows (Settings, Windows Update), then run step 2 again |
+| "Continue on Windows 10?" | Windows 10 has no security updates since October 2025 | Answer **y** to install anyway (it works), and plan the move to Windows 11 |
+| `kwtech status` says *Windows forwards to …, but WSL is at …* or *Port 443 is not forwarded* | forwarded mode (Windows 10, Server): WSL restarted with a new address and the task has not caught up | Wait 5 minutes. Now: PowerShell as administrator, `powershell -ExecutionPolicy Bypass -File C:\ProgramData\kwtech\forward-ports.ps1`. Still not: run step 2 again (it puts the task back); the log is `C:\ProgramData\kwtech\forward-ports.log` |
 | "Ports 80 and 443 must be free … in use by …" | another web server (IIS, Skype, another app) | Stop or uninstall what it names, run again |
 | "Virtualization is off" | the PC's firmware setting | Restart into BIOS/UEFI (F2, F10 or Del at start), turn on Intel VT-x / AMD-V / SVM |
 | It did not continue after the restart | signed in as another user | Sign in as the user who started it; run step 2 again |

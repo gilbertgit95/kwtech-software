@@ -2,7 +2,7 @@
 # The day-to-day command for a kwtech install (#133 P3), placed in the
 # install's folder by install.sh and linked as /usr/local/bin/kwtech.
 #
-#   kwtech status            each service and whether it is healthy
+#   kwtech status            each service and whether it is healthy, and how phones reach it
 #   kwtech logs [service]    the last lines, and new ones as they come (Ctrl+C stops)
 #   kwtech version           the release this install runs
 #   kwtech recover-account   a new password for any account, typed here
@@ -161,6 +161,39 @@ update() {
 
 # Every paired computer, to update its print agent after the server (PLAN
 # §12.144: an agent newer than its server gets no jobs).
+# How phones reach the app, after the services (#285). In forwarded mode
+# (a Windows server forwarding 80 and 443 to WSL) it also checks that
+# Windows' forward points at WSL's address now: after a restart of WSL the
+# old forward reaches nothing until the task 'kwtech forward ports' runs.
+network_status() {
+  local mode
+  mode=$(env_get KWTECH_NETWORK)
+  echo
+  if [ "$mode" != forwarded ]; then
+    echo "Network: direct (each phone reaches this computer; sign-in limits per device)"
+    return 0
+  fi
+  echo "Network: forwarded by Windows to WSL (sign-in limits per device and account)"
+  local netsh=/mnt/c/Windows/System32/netsh.exe wsl_address target
+  if [ ! -x "$netsh" ]; then
+    echo "  [..] Cannot ask Windows from here (no netsh.exe): in PowerShell, netsh interface portproxy show v4tov4"
+    return 0
+  fi
+  wsl_address=$(hostname -I 2>/dev/null | tr ' ' '\n' | grep -Ev '^(127\.|172\.1[7-9]\.|$)' | grep -E '^[0-9.]+$' | head -n 1)
+  target=$("$netsh" interface portproxy show v4tov4 2>/dev/null | tr -d '\r' | awk '$2 == "443" && $4 == "443" { print $3; exit }')
+  if [ -z "$target" ]; then
+    echo "  [xx] Port 443 is not forwarded to WSL: phones cannot reach the app."
+    echo "       Wait 5 minutes (the task 'kwtech forward ports'), or in PowerShell as administrator:"
+    echo "       powershell -ExecutionPolicy Bypass -File C:\\ProgramData\\kwtech\\forward-ports.ps1"
+  elif [ "$target" != "$wsl_address" ]; then
+    echo "  [xx] Windows forwards to $target, but WSL is at ${wsl_address:-no address}: phones cannot reach the app."
+    echo "       It fixes itself within 5 minutes, or now in PowerShell as administrator:"
+    echo "       powershell -ExecutionPolicy Bypass -File C:\\ProgramData\\kwtech\\forward-ports.ps1"
+  else
+    echo "  [ok] Ports 80 and 443 forward to WSL at $wsl_address"
+  fi
+}
+
 print_agents() {
   local agents
   agents=$(compose exec -T postgres psql -U kwtech -d kwtech -tAc \
@@ -172,7 +205,10 @@ print_agents() {
 }
 
 case "${1:-status}" in
-  status) compose ps --format 'table {{.Service}}\t{{.State}}\t{{.Status}}' ;;
+  status)
+    compose ps --format 'table {{.Service}}\t{{.State}}\t{{.Status}}'
+    network_status
+    ;;
   logs) shift; compose logs --tail=50 -f "$@" ;;
   address) sed -n 's/^KWTECH_HTTPS_HOST="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$DIR/.env" ;;
   version) sed -n 's/^KWTECH_VERSION="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$DIR/.env" ;;

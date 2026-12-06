@@ -1,7 +1,7 @@
 # Preparing a Windows server PC
 
-`prepare-windows.ps1` gets a Windows 11 PC ready to serve kwtech on the
-shop's network (#211, #133 P0b): WSL with Ubuntu and Docker Engine, and
+`prepare-windows.ps1` gets a Windows PC ready to serve kwtech on the
+shop's network (#211, #133 P0b, #285): Windows 11, Windows 10 22H2 or Windows Server 2022 / 2025: WSL with Ubuntu and Docker Engine, and
 [docs/HTTPS.md](../../docs/HTTPS.md) section 4 step 1 (network sharing, both
 firewalls), plus staying up. The planned installer (#133 P3) runs it first on
 Windows. It does not install Caddy (step 3): in the Docker setup Caddy runs
@@ -15,6 +15,25 @@ powershell -ExecutionPolicy Bypass -File .\prepare-windows.ps1
 powershell -ExecutionPolicy Bypass -File .\prepare-windows.ps1 -WhatIf
 ```
 
+## Two network modes (#285)
+
+| Mode | Where | How phones reach the app |
+|---|---|---|
+| **mirrored** | Windows 11 22H2 or newer (build 22621) | WSL shares the PC's network; nothing to keep up to date |
+| **forwarded** | Windows 10 22H2 (19045), Windows 11 21H2 (22000), Windows Server 2022 (20348) and 2025 | WSL keeps its own private network (NAT); Windows forwards 80 and 443 to WSL's address (`netsh interface portproxy`, carried by the IP Helper service), and the task `kwtech forward ports` rewrites the forward at startup, at sign-in and every 5 minutes, because WSL's address changes at every start |
+
+The script picks the mode (`lib\network.ps1`, `Get-KwtechNetworkMode`);
+`-Network mirrored|forwarded` overrides it (forwarded on Windows 11 to test
+it; mirrored on Server 2025 to try it, as it is not proven there yet). It
+writes the mode to `C:\ProgramData\kwtech\network-mode.txt`, and
+`install.ps1` passes it to `install.sh` (`--network`), which sets
+`KWTECH_CREDENTIAL_SCOPE=address_and_account`: behind the forward every phone
+arrives from one address, so sign-in limits count per account too (#296).
+On Windows 10 it warns that security updates ended on 2025-10-14 and asks
+before going on (`-AcceptUnsupported` skips the question). A PC that moves to
+mirrored (a Windows 11 updated to 22H2) has its old forward and task taken
+away on the next run.
+
 ## What it does, in order
 
 Each step checks first and prints `[ok]` when it is already done, so running
@@ -22,16 +41,19 @@ it again is always safe.
 
 | Step | Checks | Changes when missing |
 |---|---|---|
-| The PC | Windows 11 22H2+ (build 22621), 64-bit, Administrator, virtualization on, ports 80 and 443 free | nothing: it stops and says how to fix it |
+| The PC | Windows 10 22H2+ or Server 2022+ (and the mode, above), 64-bit, Administrator, virtualization on, ports 80 and 443 free | nothing: it stops and says how to fix it |
 | WSL | installed | `wsl --install --no-distribution`, then a **restart**: it registers a task that continues after you sign in again, as the same user (with `-ThenRun`, the installer's own `install.ps1` continues instead), and exits 3010 |
 | | | `wsl --update` |
 | Ubuntu | listed by `wsl -l` | `wsl --install -d Ubuntu --no-launch` |
 | systemd | `systemd=true` in the distro's `/etc/wsl.conf` | added under `[boot]` |
 | Docker Engine | `docker version` inside the distro | Docker's own apt repository and packages (not Docker Desktop: #133, the licence) |
-| Network sharing | `networkingMode=mirrored` and `vmIdleTimeout=-1` under `[wsl2]` in `%USERPROFILE%\.wslconfig` | set, keeping every other line |
+| Network sharing | `networkingMode=mirrored` (forwarded: `NAT`) and `vmIdleTimeout=-1` under `[wsl2]` in `%USERPROFILE%\.wslconfig` | set, keeping every other line |
 | Private network | no connection marked Public | marked Private (the firewall rules cover Private only) |
 | Windows Defender Firewall | a rule named `kwtech HTTPS` | ports 80 and 443 in, Private |
-| Hyper-V firewall (in front of WSL) | a rule named `kwtech HTTPS` | ports 80 and 443 in, for WSL's id |
+| Hyper-V firewall (in front of WSL) | a rule named `kwtech HTTPS` (skipped where Windows has no Hyper-V firewall: Windows 10, 11 21H2) | ports 80 and 443 in, for WSL's id |
+| *Forwarded only:* IP Helper | service `iphlpsvc` running, automatic | started, and set to start with Windows |
+| *Forwarded only:* the forwarding script | `C:\ProgramData\kwtech\forward-ports.ps1` and its `lib\network.ps1`, the same as the bundle's | copied (the bundle folder may be deleted afterwards) |
+| *Forwarded only:* keep the forward current | a task `kwtech forward ports` with a startup (1 minute late) and a 5-minute trigger | runs the script as this user, elevated, no stored password; then runs it once now |
 | Keep WSL running | a task `kwtech WSL at startup` with a startup, a sign-in and a 5-minute trigger | starts the distro at startup with nobody signed in (this user, no stored password), at sign-in, and again within 5 minutes whenever it stops; an older task with only the startup trigger is updated |
 | Fast Startup | `HiberbootEnabled` is 0 | turned off, so Shut down really shuts down (Hibernate stays) |
 | Sleep | plugged-in sleep is Never | sleep and hibernate on mains power: Never |
@@ -84,6 +106,16 @@ powershell -ExecutionPolicy Bypass -File .\install-print-agent.ps1 -ThisPc      
   (#133, later).
 
 ## Tested
+
+- `test\network.tests.ps1` (#285): the mode for each Windows, reading
+  `netsh interface portproxy show v4tov4`, the forward plan (nothing on a
+  quiet day; a moved WSL; somebody else's port left alone) and WSL's address.
+  Run in Windows PowerShell 5.1 on Windows 11 build 26300: all pass.
+- `-WhatIf` and `-WhatIf -Network forwarded` on that PC (#285): each mode
+  reports its own steps; the shop address read from Windows.
+- **Not yet run (#285):** forwarded mode for real (on a Windows 10 22H2 VM
+  and a Windows Server VM), the forward after a restart, and mirrored mode on
+  Server 2025.
 
 - `-WhatIf` on a PC already set up by hand (Windows 11 Pro build 26300,
   WSL 3.0.5): every check `[ok]`, nothing changed.
