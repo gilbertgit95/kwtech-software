@@ -20,7 +20,8 @@ const FEATURE_MODULES = [..., payrollWebModule()];
 
 One sub-app, `payroll` ("Payroll", icon `banknote`, order 55, gated on
 `payroll:view`), component `PayrollApp`. No routes and no drawer entry.
-Sections: **Runs**, **Employees**, and **Settings** for `payroll:finalize`.
+Sections: **Runs**, **Employees**, **Summary**, and **Settings** for
+`payroll:finalize`.
 
 - **Runs** lists every run with a status chip (Draft, Reopened, Finalized,
   Paid, Voided). **New run** picks a frequency and a period (‹ › steps through
@@ -32,6 +33,22 @@ Sections: **Runs**, **Employees**, and **Settings** for `payroll:finalize`.
   block, then Finalize). A finalized run offers **Reopen** (not paid yet),
   **Correct** (void and copy) and **Void**, each asking why. The history is
   folded under the run.
+- **Printing (#287):** **Print payslips** on a run prints every payslip, one
+  per page, from the browser through a hidden frame (only the payslips print,
+  never the Apps page); the printer icon on a row prints that one alone. The
+  business's name on top, earnings and deductions side by side, net pay
+  large, the proration note when it applies, and the time it was finalized
+  small at the bottom, so a copy printed before a reopen can be told apart. A
+  **draft prints with DRAFT across it**, to check on paper before finalizing;
+  a voided run with VOID. The HTML is `src/react/view/payslip.ts`, escaped and
+  tested.
+- **Summary (#287)** adds up a range (This month, Last month, This year, Last
+  year, or Custom, up to two years) **by pay day**: a paid run counts on its
+  pay day, a finalized one not paid yet on its period's last day and is marked
+  "Not paid yet"; drafts and voided runs never count. Totals, then **By
+  employee** or **By run**, and **Export CSV** with the same numbers (pesos
+  with two decimals, cells that start like a formula quoted). Past 400 runs or
+  20,000 payslips it says the totals are incomplete (`truncated`).
 - **Employees** adds people from the CRM through `ContactPicker` (or adds them
   to the CRM in the same step), with position, basis, frequency, rate, first
   and last day, and lines that repeat on every payslip.
@@ -93,7 +110,7 @@ workspace (`isPayrollEventFor`); the app debounces and re-reads.
 
 `@kwtech/module-payroll` exports the pure rules: `payrollPeriodContaining`,
 `payrollBasePay`, `payrollPayslipFigures`, `planFrequencySince`,
-`checkRunFinalize` and the rest, the money and quantity parsers
+`checkRunFinalize`, `payrollCountedDay` and `payrollSummaryOf` and the rest, the money and quantity parsers
 (`parsePesos`, `parsePayrollDays`, `parsePayrollHours`), the feature keys,
 `PAYROLL_OPERATIONS` and `payrollRefusalMessage`.
 
@@ -116,7 +133,7 @@ workspace (`isPayrollEventFor`); the app debounces and re-reads.
 
 | Key | Level | Guards |
 |---|---|---|
-| `payroll:view` | workspace | the overview, a run, the live stream |
+| `payroll:view` | workspace | the overview, a run, the summary, the live stream |
 | `payroll:prepare` | workspace | employees, recurring lines, drafts: people, days, hours, lines, rates, pay day |
 | `payroll:finalize` (privileged) | workspace | finalize, reopen, void, correct, settings |
 

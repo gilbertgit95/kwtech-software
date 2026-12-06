@@ -197,7 +197,12 @@ export interface PayrollTransaction {
         | (InScope & { correctsRunId: string });
     }): Promise<PayrollRunRow | null>;
     findMany(args: {
-      where: InScope & { id?: { in: string[] } };
+      where:
+        | (InScope & { id?: { in: string[] } })
+        /** The summary (#287): runs that COUNT in a range — paid by pay day, finalized by period end. */
+        | (InScope & {
+            OR: Array<{ status: 'paid'; payDay: DayRange } | { status: 'finalized'; periodTo: DayRange }>;
+          });
       orderBy: Array<{ periodFrom: SortOrder } | { createdAt: SortOrder } | { id: SortOrder }>;
       take: number;
     }): Promise<PayrollRunRow[]>;

@@ -1,8 +1,9 @@
 import type { LimitChecker } from '@kwtech/module-kit';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
-import { payrollDayToDate } from '../domain/days.js';
+import { payrollDayFromDate, payrollDayToDate } from '../domain/days.js';
+import { checkSummaryRange, PAYROLL_SUMMARY_RUNS_MAX, payrollSummaryOf } from '../domain/summary.js';
 import { PAYROLL_LIMIT, PAYROLL_LIMIT_REGISTRY } from '../feature-keys.js';
-import type { PayrollOverviewView, PayrollRunView } from '../types.js';
+import type { PayrollOverviewView, PayrollRunView, PayrollSummaryView } from '../types.js';
 import { payrollError } from './payroll.errors.js';
 import { lastPaidDays } from './payroll.queries.js';
 import type { InScope, PayrollWriteClient } from './payroll.repository.js';
@@ -23,6 +24,8 @@ import type { PayrollMemberDirectory } from './ports.js';
 const EMPLOYEES_MAX = 500;
 const RUNS_MAX = 60;
 const CHANGES_MAX = 200;
+/** The most payslips one summary reads (400 runs of 50 people). Past it: `truncated`. */
+const SUMMARY_PAYSLIPS_MAX = 20_000;
 
 /**
  * Reading payroll: the app's one overview, and one run whole.
@@ -152,6 +155,49 @@ export class PayrollService {
       ),
       changes: changes.map((change) => renderPayrollChange(change, names)),
     };
+  }
+
+  /**
+   * What payroll came to over [from, to], counted by pay day (#287). Reads one
+   * run more than it keeps, so it KNOWS when there were more, and says so
+   * (`truncated`) rather than showing short totals as whole ones.
+   */
+  async summary(scope: InScope, from: string, to: string): Promise<PayrollSummaryView> {
+    const refusal = checkSummaryRange(from, to);
+    if (refusal) throw payrollError(refusal, 'Choose a range of up to two years, with the end on or after the start.');
+    const range = { gte: payrollDayToDate(from), lte: payrollDayToDate(to) };
+    const runs = await this.prisma.payrollRun.findMany({
+      where: {
+        ...scope,
+        OR: [
+          { status: 'paid', payDay: range },
+          { status: 'finalized', periodTo: range },
+        ],
+      },
+      orderBy: [{ periodFrom: 'asc' }, { id: 'asc' }],
+      take: PAYROLL_SUMMARY_RUNS_MAX + 1,
+    });
+    const kept = runs.slice(0, PAYROLL_SUMMARY_RUNS_MAX);
+    const payslips =
+      kept.length === 0
+        ? []
+        : await this.prisma.payrollPayslip.findMany({
+            where: { ...scope, runId: { in: kept.map((run) => run.id) } },
+            orderBy: [{ id: 'asc' }],
+            take: SUMMARY_PAYSLIPS_MAX + 1,
+          });
+    return payrollSummaryOf(
+      kept.map((run) => ({
+        id: run.id,
+        frequency: run.frequency,
+        periodFrom: payrollDayFromDate(run.periodFrom),
+        periodTo: payrollDayFromDate(run.periodTo),
+        payDay: payrollDayFromDate(run.payDay),
+        status: run.status,
+        payslips: payslips.filter((slip) => slip.runId === run.id),
+      })),
+      { from, to, truncated: runs.length > PAYROLL_SUMMARY_RUNS_MAX || payslips.length > SUMMARY_PAYSLIPS_MAX },
+    );
   }
 
   /** Names for the history. Never throws: a directory that fails names nobody. */

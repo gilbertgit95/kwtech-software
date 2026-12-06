@@ -134,6 +134,50 @@ export class PayrollOverviewType {
   @Field(() => Int, { nullable: true }) employeeLimit!: number | null;
 }
 
+@ObjectType('PayrollSummaryEmployee')
+export class PayrollSummaryEmployeeType {
+  @Field() employeeId!: string;
+  @Field() name!: string;
+  @Field(() => Int) runs!: number;
+  @Field(() => Int) gross!: number;
+  @Field(() => Int) additions!: number;
+  @Field(() => Int) deductions!: number;
+  @Field(() => Int) net!: number;
+}
+
+@ObjectType('PayrollSummaryRun')
+export class PayrollSummaryRunType {
+  @Field() runId!: string;
+  @Field() frequency!: string;
+  @Field() periodFrom!: string;
+  @Field() periodTo!: string;
+  /** The pay day when paid, else the period's last day. */
+  @Field() countedDay!: string;
+  @Field() paid!: boolean;
+  @Field(() => Int) people!: number;
+  @Field(() => Int) gross!: number;
+  @Field(() => Int) additions!: number;
+  @Field(() => Int) deductions!: number;
+  @Field(() => Int) net!: number;
+}
+
+@ObjectType('PayrollSummary')
+export class PayrollSummaryType {
+  @Field() from!: string;
+  @Field() to!: string;
+  /** More runs than one summary reads: the totals are incomplete. */
+  @Field() truncated!: boolean;
+  @Field(() => Int) runs!: number;
+  @Field(() => Int) people!: number;
+  @Field(() => Int) gross!: number;
+  @Field(() => Int) additions!: number;
+  @Field(() => Int) deductions!: number;
+  @Field(() => Int) net!: number;
+  @Field(() => Int) unpaidNet!: number;
+  @Field(() => [PayrollSummaryEmployeeType]) byEmployee!: PayrollSummaryEmployeeType[];
+  @Field(() => [PayrollSummaryRunType]) byRun!: PayrollSummaryRunType[];
+}
+
 @ObjectType('PayrollEvent')
 export class PayrollEventType {
   /** `sync` on every (re)subscribe, then `changed`. */

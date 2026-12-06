@@ -7,7 +7,7 @@ import type {
   ContactPickerGroup,
 } from '@kwtech/web-ui/react';
 import { PAYROLL_OPERATIONS } from '../operations.js';
-import type { PayrollOverviewView, PayrollRunView, PayrollSettingsView } from '../types.js';
+import type { PayrollOverviewView, PayrollRunView, PayrollSettingsView, PayrollSummaryView } from '../types.js';
 
 /**
  * The browser's payroll API: one method per operation, each a POST to the
@@ -57,6 +57,7 @@ export interface PayrollRunRef {
 export interface PayrollClient {
   overview(scope: PayrollScopeView): Promise<PayrollOverviewView>;
   run(scope: PayrollScopeView, runId: string): Promise<PayrollRunView>;
+  summary(scope: PayrollScopeView, from: string, to: string): Promise<PayrollSummaryView>;
   contacts(scope: PayrollScopeView, search: string): Promise<ContactPickerGroup[]>;
   contactDuplicates(scope: PayrollScopeView, draft: ContactPickerDraft): Promise<ContactPickerDuplicate[]>;
   addContact(scope: PayrollScopeView, draft: ContactPickerDraft): Promise<ContactPickerEntry>;
@@ -137,6 +138,7 @@ export function createPayrollClient(options: { graphqlPath?: string } = {}): Pay
   return {
     overview: (scope) => call('payrollOverview', scope),
     run: (scope, runId) => call('payrollRun', scope, { runId }),
+    summary: (scope, from, to) => call('payrollSummary', scope, { from, to }),
     contacts: (scope, search) => call('payrollContacts', scope, { search }),
     contactDuplicates: (scope, draft) => call('payrollContactDuplicates', scope, { input: contactInput(draft) }),
     addContact: (scope, draft) => call('addPayrollContact', scope, { input: contactInput(draft) }),
