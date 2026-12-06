@@ -95,7 +95,7 @@ echo 'kwtech: installing on this computer'
 
 # --- 1. Docker ----------------------------------------------------------------
 step 'Docker'
-command -v docker >/dev/null 2>&1 || stop 'Docker is not installed. On Windows run install.ps1, which installs it; on Linux install Docker Engine (docs.docker.com/engine/install).'
+command -v docker >/dev/null 2>&1 || stop 'Docker is not installed. On Windows run install.ps1, which installs it; on Ubuntu or Debian run: sudo bash linux/prepare-linux.sh (it installs it).'
 docker info >/dev/null 2>&1 || stop 'Docker is installed but not reachable from this user. Run this with sudo, or start Docker (sudo systemctl start docker).'
 ok "Docker Engine $(docker version --format '{{.Server.Version}}')"
 docker compose version >/dev/null 2>&1 || stop 'Docker Compose v2 is missing (docker compose). Install the docker-compose-plugin package from Docker'"'"'s repository, or docker-compose-v2 on Ubuntu.'

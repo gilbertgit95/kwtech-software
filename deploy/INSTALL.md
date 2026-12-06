@@ -19,7 +19,8 @@ installer does and shows the rest. Print it before going.
 The server PC must be **Windows 11, version 22H2 or newer** (Settings,
 System, About), 64-bit, with **8 GB of memory** and **20 GB free**, signed in
 with an **administrator** account, and updated (Windows Update, then restart).
-Windows 10 cannot be the server.
+Windows 10 cannot be the server yet. A **Linux PC** (Ubuntu or Debian) or an
+**Apple Silicon Mac** can: see their sections near the end.
 
 ## 1. Prepare the PC (by hand, 5 minutes)
 
@@ -185,6 +186,48 @@ Day to day in Terminal: `kwtech status`, `kwtech logs api`, `kwtech update`,
 `kwtech status` (all healthy); `https://localhost` opens with a padlock;
 a phone on the same Wi-Fi opens `https://<address>`; restart the Mac, sign in,
 and the app comes back by itself.
+
+## On a Linux PC (Ubuntu or Debian)
+
+⚠ **Not yet run on a real shop PC** (#285): the Installer CI runs it on
+Ubuntu, and prepares every supported release in a container. Try it on one before a shop relies on it.
+
+**The PC:** **Ubuntu 22.04, 24.04 or 26.04 LTS, or Debian 12 or 13**, 64-bit (an ordinary
+Intel/AMD PC, or arm64), at least **8 GB** of memory and **20 GB** free, wired
+or on the shop's own Wi-Fi (not a guest network), and a user who can use
+`sudo`. Desktop or server edition, either works. Printing still needs a
+Windows PC with the print agent (step 6).
+
+1. Copy `kwtech-install-<version>.zip` to the PC and unzip it in your home
+   folder, then in a Terminal:
+   ```bash
+   cd ~/kwtech-install-<version>
+   sudo bash linux/prepare-linux.sh --dry-run    # what it would change
+   sudo bash linux/prepare-linux.sh              # do it
+   sudo bash install.sh                          # the app, in /opt/kwtech
+   ```
+   `prepare-linux.sh` checks the PC, installs **Docker Engine** with its
+   compose plugin from Docker's own repository, starts Docker when the PC
+   starts (and the app with it), stops the PC from sleeping, and opens ports
+   80 and 443 if `ufw` or `firewalld` is on. Running it again is always safe.
+   `install.sh` then asks the same questions as on Windows (step 3). With the
+   images on a USB stick: `sudo bash install.sh --from-images /media/<you>/<stick>/kwtech-images-<version>.tar`.
+2. **Nobody needs to sign in** after a power cut: Docker starts with the PC,
+   and the app with Docker. (Set the BIOS to power on after a power loss if
+   the PC has that setting.)
+3. **(by hand)** Reserve the PC's address on the router (step 4; the MAC
+   address is in `/opt/kwtech/RECORD.txt`), then register devices (step 7).
+   Firefox or Chrome on this PC: open `https://localhost`; to make this PC
+   trust the shop's certificate too, import `kwtech certificate` as an
+   authority in the browser's certificate settings.
+
+Day to day in a Terminal: `sudo kwtech status`, `sudo kwtech logs api`,
+`sudo kwtech update`, `sudo kwtech recover-account`.
+
+**Trying it the first time:** after step 1, check these and note what you see:
+`sudo kwtech status` (all healthy); a phone on the same Wi-Fi opens
+`https://<address>` and signs in; restart the PC without signing in, and the
+phone reaches the app again within two minutes.
 
 ## Day to day, in PowerShell
 

@@ -22,6 +22,38 @@ permissions:
   contents: read
 
 jobs:
+  # #285: preparing a Linux PC, for real, on each supported distribution — in a
+  # container, so Docker's apt repository lines are proven per distro. No
+  # systemd in a container: the script says so instead of enabling services.
+  # (The full install below runs on the Ubuntu runner itself.)
+  prepare-linux:
+    name: Prepare a Linux PC (${{ matrix.image }})
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['ubuntu:22.04', 'ubuntu:24.04', 'ubuntu:26.04', 'debian:12', 'debian:13']
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Dry run, then the real run, then again (which must change nothing)
+        run: |
+          docker run --rm -v "$PWD/deploy/linux:/s:ro" "${{ matrix.image }}" sh -c '
+            set -e
+            bash /s/prepare-linux.sh --dry-run | tee /tmp/dry.log
+            grep -q "Install Docker Engine" /tmp/dry.log
+            bash /s/prepare-linux.sh
+            docker --version && docker compose version
+            bash /s/prepare-linux.sh --dry-run | tee /tmp/again.log
+            grep -q "Nothing to change" /tmp/again.log
+          '
+      - name: An older release is refused, by name
+        run: |
+          if docker run --rm -v "$PWD/deploy/linux:/s:ro" ubuntu:20.04 bash /s/prepare-linux.sh --dry-run > out.log 2>&1; then
+            echo '::error::Ubuntu 20.04 was accepted.'; exit 1
+          fi
+          grep -q 'Ubuntu 22.04, 24.04 or 26.04, or Debian 12 or 13, is needed' out.log
+
   install:
     name: Install, again, recover, update, roll back (${{ matrix.arch }})
     strategy:
@@ -49,6 +81,11 @@ jobs:
 
       - name: The bundle, as a release ships it
         run: deploy/make-bundle.sh ci "$BUNDLE"
+
+      # The runner is an Ubuntu PC with Docker already: every check passes, and
+      # the services and firewall steps run for real (#285).
+      - name: Prepare this Linux PC
+        run: sudo bash "$BUNDLE/linux/prepare-linux.sh"
 
       - name: Install, with first setup's answers piped
         run: |
