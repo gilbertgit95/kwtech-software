@@ -11,6 +11,7 @@ export * from './domain/payslips.js';
 export * from './domain/periods.js';
 export * from './domain/refusals.js';
 export * from './domain/runs.js';
+export * from './domain/summary.js';
 export * from './feature-keys.js';
 export * from './operations.js';
 export * from './types.js';

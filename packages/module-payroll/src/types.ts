@@ -225,3 +225,49 @@ export interface PayrollOverviewView {
   /** The plan's cap on employees; null: no cap. */
   employeeLimit: number | null;
 }
+
+/** One person's pay over a summary's range (#287). */
+export interface PayrollSummaryEmployeeView {
+  employeeId: string;
+  name: string;
+  /** How many counted runs they were on. */
+  runs: number;
+  gross: number;
+  additions: number;
+  deductions: number;
+  net: number;
+}
+
+/** One counted run in a summary. */
+export interface PayrollSummaryRunView {
+  runId: string;
+  frequency: PayrollFrequency;
+  periodFrom: string;
+  periodTo: string;
+  /** The day it counts on: the pay day when paid, else the period's last day. */
+  countedDay: string;
+  paid: boolean;
+  people: number;
+  gross: number;
+  additions: number;
+  deductions: number;
+  net: number;
+}
+
+/** What payroll came to over a range, counted by pay day (#287). */
+export interface PayrollSummaryView {
+  from: string;
+  to: string;
+  /** ⚠ More runs than one summary reads: the totals are incomplete, and the screen says so. */
+  truncated: boolean;
+  runs: number;
+  people: number;
+  gross: number;
+  additions: number;
+  deductions: number;
+  net: number;
+  /** The part of `net` on finalized runs not marked paid yet. */
+  unpaidNet: number;
+  byEmployee: PayrollSummaryEmployeeView[];
+  byRun: PayrollSummaryRunView[];
+}

@@ -1,5 +1,6 @@
 'use client';
 
+import { useWorkspaceName } from '@kwtech/module-kit/react';
 import { ConfirmDialog, cn } from '@kwtech/web-ui/react';
 import {
   AlertTriangle,
@@ -10,6 +11,7 @@ import {
   Lock,
   Minus,
   Plus,
+  Printer,
   RefreshCw,
   RotateCcw,
   Trash2,
@@ -32,8 +34,10 @@ import type { PayrollOverviewView, PayrollPayslipView, PayrollRunView } from '..
 import type { PayrollPayslipChangeView, PayrollRunRef } from '../payroll-client.js';
 import { type PayrollContext, usePayrollAction, usePayrollData } from '../use-payroll.js';
 import { rateText, reviewNotes, runChip, runTitle, workText } from '../view/labels.js';
+import { payslipsHtml } from '../view/payslip.js';
 import { buttonClass, Field, INPUT_CLASS, Modal } from './controls.js';
 import { Alert, Empty, StatusChip } from './layout.js';
+import { printHtml } from './print-frame.js';
 
 type Step = 'work' | 'lines' | 'review';
 
@@ -90,7 +94,22 @@ export function RunView({
   const data = usePayrollData(payroll.scope, load, 'Could not load this run.');
   const action = usePayrollAction();
   const [step, setStep] = useState<Step>('work');
+  const businessName = useWorkspaceName();
   const run = data.data;
+  /** Prints the payslips given (all, or one), one per page. A draft prints marked DRAFT. */
+  const print = useCallback(
+    (slips: readonly PayrollPayslipView[]) => {
+      if (!run || slips.length === 0) return;
+      printHtml(
+        payslipsHtml(run, slips, {
+          businessName: businessName ?? 'Payslip',
+          timeZone: overview.timeZone,
+          printedAt: new Date(),
+        }),
+      );
+    },
+    [run, businessName, overview.timeZone],
+  );
 
   /** Runs one change against the version on screen, then reloads — on a refusal too, so a conflict shows what changed. */
   const change = useCallback(
@@ -127,6 +146,17 @@ export function RunView({
             {runTitle(run)}
           </h2>
           <StatusChip label={chip.label} tone={chip.tone} />
+          {run.payslips.length > 0 ? (
+            <button
+              type="button"
+              className={cn(buttonClass('secondary', 'sm'), 'ml-auto')}
+              title={run.status === 'draft' ? 'Prints marked DRAFT, to check on paper before finalizing.' : undefined}
+              onClick={() => print(run.payslips)}
+            >
+              <Printer aria-hidden="true" className="size-3.5" />
+              {run.status === 'draft' ? 'Print draft' : 'Print payslips'}
+            </button>
+          ) : null}
         </div>
         <RunBanners run={run} onOpenRun={onOpenRun} />
         <Totals run={run} />
@@ -159,7 +189,14 @@ export function RunView({
             <LinesStep run={run} editable={editable} busy={action.busy} change={change} payroll={payroll} />
           ) : null}
           {step === 'review' ? (
-            <ReviewStep run={run} canFinalize={canFinalize} busy={action.busy} change={change} payroll={payroll} />
+            <ReviewStep
+              run={run}
+              canFinalize={canFinalize}
+              busy={action.busy}
+              change={change}
+              payroll={payroll}
+              onPrint={print}
+            />
           ) : null}
           <StepNav current={step} onChange={setStep} />
         </>
@@ -171,6 +208,7 @@ export function RunView({
           change={change}
           payroll={payroll}
           onOpenRun={onOpenRun}
+          onPrint={print}
         />
       )}
 
@@ -887,12 +925,14 @@ function ReviewStep({
   busy,
   change,
   payroll,
+  onPrint,
 }: {
   run: PayrollRunView;
   canFinalize: boolean;
   busy: boolean;
   change: Change;
   payroll: PayrollContext;
+  onPrint: (slips: readonly PayrollPayslipView[]) => void;
 }) {
   const [confirming, setConfirming] = useState(false);
   const notes = reviewNotes(run.payslips);
@@ -924,7 +964,7 @@ function ReviewStep({
         </ul>
       )}
 
-      <PayslipTable payslips={run.payslips} />
+      <PayslipTable payslips={run.payslips} onPrint={onPrint} />
 
       <div className="flex flex-col items-end gap-1">
         {canFinalize ? (
@@ -964,7 +1004,13 @@ function ReviewStep({
 }
 
 /** Every payslip's figures, and the run's totals underneath. */
-function PayslipTable({ payslips }: { payslips: readonly PayrollPayslipView[] }) {
+function PayslipTable({
+  payslips,
+  onPrint,
+}: {
+  payslips: readonly PayrollPayslipView[];
+  onPrint: (slips: readonly PayrollPayslipView[]) => void;
+}) {
   if (payslips.length === 0) return null;
   return (
     <div className="overflow-x-auto rounded-lg border border-border">
@@ -977,6 +1023,7 @@ function PayslipTable({ payslips }: { payslips: readonly PayrollPayslipView[] })
             <th className="px-3 py-2 text-right font-medium">Additions</th>
             <th className="px-3 py-2 text-right font-medium">Deductions</th>
             <th className="px-3 py-2 text-right font-medium">Net</th>
+            <th className="w-10 px-1 py-2" aria-label="Print" />
           </tr>
         </thead>
         <tbody>
@@ -995,6 +1042,16 @@ function PayslipTable({ payslips }: { payslips: readonly PayrollPayslipView[] })
               >
                 {pesoText(slip.net)}
               </td>
+              <td className="px-1 py-2">
+                <button
+                  type="button"
+                  aria-label={`Print ${slip.name}'s payslip`}
+                  className={buttonClass('ghost', 'sm')}
+                  onClick={() => onPrint([slip])}
+                >
+                  <Printer aria-hidden="true" className="size-3.5" />
+                </button>
+              </td>
             </tr>
           ))}
         </tbody>
@@ -1012,19 +1069,21 @@ function FrozenRun({
   change,
   payroll,
   onOpenRun,
+  onPrint,
 }: {
   run: PayrollRunView;
   canFinalize: boolean;
   busy: boolean;
   change: Change;
   payroll: PayrollContext;
+  onPrint: (slips: readonly PayrollPayslipView[]) => void;
   onOpenRun: (runId: string) => void;
 }) {
   const [asking, setAsking] = useState<'void' | 'correct' | null>(null);
   const [reopening, setReopening] = useState(false);
   return (
     <section aria-label="Payslips" className="flex flex-col gap-3">
-      <PayslipTable payslips={run.payslips} />
+      <PayslipTable payslips={run.payslips} onPrint={onPrint} />
       {canFinalize && run.status !== 'voided' ? (
         <div className="flex flex-wrap justify-end gap-2">
           {run.status === 'finalized' ? (

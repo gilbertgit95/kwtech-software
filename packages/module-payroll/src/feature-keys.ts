@@ -45,6 +45,8 @@ export const PAYROLL_FEATURE_REGISTRY: readonly FeatureContribution[] = [
     bindings: [
       op('Query.payrollOverview'),
       op('Query.payrollRun'),
+      // The summary over a range (#287): the same pay, added up.
+      op('Query.payrollSummary'),
       // ⚠ Authorised once, at subscribe, then streams ids only, filtered to the workspace.
       { surface: 'graphql_subscription', identifier: 'Subscription.payrollEvents' },
     ],

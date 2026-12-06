@@ -2,7 +2,7 @@
 
 import type { AppProps } from '@kwtech/module-kit';
 import { useHoldsFeature } from '@kwtech/module-kit/react';
-import { Banknote, type LucideIcon, Settings, Users } from 'lucide-react';
+import { Banknote, ChartColumn, type LucideIcon, Settings, Users } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { PAYROLL_FEATURE } from '../feature-keys.js';
 import { EmployeesSection } from './components/employees-section.js';
@@ -10,10 +10,11 @@ import { Alert, Empty, SectionBar } from './components/layout.js';
 import { RunView } from './components/run-view.js';
 import { RunsSection } from './components/runs-section.js';
 import { SettingsSection } from './components/settings-section.js';
+import { SummarySection } from './components/summary-section.js';
 import type { PayrollClient } from './payroll-client.js';
 import { usePayrollContext, usePayrollData } from './use-payroll.js';
 
-type Section = 'runs' | 'employees' | 'settings';
+type Section = 'runs' | 'employees' | 'summary' | 'settings';
 
 /**
  * Payroll as a SUB-APP on the workspace's Apps page (#283, #286).
@@ -39,6 +40,7 @@ export function PayrollApp({ organizationId, workspaceId, client }: AppProps & {
   const sections: { key: Section; label: string; icon: LucideIcon; badge?: number }[] = [
     { key: 'runs', label: 'Pay runs', icon: Banknote, badge: drafts },
     { key: 'employees', label: 'Employees', icon: Users },
+    { key: 'summary', label: 'Summary', icon: ChartColumn },
     ...(canFinalize ? [{ key: 'settings' as const, label: 'Settings', icon: Settings }] : []),
   ];
   const view = overview.data;
@@ -92,6 +94,7 @@ export function PayrollApp({ organizationId, workspaceId, client }: AppProps & {
           {section === 'employees' ? (
             <EmployeesSection payroll={payroll} overview={view} canPrepare={canPrepare} onChanged={reload} />
           ) : null}
+          {section === 'summary' ? <SummarySection payroll={payroll} overview={view} /> : null}
           {section === 'settings' && canFinalize ? (
             <SettingsSection payroll={payroll} overview={view} onChanged={reload} />
           ) : null}

@@ -26,6 +26,7 @@ import {
   PayrollOverviewType,
   PayrollRunType,
   PayrollSettingsType,
+  PayrollSummaryType,
   UpdatePayrollPayslipArgs,
 } from './payroll.types.js';
 
@@ -75,6 +76,17 @@ export class PayrollResolver {
     @Args('runId') runId: string,
   ): Promise<PayrollRunType> {
     return this.payroll.run({ organizationId, workspaceId }, runId);
+  }
+
+  /** What payroll came to over a range, counted by pay day (#287). */
+  @Query(() => PayrollSummaryType, { name: 'payrollSummary' })
+  async payrollSummary(
+    @Args('organizationId') organizationId: string,
+    @Args('workspaceId') workspaceId: string,
+    @Args('from') from: string,
+    @Args('to') to: string,
+  ): Promise<PayrollSummaryType> {
+    return this.payroll.summary({ organizationId, workspaceId }, from, to);
   }
 
   /** Ids only, never pay: the screen reads again through the guarded queries. */

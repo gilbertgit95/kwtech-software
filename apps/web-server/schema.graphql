@@ -1897,6 +1897,45 @@ type PayrollSettings {
   weekStartsOn: Int!
 }
 
+type PayrollSummary {
+  additions: Int!
+  byEmployee: [PayrollSummaryEmployee!]!
+  byRun: [PayrollSummaryRun!]!
+  deductions: Int!
+  from: String!
+  gross: Int!
+  net: Int!
+  people: Int!
+  runs: Int!
+  to: String!
+  truncated: Boolean!
+  unpaidNet: Int!
+}
+
+type PayrollSummaryEmployee {
+  additions: Int!
+  deductions: Int!
+  employeeId: String!
+  gross: Int!
+  name: String!
+  net: Int!
+  runs: Int!
+}
+
+type PayrollSummaryRun {
+  additions: Int!
+  countedDay: String!
+  deductions: Int!
+  frequency: String!
+  gross: Int!
+  net: Int!
+  paid: Boolean!
+  people: Int!
+  periodFrom: String!
+  periodTo: String!
+  runId: String!
+}
+
 type PermissionAccessExplanation {
   lines: [PermissionAccessLine!]!
   organizationId: String!
@@ -3190,6 +3229,7 @@ type Query {
   payrollContacts(organizationId: String!, search: String, workspaceId: String!): [PayrollContactGroup!]!
   payrollOverview(organizationId: String!, workspaceId: String!): PayrollOverview!
   payrollRun(organizationId: String!, runId: String!, workspaceId: String!): PayrollRun!
+  payrollSummary(from: String!, organizationId: String!, to: String!, workspaceId: String!): PayrollSummary!
   permissionAccessExplanation(organizationId: String!, userId: String!, workspaceId: String): PermissionAccessExplanation!
   permissionDefaults: [PermissionDefault!]!
   permissionFeatureHolders(feature: String!): PermissionFeatureHolders

@@ -33,6 +33,14 @@ export const PAYROLL_OPERATIONS = {
     }
   }`,
 
+  payrollSummary: `query PayrollSummary(${SCOPE_VARS}, $from: String!, $to: String!) {
+    payrollSummary(${SCOPE_ARGS}, from: $from, to: $to) {
+      from to truncated runs people gross additions deductions net unpaidNet
+      byEmployee { employeeId name runs gross additions deductions net }
+      byRun { runId frequency periodFrom periodTo countedDay paid people gross additions deductions net }
+    }
+  }`,
+
   payrollEvents: `subscription PayrollEvents(${SCOPE_VARS}) {
     payrollEvents(${SCOPE_ARGS}) { kind runId actorId }
   }`,
