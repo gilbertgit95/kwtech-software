@@ -42,6 +42,17 @@ services:
       PORT: '8080'
       # Inside the container network only: nothing publishes 8080; Caddy reaches it.
       LISTEN_HOST: 0.0.0.0
+      # Who the client is (#285, PLAN §12.69): ONE trusted hop. Every request
+      # reaches the API from Caddy (/api/v1) or from the web app, which passes on
+      # Caddy's X-Forwarded-For untouched; Caddy REPLACES whatever a client sent
+      # (it trusts no proxy in front of it), and nothing else can reach api or
+      # web (only Caddy publishes ports). So the address read is the phone's,
+      # never a forgery — and sign-in limits are per device, not per shop.
+      TRUST_PROXY: '1'
+      # `address_and_account` where every phone arrives from one address (a
+      # Windows server in forwarded mode, written by the installer): see the
+      # API's src/auth/credential-subject.ts.
+      THROTTLE_CREDENTIAL_SCOPE: ${KWTECH_CREDENTIAL_SCOPE:-address}
       FRONTEND_URL: https://${KWTECH_HTTPS_HOST:?Set KWTECH_HTTPS_HOST in .env}
       AUTH_RESET_URL_BASE: https://${KWTECH_HTTPS_HOST}/auth/reset-password
       PERMISSIONS_INVITE_URL_BASE: https://${KWTECH_HTTPS_HOST}/invitations/accept

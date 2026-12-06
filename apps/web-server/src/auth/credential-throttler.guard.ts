@@ -3,6 +3,9 @@ import { CREDENTIAL_SURFACE_METADATA } from '@kwtech/module-kit';
 import { type ExecutionContext, Injectable } from '@nestjs/common';
 import { GqlExecutionContext } from '@nestjs/graphql';
 import { ThrottlerGuard, type ThrottlerRequest } from '@nestjs/throttler';
+import { env } from '../config/env.js';
+import { credentialSubject } from './credential-subject.js';
+import { resolvePrincipal } from './resolve-principal.js';
 
 /**
  * Points the tight `credential` bucket at the endpoints where somebody is
@@ -90,13 +93,39 @@ export class CredentialThrottlerGuard extends ThrottlerGuard {
   }
 
   protected override async handleRequest(request: ThrottlerRequest): Promise<boolean> {
+    const name = request.throttler.name;
     // The `default` bucket applies everywhere, exactly as it did before.
-    if (request.throttler.name !== 'credential') return super.handleRequest(request);
+    if (name !== 'credential' && name !== 'credential_shared') return super.handleRequest(request);
 
-    // The `credential` bucket applies only to the guessing endpoints. Returning
-    // true skips this bucket for the request without consuming from it.
+    // The credential buckets apply only to the guessing endpoints. Returning
+    // true skips a bucket for the request without consuming from it.
     const guessing = isCredentialEndpoint(request.context) || this.isMarkedCredential(request.context);
-    return guessing ? super.handleRequest(request) : true;
+    if (!guessing) return true;
+
+    const byAccount = env.THROTTLE_CREDENTIAL_SCOPE === 'address_and_account';
+    // The shared ceiling exists only where the tight bucket is split by account (#285).
+    if (name === 'credential_shared') return byAccount ? super.handleRequest(request) : true;
+    if (!byAccount) return super.handleRequest(request);
+
+    /*
+     * #285, many people behind ONE address: count per address AND per account,
+     * so one person's mistyping is theirs alone. A request naming no account
+     * (a display code) still counts by address.
+     */
+    const subject = this.subjectOf(request.context);
+    if (!subject) return super.handleRequest(request);
+    const tracker = request.getTracker;
+    return super.handleRequest({
+      ...request,
+      getTracker: async (req, context) => `${await tracker(req, context)}|${subject}`,
+    });
+  }
+
+  /** The account a guessing request names (see ./credential-subject.ts), read off the HTTP request. */
+  private subjectOf(context: ExecutionContext): string | null {
+    if (context.getType() !== 'http') return null;
+    const req = context.switchToHttp().getRequest<{ body?: unknown }>();
+    return credentialSubject(context.getHandler().name, req.body, resolvePrincipal(req)?.userId);
   }
 
   /**

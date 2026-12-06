@@ -136,6 +136,26 @@ jobs:
             -H 'origin: https://127.0.0.1:18443' \
             --data '{"identifier":"owner@install.test","password":"a brand new passphrase 9"}' | grep -q '"ok":true'
 
+      # #285, PLAN §12.69: the API reads the CLIENT's address (TRUST_PROXY=1
+      # behind Caddy), so one device's wrong guesses hold that device only. Last,
+      # because it spends this runner's sign-in allowance for a minute.
+      - name: Sign-in limits are per device, not per shop
+        run: |
+          set -x
+          signin() { curl -sk -o /dev/null -w '%{http_code}' -X POST https://127.0.0.1:18443/api/auth/signin \
+            -H 'content-type: application/json' -H 'origin: https://127.0.0.1:18443' \
+            --data '{"identifier":"nobody@install.test","password":"wrong"}'; }
+          # An account that does not exist, so no real account is locked by it.
+          for _ in $(seq 1 12); do last=$(signin); done
+          [ "$last" = 429 ]
+          # Another device (a container on the install's network, its own address) still signs in.
+          caddy=$(docker compose --project-directory "$DIR" -f "$DIR/compose.yml" --env-file "$DIR/.env" ps -q caddy)
+          network=$(docker inspect -f '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}}{{end}}' "$caddy")
+          docker run --rm --network "$network" curlimages/curl:8.11.1 -sk --connect-to 127.0.0.1:18443:caddy:443 \
+            -X POST https://127.0.0.1:18443/api/auth/signin -H 'content-type: application/json' \
+            -H 'origin: https://127.0.0.1:18443' \
+            --data '{"identifier":"owner@install.test","password":"a brand new passphrase 9"}' | grep -q '"ok":true'
+
       - name: Logs, if anything failed
         if: failure()
         run: docker compose --project-directory "$DIR" -f "$DIR/compose.yml" --env-file "$DIR/.env" logs --tail=60 || true

@@ -177,6 +177,22 @@ const envSchema = z
      */
     THROTTLE_CREDENTIAL_LIMIT: z.coerce.number().int().positive().default(10),
 
+    /**
+     * What the credential bucket counts BY (#285): `address` (the default, and
+     * the strict one), or `address_and_account` where many people arrive from
+     * ONE address — a Windows server in forwarded mode, whose port forward hides
+     * every phone behind the PC. There one person's wrong passwords must not
+     * refuse sign-in to the whole shop. See ../auth/credential-subject.ts.
+     */
+    THROTTLE_CREDENTIAL_SCOPE: z.enum(['address', 'address_and_account']).default('address'),
+
+    /**
+     * Guesses a minute per ADDRESS, across every account, when the scope is
+     * `address_and_account`: the ceiling that still bounds somebody making up a
+     * new account name on every try. Ignored in `address` scope.
+     */
+    THROTTLE_CREDENTIAL_SHARED_LIMIT: z.coerce.number().int().positive().default(60),
+
     /** Where the emailed reset link points — a page in the Next app. */
     AUTH_RESET_URL_BASE: z.url().default('http://localhost:8081/auth/reset-password'),
 
