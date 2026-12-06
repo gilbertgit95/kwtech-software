@@ -2,6 +2,17 @@
 
 kwtech, one version for the API, the web app, the print agent and every module (#204).
 
+## 0.11.0 (2026-12-06)
+
+### New
+
+- kwtech can now be installed on a Linux PC (Ubuntu 22.04, 24.04 or 26.04, or Debian 12 or 13): `linux/prepare-linux.sh` installs Docker and gets the PC ready, then `install.sh` installs the app as on any other computer.
+- kwtech can now be installed on Windows 10 (version 22H2), older Windows 11 and Windows Server 2022 or 2025: there the installer has Windows pass the app's ports on, and keeps that working after every restart.
+
+### Fixed
+
+- On an installed copy, the sign-in limit now counts each phone or computer on its own, so one person mistyping their password no longer blocks sign-in for everyone else in the shop for a minute.
+
 ## 0.10.0 (2026-12-06)
 
 ### New
