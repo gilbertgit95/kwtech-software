@@ -1,5 +1,5 @@
 import { type LimitChecker, type LimitDecision, limitReachedText } from '@kwtech/module-kit';
-import { Inject, Injectable, Optional } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
   CRM_DETAIL_KIND_LABELS,
   CRM_DETAIL_REFUSAL_MESSAGES,
@@ -10,6 +10,7 @@ import {
   prepareCrmDetail,
 } from '../domain/details.js';
 import { crmFieldChanges } from '../domain/history.js';
+import { checkCrmMemberLink } from '../domain/members.js';
 import { prepareCrmName, prepareCrmNote, prepareCrmTitle } from '../domain/names.js';
 import {
   prepareCrmBirthday,
@@ -33,7 +34,8 @@ import type {
   CrmWriteClient,
 } from './crm.repository.js';
 import type { CrmOrg } from './crm.service.js';
-import { CRM_LIMIT_CHECKER, CRM_PRISMA_WRITE } from './crm.tokens.js';
+import { CRM_LIMIT_CHECKER, CRM_MEMBER_DIRECTORY, CRM_NOTIFIER, CRM_PRISMA_WRITE } from './crm.tokens.js';
+import type { CrmMemberDirectory, CrmNotifier } from './ports.js';
 
 /**
  * Writing the CRM. Adding is open to every `crm:use` holder; editing and
@@ -113,13 +115,24 @@ interface Touched {
 const ORDER = [{ createdAt: 'asc' as const }, { id: 'asc' as const }];
 const THROTTLE_WINDOW_MS = 60_000;
 
+/** Where a link is made from: the organization, and the workspace whose CRM screen did it (for the notice's button). */
+export interface CrmLinkScope extends CrmOrg {
+  workspaceId: string;
+}
+
 @Injectable()
 export class CrmWriteService {
+  private readonly logger = new Logger('CrmWrite');
+
   constructor(
     @Inject(CRM_PRISMA_WRITE) private readonly prisma: CrmWriteClient,
     private readonly events: CrmEventPublisher,
     /** Unbound: the declared default caps — see `CRM_LIMIT_CHECKER`. */
     @Optional() @Inject(CRM_LIMIT_CHECKER) private readonly limits?: LimitChecker,
+    /** Unbound: nobody can be linked to an account — see `CRM_MEMBER_DIRECTORY`. */
+    @Optional() @Inject(CRM_MEMBER_DIRECTORY) private readonly members?: CrmMemberDirectory,
+    /** Unbound: a member is not told about a link — see `CRM_NOTIFIER`. */
+    @Optional() @Inject(CRM_NOTIFIER) private readonly notifier?: CrmNotifier,
   ) {}
 
   // ── adding (crm:use) ──────────────────────────────────────────────────────
@@ -570,6 +583,107 @@ export class CrmWriteService {
    * Inserts prepared details for one owner, keeping ONE PRIMARY PER KIND: the
    * first of a kind is primary, and a later one asked to be primary takes it.
    */
+  // ── the account link (crm:link_members, #284) ─────────────────────────────
+
+  /**
+   * Link this contact to an organization member: "this person IS that
+   * account", for every app (#283). Refused unless the account is a CURRENT
+   * member, the contact is live, has no other account, and the member is no
+   * other contact's (`checkCrmMemberLink`).
+   *
+   * ⚠ MEMBERSHIP IS ASKED BEFORE THE TRANSACTION (it is another module's
+   * table, behind a port) and the one-to-one rule is the database's
+   * `@@unique`, so two admins linking one member to two contacts at once
+   * end with one link and one refusal, never two links.
+   */
+  async linkMember(
+    scope: CrmLinkScope,
+    actorId: string,
+    contactId: string,
+    expectedVersion: number,
+    userId: string,
+  ): Promise<void> {
+    const org = org0(scope);
+    const isMember = await this.isMember(org.organizationId, userId);
+    let outcome: { target: Touched; name: string; changed: boolean };
+    try {
+      outcome = await this.prisma.$transaction(async (tx) => {
+        const row = await tx.crmContact.findFirst({ where: { ...org, id: contactId } });
+        if (!row) throw crmRefusal('not_found');
+        const target = { subject: 'contact' as const, id: row.id, contactId: row.id, companyId: null };
+        // The same account again: nothing to do, and nobody to tell twice.
+        if (row.userId === userId) return { target, name: row.name, changed: false };
+        const other = await tx.crmContact.findFirst({ where: { ...org, userId } });
+        const refusal = checkCrmMemberLink(row, userId, isMember, other !== null && other.id !== row.id);
+        if (refusal === 'member_already_linked' && other) throw alreadyLinkedTo(other);
+        if (refusal) throw crmRefusal(refusal);
+        const updated = await tx.crmContact.updateMany({
+          where: { ...org, id: row.id, version: expectedVersion },
+          data: { userId, updatedById: actorId, version: { increment: 1 } },
+        });
+        if (updated.count === 0) throw crmRefusal('conflict');
+        await log(tx, org, actorId, target, [{ field: 'member', fromValue: null, toValue: userId }]);
+        return { target, name: row.name, changed: true };
+      });
+    } catch (error) {
+      // Linked to another contact in between: the database's unique says so.
+      if (isUniqueViolation(error)) throw crmRefusal('member_already_linked');
+      throw error;
+    }
+    if (!outcome.changed) return;
+    await this.announce(org, actorId, outcome.target);
+    await this.tell({ ...scope, userId, contactId, contactName: outcome.name, linked: true, actorId });
+  }
+
+  /**
+   * Take the account link away. Always allowed to `crm:link_members`, on an
+   * archived contact too: removing what an account sees as its own is never
+   * the dangerous direction. Unlinking an unlinked contact does nothing.
+   */
+  async unlinkMember(scope: CrmLinkScope, actorId: string, contactId: string, expectedVersion: number): Promise<void> {
+    const org = org0(scope);
+    const outcome = await this.prisma.$transaction(async (tx) => {
+      const row = await tx.crmContact.findFirst({ where: { ...org, id: contactId } });
+      if (!row) throw crmRefusal('not_found');
+      if (row.userId === null) return null;
+      const target = { subject: 'contact' as const, id: row.id, contactId: row.id, companyId: null };
+      const updated = await tx.crmContact.updateMany({
+        where: { ...org, id: row.id, version: expectedVersion },
+        data: { userId: null, updatedById: actorId, version: { increment: 1 } },
+      });
+      if (updated.count === 0) throw crmRefusal('conflict');
+      await log(tx, org, actorId, target, [{ field: 'member', fromValue: row.userId, toValue: null }]);
+      return { target, name: row.name, userId: row.userId };
+    });
+    if (!outcome) return;
+    await this.announce(org, actorId, outcome.target);
+    await this.tell({
+      ...scope,
+      userId: outcome.userId,
+      contactId,
+      contactName: outcome.name,
+      linked: false,
+      actorId,
+    });
+  }
+
+  /** True / false from the membership port; null when it is unbound — which links nobody. */
+  private async isMember(organizationId: string, userId: string): Promise<boolean | null> {
+    if (!this.members) return null;
+    const [answer] = await this.members.describe(organizationId, [userId]);
+    return answer?.userId === userId && answer.isMember;
+  }
+
+  /** After the commit. ⚠ A failed notice is logged and never undoes, or fails, the link. */
+  private async tell(notice: Parameters<CrmNotifier['memberLinkChanged']>[0]): Promise<void> {
+    if (!this.notifier) return;
+    try {
+      await this.notifier.memberLinkChanged(notice);
+    } catch (error) {
+      this.logger.warn(`A link notice was not sent: ${(error as Error).message}`);
+    }
+  }
+
   private async insertDetails(
     tx: CrmTransaction,
     org: CrmOrg,
@@ -701,6 +815,15 @@ async function log(
       actorId,
     })),
   });
+}
+
+/** The refusal naming the contact a member is already linked to, so the screen says where to unlink. */
+function alreadyLinkedTo(other: Pick<CrmContactRow, 'id' | 'name'>): CrmWriteError {
+  return new CrmWriteError(
+    'member_already_linked',
+    `That member is already linked to “${other.name}”. Unlink them there first.`,
+    { contactId: other.id },
+  );
 }
 
 function archiveEntry(archived: boolean): LogEntry {

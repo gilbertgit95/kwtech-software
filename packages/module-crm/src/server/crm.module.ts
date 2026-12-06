@@ -5,6 +5,8 @@ import { CrmService } from './crm.service.js';
 import {
   CRM_CHANGE_LISTENER,
   CRM_LIMIT_CHECKER,
+  CRM_MEMBER_DIRECTORY,
+  CRM_NOTIFIER,
   CRM_OPTIONS,
   CRM_PEOPLE_DIRECTORY,
   CRM_PUBSUB,
@@ -38,6 +40,8 @@ export class CrmModule {
       [options.pubsubProvider, CRM_PUBSUB],
       [options.changeListenerProvider, CRM_CHANGE_LISTENER],
       [options.relinkersProvider, CRM_RELINKERS],
+      [options.memberDirectoryProvider, CRM_MEMBER_DIRECTORY],
+      [options.notifierProvider, CRM_NOTIFIER],
     ];
     for (const [provider, token] of optional) {
       providers.push(provider ? (provider as Provider) : { provide: token, useValue: undefined });

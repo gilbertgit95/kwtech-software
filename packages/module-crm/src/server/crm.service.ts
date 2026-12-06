@@ -9,6 +9,7 @@ import {
 } from '../domain/duplicates.js';
 import { type CrmEntryDetail, type CrmPickEntry, crmPickEntries, primaryOf } from '../domain/entries.js';
 import { type CrmNamePeriod, crmNameHistory } from '../domain/history.js';
+import { crmMemberLinkState } from '../domain/members.js';
 import { prepareCrmCompanyNumber } from '../domain/profile.js';
 import {
   type CrmCursor,
@@ -18,7 +19,7 @@ import {
   encodeCrmCursor,
   escapeLikePattern,
 } from '../domain/search.js';
-import type { CrmDetailKind } from '../types.js';
+import type { CrmDetailKind, CrmMemberLinkState } from '../types.js';
 import {
   CRM_NAME_ORDER,
   type CrmChangeRow,
@@ -32,8 +33,8 @@ import {
   type CrmNamedListWhere,
   type CrmPrismaClient,
 } from './crm.repository.js';
-import { CRM_PEOPLE_DIRECTORY, CRM_PRISMA } from './crm.tokens.js';
-import type { CrmPeopleDirectory } from './ports.js';
+import { CRM_MEMBER_DIRECTORY, CRM_PEOPLE_DIRECTORY, CRM_PRISMA } from './crm.tokens.js';
+import type { CrmMember, CrmMemberDirectory, CrmPeopleDirectory } from './ports.js';
 
 /**
  * Reading the CRM: lists, search, one record with everything on its page, the
@@ -112,8 +113,31 @@ export interface CrmCompanyDuplicate {
   email: string | null;
 }
 
+/**
+ * The account a contact is linked to (#284), as its page shows it. `state`
+ * comes from the membership port on THIS read: a member who left shows
+ * `former_member`, and with the port unbound `unknown` (no name either).
+ */
+export interface CrmLinkedMemberView {
+  userId: string;
+  displayName: string | null;
+  email: string | null;
+  state: CrmMemberLinkState;
+}
+
+/** A member the link picker offers, and which contact already has them (#284). */
+export interface CrmLinkableMember extends CrmMember {
+  linkedContactId: string | null;
+  linkedContactName: string | null;
+}
+
+/** How many members one picker search shows. */
+export const CRM_MEMBER_SEARCH_MAX = 20;
+
 export interface CrmContactPageView {
   contact: CrmContactRow;
+  /** #284: the linked account, or null. */
+  member: CrmLinkedMemberView | null;
   details: readonly CrmDetailRow[];
   companies: ReadonlyArray<{ row: CrmCompanyContactRow; company: CrmCompanyRow; details: readonly CrmDetailRow[] }>;
   entries: readonly CrmPickEntry[];
@@ -160,7 +184,59 @@ export class CrmService {
     @Inject(CRM_PRISMA) private readonly prisma: CrmPrismaClient,
     /** Unbound: no names in the change log — see `CRM_PEOPLE_DIRECTORY`. */
     @Optional() @Inject(CRM_PEOPLE_DIRECTORY) private readonly people?: CrmPeopleDirectory,
+    /** Unbound: links read as "unknown", and the picker offers nobody — see `CRM_MEMBER_DIRECTORY`. */
+    @Optional() @Inject(CRM_MEMBER_DIRECTORY) private readonly members?: CrmMemberDirectory,
   ) {}
+
+  // ── the account link (#284) ───────────────────────────────────────────────
+
+  /**
+   * The account behind a contact's link, as of now. Null for no link. Asked
+   * of the membership port every time: a link is only ever as good as the
+   * membership behind it.
+   */
+  async linkedMember(org: CrmOrg, userId: string | null): Promise<CrmLinkedMemberView | null> {
+    if (userId === null) return null;
+    if (!this.members) return { userId, displayName: null, email: null, state: 'unknown' };
+    const [found] = await this.members.describe(org.organizationId, [userId]);
+    if (!found || found.userId !== userId) return { userId, displayName: null, email: null, state: 'former_member' };
+    return {
+      userId,
+      displayName: found.displayName,
+      email: found.email,
+      state: crmMemberLinkState(found.isMember),
+    };
+  }
+
+  /**
+   * Which of these accounts are CURRENT members. Empty when the port is
+   * unbound: an unknown answer links nobody, in every app (fail closed).
+   */
+  async currentMembers(org: CrmOrg, userIds: readonly string[]): Promise<ReadonlySet<string>> {
+    const asked = [...new Set(userIds)];
+    if (!this.members || asked.length === 0) return new Set();
+    const found = await this.members.describe(org.organizationId, asked);
+    return new Set(found.filter((one) => one.isMember && asked.includes(one.userId)).map((one) => one.userId));
+  }
+
+  /**
+   * Current members for the link picker, each with the contact that already
+   * has them, so the picker shows "linked to Ana Cruz" instead of offering a
+   * link the database would refuse. Empty when the port is unbound.
+   */
+  async linkableMembers(org: CrmOrg, term: string): Promise<readonly CrmLinkableMember[]> {
+    if (!this.members) return [];
+    const found = await this.members.search(org.organizationId, term.trim(), CRM_MEMBER_SEARCH_MAX);
+    // One read per member: at most CRM_MEMBER_SEARCH_MAX, each an indexed unique lookup.
+    const linked = await Promise.all(
+      found.map((member) => this.prisma.crmContact.findFirst({ where: { ...org, userId: member.userId } })),
+    );
+    return found.map((member, index) => ({
+      ...member,
+      linkedContactId: linked[index]?.id ?? null,
+      linkedContactName: linked[index]?.name ?? null,
+    }));
+  }
 
   // ── contacts ──────────────────────────────────────────────────────────────
 
@@ -237,6 +313,7 @@ export class CrmService {
     );
     return {
       contact,
+      member: await this.linkedMember(org, contact.userId),
       details: personal,
       companies: atCompanies,
       entries,

@@ -32,7 +32,7 @@ function handlers(): Array<[string, object]> {
 
 describe('the CRM resolver', () => {
   it('publishes operations — the reflection has to work for this suite to mean anything', () => {
-    expect(OPERATIONS.length).toBe(22);
+    expect(OPERATIONS.length).toBe(25);
   });
 
   it('⚠ declares WORKSPACE scope on the class', () => {
@@ -50,10 +50,16 @@ describe('the CRM resolver', () => {
     expect(BOUND.get(identifier)).toBeDefined();
   });
 
-  it('binds reading and adding to crm:use, and changing — the log and merges too — to crm:manage', () => {
+  it('binds reading and adding to crm:use, changing — the log and merges too — to crm:manage, and the account link to crm:link_members', () => {
     const adding = ['createCrmContact', 'createCrmCompany', 'linkCrmCompanyContact', 'addCrmDetail'];
+    // #284: the members list and linking are the ORGANIZATION key's alone, never crm:use or crm:manage.
+    const linking = ['crmLinkableMembers', 'linkCrmContactMember', 'unlinkCrmContactMember'];
     for (const [identifier, key] of BOUND) {
       const name = identifier.split('.')[1] ?? '';
+      if (linking.includes(name)) {
+        expect([identifier, key]).toEqual([identifier, CRM_FEATURE.linkMembers]);
+        continue;
+      }
       const isUse =
         // The change log and the unfinished merges are for those who manage the records (#256).
         (identifier.startsWith('Query.') && name !== 'crmChanges' && name !== 'crmUnfinishedMerges') ||

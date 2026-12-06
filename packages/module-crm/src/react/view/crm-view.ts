@@ -137,8 +137,56 @@ export function changeSentence(change: {
         : `Archived the ${what}${detailSuffix(change)}`;
     case 'restored':
       return change.subject === 'company_contact' ? 'Linked again' : `Restored the ${what}${detailSuffix(change)}`;
+    // #284: ids in the log, never names — the sentence says what happened, not to whom.
+    case 'member':
+      return change.toValue ? 'Linked to an account' : 'Unlinked from the account';
     default:
       return `Changed ${change.field}`;
+  }
+}
+
+/**
+ * What a contact's "Linked account" section says (#284): a headline, a
+ * sentence, and whether the link is one apps act on. Pure, so the three
+ * states read the same everywhere and are tested.
+ */
+export function linkedAccountText(
+  member: { displayName: string | null; email: string | null; state: 'member' | 'former_member' | 'unknown' } | null,
+  canLink: boolean,
+): { title: string; text: string; active: boolean; chip: string | null } {
+  if (!member) {
+    return {
+      title: 'Not linked to an account',
+      text: canLink
+        ? 'Link this person to their account so the apps can show them their own records, like their payslips. They are told.'
+        : 'The organization’s owner or an admin can link this person to their account, so the apps can show them their own records.',
+      active: false,
+      chip: null,
+    };
+  }
+  const name = member.displayName ?? 'A member';
+  switch (member.state) {
+    case 'member':
+      return {
+        title: name,
+        text: member.email ?? 'Their own records in the apps are shown to this account.',
+        active: true,
+        chip: null,
+      };
+    case 'former_member':
+      return {
+        title: name,
+        text: 'They left the organization. The link is kept so their history still says who they were, but it gives them nothing.',
+        active: false,
+        chip: 'No longer a member',
+      };
+    case 'unknown':
+      return {
+        title: 'Linked to an account',
+        text: 'Membership cannot be checked right now, so no app treats this link as active.',
+        active: false,
+        chip: 'Membership unknown',
+      };
   }
 }
 

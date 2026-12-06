@@ -13,6 +13,7 @@ export * from './domain/duplicates.js';
 export * from './domain/entries.js';
 export * from './domain/events.js';
 export * from './domain/history.js';
+export * from './domain/members.js';
 export * from './domain/names.js';
 export * from './domain/profile.js';
 export * from './domain/refusals.js';

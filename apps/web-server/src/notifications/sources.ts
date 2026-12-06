@@ -72,4 +72,12 @@ export const NOTIFICATION_SOURCES: readonly NotificationSource[] = [
   { key: 'billing.reminder', label: 'Billing: renewal and expiry reminders', mutable: false },
   { key: 'billing.request', label: 'Billing: your requests', mutable: true },
   { key: 'billing.approvals', label: 'Billing: requests to approve', mutable: true },
+
+  /*
+   * The CRM (`./crm/notifier.ts`, #284): your account was linked to a contact,
+   * or unlinked. NOT mutable: the link decides what the apps show you as your
+   * own (your payslips, #283), so a change to it always arrives, like a
+   * security notice.
+   */
+  { key: 'crm.account_link', label: 'CRM: your account linked to a contact', mutable: false },
 ];

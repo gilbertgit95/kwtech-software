@@ -872,6 +872,7 @@ type CrmContact {
   duplicates: [CrmContactDuplicate!]!
   entries: [CrmPickEntry!]!
   id: String!
+  member: CrmLinkedMember
   mergedIntoId: String
   name: String!
   nameHistory: [CrmNamePeriod!]!
@@ -960,6 +961,21 @@ type CrmEvent {
   id: String
   kind: String!
   subject: String
+}
+
+type CrmLinkableMember {
+  displayName: String!
+  email: String
+  linkedContactId: String
+  linkedContactName: String
+  userId: String!
+}
+
+type CrmLinkedMember {
+  displayName: String
+  email: String
+  state: String!
+  userId: String!
 }
 
 type CrmMerge {
@@ -1286,6 +1302,7 @@ type Mutation {
   lendBooksMoney(input: LendBooksMoneyInput!, organizationId: String!, workspaceId: String!): BooksLoan!
   linkBookingCustomer(appointmentId: String!, crmCompanyId: String, crmContactId: String, crmDetailId: String, organizationId: String!, workspaceId: String!): BookingAppointment!
   linkCrmCompanyContact(companyId: String!, contactId: String!, organizationId: String!, title: String, workspaceId: String!): CrmCompanyContactRow!
+  linkCrmContactMember(contactId: String!, expectedVersion: Int!, organizationId: String!, userId: String!, workspaceId: String!): CrmContact!
   markAllNotificationsRead(before: String!): Int!
   markBookingAppointment(appointmentId: String!, organizationId: String!, status: String!, workspaceId: String!): BookingAppointment!
   markChatRead(conversationId: String!, messageId: String!): Boolean!
@@ -1440,6 +1457,7 @@ type Mutation {
   transferTaskBoard(boardId: String!, newOwnerId: String!, organizationId: String!, workspaceId: String!): Boolean!
   trashNote(noteId: String!, organizationId: String!, workspaceId: String!): Note!
   unarchiveNotifications(ids: [String!]!): Int!
+  unlinkCrmContactMember(contactId: String!, expectedVersion: Int!, organizationId: String!, workspaceId: String!): CrmContact!
   unshareWorkspace(organizationId: String!, userId: String!, workspaceId: String!): PermissionWriteResult!
   updateBookingAppointmentDetails(appointmentId: String!, input: BookingAppointmentDetailsInput!, organizationId: String!, workspaceId: String!): BookingAppointment!
   updateCrmCompany(companyId: String!, expectedVersion: Int!, input: UpdateCrmCompanyInput!, organizationId: String!, workspaceId: String!): CrmCompany!
@@ -2926,6 +2944,7 @@ type Query {
   crmCompanyContacts(archived: Boolean, cursor: String, limit: Int, organizationId: String!, search: String, workspaceId: String!): CrmCompanyContactPage!
   crmContact(contactId: String!, organizationId: String!, workspaceId: String!): CrmContact
   crmContacts(archived: Boolean, cursor: String, limit: Int, organizationId: String!, search: String, workspaceId: String!): CrmContactPage!
+  crmLinkableMembers(organizationId: String!, search: String, workspaceId: String!): [CrmLinkableMember!]!
   crmPossibleDuplicates(input: CrmDuplicateProbeInput!, organizationId: String!, workspaceId: String!): CrmDuplicates!
   crmUnfinishedMerges(contactId: String!, organizationId: String!, workspaceId: String!): [CrmMerge!]!
   fileSettings(organizationId: String!, workspaceId: String!): FileSettings!

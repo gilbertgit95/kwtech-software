@@ -139,6 +139,25 @@ export class CrmContactCompanyType {
   @Field(() => [CrmDetailType]) details!: CrmDetailType[];
 }
 
+/** #284: the account a contact is linked to. `state` is `member`, `former_member` or `unknown` (a documented String). */
+@ObjectType('CrmLinkedMember')
+export class CrmLinkedMemberType {
+  @Field() userId!: string;
+  @Field(() => String, { nullable: true }) displayName!: string | null;
+  @Field(() => String, { nullable: true }) email!: string | null;
+  @Field() state!: string;
+}
+
+/** #284: a member the link picker offers, and the contact that already has them, if any. */
+@ObjectType('CrmLinkableMember')
+export class CrmLinkableMemberType {
+  @Field() userId!: string;
+  @Field() displayName!: string;
+  @Field(() => String, { nullable: true }) email!: string | null;
+  @Field(() => String, { nullable: true }) linkedContactId!: string | null;
+  @Field(() => String, { nullable: true }) linkedContactName!: string | null;
+}
+
 @ObjectType('CrmContact')
 export class CrmContactType {
   @Field() id!: string;
@@ -152,6 +171,8 @@ export class CrmContactType {
   @Field(() => String, { nullable: true }) countryCode!: string | null;
   @Field() nickname!: string;
   @Field(() => String, { nullable: true }) birthday!: string | null;
+  /** #284: the organization member this person is, or null. */
+  @Field(() => CrmLinkedMemberType, { nullable: true }) member!: CrmLinkedMemberType | null;
   @Field() createdAt!: string;
   @Field() updatedAt!: string;
   /** Their personal details. */

@@ -107,6 +107,23 @@ export interface CrmMergeView {
   waitingFor: string | null;
 }
 
+/** #284: a contact's account link. `state`: `member`, `former_member` (left; does nothing) or `unknown`. */
+export interface CrmLinkedMemberView {
+  userId: string;
+  displayName: string | null;
+  email: string | null;
+  state: 'member' | 'former_member' | 'unknown';
+}
+
+/** #284: a member the link picker offers, and the contact that already has them. */
+export interface CrmLinkableMemberView {
+  userId: string;
+  displayName: string;
+  email: string | null;
+  linkedContactId: string | null;
+  linkedContactName: string | null;
+}
+
 export interface CrmContactView {
   id: string;
   name: string;
@@ -119,6 +136,8 @@ export interface CrmContactView {
   countryCode: string | null;
   nickname: string;
   birthday: string | null;
+  /** #284: the organization member this person is, or null. */
+  member: CrmLinkedMemberView | null;
   createdAt: string;
   updatedAt: string;
   details: CrmDetailView[];
@@ -287,6 +306,10 @@ export interface CrmClient {
   setCompanyArchived(scope: CrmScopeView, id: string, expectedVersion: number, archived: boolean): Promise<void>;
   setLinkArchived(scope: CrmScopeView, id: string, expectedVersion: number, archived: boolean): Promise<void>;
   setDetailArchived(scope: CrmScopeView, id: string, expectedVersion: number, archived: boolean): Promise<void>;
+  /** #284, `crm:link_members`: members to link, by name or e-mail. */
+  linkableMembers(scope: CrmScopeView, search: string): Promise<CrmLinkableMemberView[]>;
+  linkMember(scope: CrmScopeView, contactId: string, expectedVersion: number, userId: string): Promise<void>;
+  unlinkMember(scope: CrmScopeView, contactId: string, expectedVersion: number): Promise<void>;
 }
 
 export function createCrmClient(options: { graphqlPath?: string } = {}): CrmClient {
@@ -439,6 +462,20 @@ export function createCrmClient(options: { graphqlPath?: string } = {}): CrmClie
     },
     async setDetailArchived(scope, detailId, expectedVersion, archived) {
       await graphql(ops.setCrmDetailArchived, scoped(scope, { detailId, expectedVersion, archived }));
+    },
+    async linkableMembers(scope, search) {
+      return (
+        await graphql<{ crmLinkableMembers: CrmLinkableMemberView[] }>(
+          ops.crmLinkableMembers,
+          scoped(scope, { search }),
+        )
+      ).crmLinkableMembers;
+    },
+    async linkMember(scope, contactId, expectedVersion, userId) {
+      await graphql(ops.linkCrmContactMember, scoped(scope, { contactId, expectedVersion, userId }));
+    },
+    async unlinkMember(scope, contactId, expectedVersion) {
+      await graphql(ops.unlinkCrmContactMember, scoped(scope, { contactId, expectedVersion }));
     },
   };
 }

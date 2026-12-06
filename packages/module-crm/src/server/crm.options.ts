@@ -17,6 +17,10 @@ export interface CrmModuleOptions {
   changeListenerProvider?: unknown;
   /** A `readonly CrmRelinker[]`: the apps that move their links in a merge. Omitted: only the CRM's part. */
   relinkersProvider?: unknown;
+  /** A `CrmMemberDirectory` (#284). ⚠ Omitted: nobody can be linked to an account; links read as "unknown". */
+  memberDirectoryProvider?: unknown;
+  /** A `CrmNotifier` (#284). Omitted: a member is not told when their account is linked. */
+  notifierProvider?: unknown;
 
   /** Modules the host wants visible inside this one's injector. */
   imports?: unknown[];

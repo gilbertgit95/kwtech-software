@@ -19,6 +19,11 @@ export const CRM_FEATURE = {
   use: 'crm:use',
   /** Edit, archive and restore contacts, companies, their links and details; read the full change log. */
   manage: 'crm:manage',
+  /**
+   * Link a contact to an organization member, and unlink it (#284).
+   * ⚠ ORGANIZATION level, unlike the two above — see the registry entry.
+   */
+  linkMembers: 'crm:link_members',
 } as const;
 
 export type CrmFeatureKey = (typeof CRM_FEATURE)[keyof typeof CRM_FEATURE];
@@ -87,6 +92,30 @@ export const CRM_FEATURE_REGISTRY: readonly FeatureContribution[] = [
       op('Mutation.setCrmCompanyArchived'),
       op('Mutation.setCrmCompanyContactArchived'),
       op('Mutation.setCrmDetailArchived'),
+    ],
+  },
+  {
+    key: CRM_FEATURE.linkMembers,
+    module: 'crm',
+    /*
+     * ⚠ ORGANIZATION LEVEL (#284, decided 2026-12-06). The link says "this
+     * contact IS that account" for EVERY app and every workspace — payroll
+     * shows a linked member their own payslips (#283). A workspace-level key
+     * would let an admin of one branch link themselves to an employee of
+     * another and read that person's pay. Held by the organization's owner
+     * and admins only (`seed/app-roles.ts`); checked in the workspace the
+     * CRM screen is open in, where an organization grant applies.
+     */
+    level: 'organization',
+    isPrivileged: true,
+    label: 'Link CRM contacts to accounts',
+    description:
+      'Say which organization member a CRM contact is, so the apps can show that member their own records — their payslips. The member is told.',
+    tags: ['crm'],
+    bindings: [
+      op('Query.crmLinkableMembers'),
+      op('Mutation.linkCrmContactMember'),
+      op('Mutation.unlinkCrmContactMember'),
     ],
   },
 ];

@@ -69,6 +69,8 @@ import {
 import {
   CRM_CHANGE_LISTENER,
   CRM_LIMIT_CHECKER,
+  CRM_MEMBER_DIRECTORY,
+  CRM_NOTIFIER,
   CRM_PEOPLE_DIRECTORY,
   CRM_PUBSUB,
   CRM_RELINKERS,
@@ -184,6 +186,8 @@ import { env } from './config/env.js';
 import { LOCAL_NETWORK_CERTIFICATE_PATH } from './config/local-network.js';
 import { CrmToAppsChangeListener } from './crm/change-listener.js';
 import { CrmContactDirectory } from './crm/contact-directory.js';
+import { CrmMemberDirectoryAdapter } from './crm/member-directory.js';
+import { CrmNotifierAdapter } from './crm/notifier.js';
 import { CrmPeopleDirectoryAdapter } from './crm/people-directory.js';
 import { crmRelinkers } from './crm/relinkers.js';
 import { FileMemberDirectoryAdapter } from './file/member-directory.js';
@@ -537,6 +541,24 @@ const CRM_SERVER_MODULE: ServerModuleDescriptor = crmServerModule({
     provide: CRM_RELINKERS,
     inject: [ModuleRef],
     useFactory: (moduleRef: ModuleRef) => crmRelinkers(moduleRef),
+  },
+
+  /*
+   * The account link (#284): the organization's members and whether a linked
+   * account still is one (`crm/member-directory.ts`), and the member told when
+   * linked or unlinked. Without the directory nobody can be linked.
+   */
+  memberDirectoryProvider: {
+    provide: CRM_MEMBER_DIRECTORY,
+    inject: [PrismaService],
+    useFactory: (prisma: PrismaService) => new CrmMemberDirectoryAdapter(prisma),
+  },
+  // ⚠ THE SAME notification module object as tasks and files import: a second would build a disconnected sender.
+  imports: [NOTIFICATION_SERVER_MODULE.nestModule],
+  notifierProvider: {
+    provide: CRM_NOTIFIER,
+    inject: [NotificationSender],
+    useFactory: (sender: NotificationSender) => new CrmNotifierAdapter(sender),
   },
 
   resolveActorId: (request: unknown) => resolvePrincipal(request)?.userId,
