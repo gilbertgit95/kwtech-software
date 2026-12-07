@@ -2,6 +2,7 @@
 import { hostname } from 'node:os';
 import { normalisePairingCode, RECEIPT_COLUMNS } from '@kwtech/module-print';
 import { type AgentEnv, loadEnv } from './config/env.js';
+import { createCupsDriver } from './printers/cups.js';
 import type { PrinterDriver } from './printers/driver.js';
 import { createFakeDriver } from './printers/fake.js';
 import { RECEIPT_PRINTER_PORT, startPretendPrinter, withReceiptPrinters } from './printers/receipt-printers.js';
@@ -62,6 +63,12 @@ function driverFor(env: AgentEnv): PrinterDriver {
 
 function systemDriverFor(env: AgentEnv): PrinterDriver {
   if (env.driver === 'fake') return createFakeDriver(env.excludedPrinters, { onPrinted: log });
+  if (env.driver === 'cups') {
+    return createCupsDriver(env.excludedPrinters, {
+      onSkipped: (names) =>
+        log(`Left out, because CUPS described them in a way that cannot be reported: ${names.join(', ')}.`),
+    });
+  }
   return createWindowsDriver(env.excludedPrinters, {
     ...(env.sumatraPath ? { sumatraPath: env.sumatraPath } : {}),
     onSkipped: (names) =>
