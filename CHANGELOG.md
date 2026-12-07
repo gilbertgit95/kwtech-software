@@ -2,6 +2,12 @@
 
 kwtech, one version for the API, the web app, the print agent and every module (#204).
 
+## 0.12.0 (2026-12-07)
+
+### New
+
+- The print agent can now print from a Linux computer: it lists the printers set up in Linux's print system (CUPS), of any brand, with their papers, paper types and qualities, prints photos and documents at their exact size, and sends receipts to receipt printers on USB.
+
 ## 0.11.1 (2026-12-07)
 
 ### Fixed
