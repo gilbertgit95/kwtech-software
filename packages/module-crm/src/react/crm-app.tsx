@@ -55,7 +55,9 @@ export function CrmApp({ organizationId, workspaceId, client, section = null }: 
         <div
           className={cn('min-h-0 min-w-0 overflow-y-auto overflow-x-hidden', paneOpen ? 'block' : 'hidden @3xl:block')}
         >
-          <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 p-3 @lg:p-5">
+          {/* The pane fills its column, as every other sub-app fills its tab or grid cell.
+              A centred reading column here made CRM look thin beside them (#301). */}
+          <div className="flex w-full flex-col gap-3 p-3 @lg:p-5">
             <ErrorBanner state={state} />
             <Pane state={state} />
           </div>
