@@ -25,9 +25,15 @@ describe('the agent’s settings', () => {
     expect(env.stateDir.startsWith('C:\\Users\\shop\\AppData\\Roaming')).toBe(true);
   });
 
-  it('⚠ are fake printers anywhere but Windows — there is no spooler to ask', () => {
-    expect(parseEnv(LOCAL, 'linux').driver).toBe('fake');
+  it('ask CUPS on Linux (#300), and are fake printers inside WSL and anywhere but Windows and Linux', () => {
+    expect(parseEnv(LOCAL, 'linux').driver).toBe('cups');
+    expect(parseEnv(LOCAL, 'darwin').driver).toBe('fake');
+    // WSL is Linux with Windows' printers and no CUPS: where the agent is developed.
+    expect(parseEnv({ ...LOCAL, WSL_DISTRO_NAME: 'Ubuntu' }, 'linux').driver).toBe('fake');
+    expect(parseEnv({ ...LOCAL, WSL_DISTRO_NAME: 'Ubuntu', PRINT_AGENT_DRIVER: 'cups' }, 'linux').driver).toBe('cups');
     expect(parseEnv({ ...LOCAL, PRINT_AGENT_DRIVER: 'fake' }, 'win32').driver).toBe('fake');
+    expect(parseEnv({ ...LOCAL, PRINT_AGENT_DRIVER: 'fake' }, 'linux').driver).toBe('fake');
+    expect(parseEnv({ ...LOCAL, PRINT_AGENT_DRIVER: 'cups' }, 'darwin').driver).toBe('cups');
   });
 
   it('treat a blank line in the file as absent', () => {
@@ -36,7 +42,7 @@ describe('the agent’s settings', () => {
       'linux',
     );
     expect(env.excludedPrinters).toBe(DEFAULT_EXCLUDED_PRINTERS);
-    expect(env.driver).toBe('fake');
+    expect(env.driver).toBe('cups');
   });
 
   it('read network receipt printers, and refuse a malformed one at start (#144)', () => {
@@ -79,7 +85,7 @@ describe('the agent’s settings', () => {
       /API_URL.*WS_URL|WS_URL.*API_URL/s,
     );
     expect(() => parseEnv({}, 'linux')).toThrow(/API_URL/);
-    expect(() => parseEnv({ ...LOCAL, PRINT_AGENT_DRIVER: 'cups' }, 'linux')).toThrow(/PRINT_AGENT_DRIVER/);
+    expect(() => parseEnv({ ...LOCAL, PRINT_AGENT_DRIVER: 'lpr' }, 'linux')).toThrow(/PRINT_AGENT_DRIVER/);
   });
 });
 

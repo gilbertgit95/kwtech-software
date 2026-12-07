@@ -57,15 +57,17 @@ export function SetupGuideDialog({
       <ol className="flex flex-col gap-4">
         <Step number={1} title="Check the computer">
           <p>
-            A Windows 10 or 11 computer that stays on while you print, with each printer installed and able to print a
-            Windows test page. It needs Node.js 22 or newer.
+            A Windows 10 or 11 computer, or a Linux one, that stays on while you print. Each printer is installed in the
+            computer first and prints its own test page: on Linux, in its printer settings (CUPS). It needs Node.js 22
+            or newer.
           </p>
         </Step>
 
         <Step number={2} title="Put the print agent on it">
           <p>
             The agent is a small folder with one program in it, <Code>print-agent.mjs</Code>. Whoever looks after this
-            system gives it to you. Put it somewhere it will stay, such as <Code>C:\kwtech-print-agent</Code>.
+            system gives it to you. Put it somewhere it will stay, such as <Code>C:\kwtech-print-agent</Code> on Windows
+            or <Code>~/kwtech-print-agent</Code> on Linux.
           </p>
         </Step>
 
@@ -86,7 +88,7 @@ export function SetupGuideDialog({
             {canPair
               ? 'Press “Add a computer” here, give it a name, and you get a one-time code. '
               : 'Somebody who manages printing here presses “Add a computer” and gives you a one-time code. '}
-            Open PowerShell in the agent’s folder and run:
+            Open PowerShell (on Linux, a terminal) in the agent’s folder and run:
           </p>
           <Block text={`${AGENT_COMMAND} pair YOUR-CODE`} label="Copy" />
           <p className="text-xs">The code works once, for ten minutes. Pairing is done once per computer.</p>
@@ -96,15 +98,15 @@ export function SetupGuideDialog({
           <Block text={`${AGENT_COMMAND} start`} label="Copy" />
           <p>
             It says “Connected”, and within a minute its printers appear on this page. Printing works only while it is
-            running, so keep that window open, or have Windows start it when the computer is turned on.
+            running, so keep that window open, or have the computer start it when it is turned on.
           </p>
         </Step>
 
         <Step number={6} title="Check each printer">
           <p>
             Press “Test print” on a printer here and measure the page. If the lines are not the length it says, open
-            that printer’s Printing Preferences in Windows: set its paper to the one that is loaded, and turn off any
-            “reduce/enlarge” or “fit to page”.
+            that printer’s Printing Preferences in Windows (on Linux, its settings in CUPS): set its paper to the one
+            that is loaded, and turn off any “reduce/enlarge” or “fit to page”.
           </p>
         </Step>
       </ol>
@@ -125,8 +127,8 @@ export function SetupGuideDialog({
             running on it. Run the start command again.
           </li>
           <li>
-            <strong className="font-medium text-foreground">A printer is missing</strong>: Windows does not have it
-            either. Install it there first; the agent reads the list again every five minutes.
+            <strong className="font-medium text-foreground">A printer is missing</strong>: the computer does not have it
+            either. Install it there first (on Linux, in CUPS); the agent reads the list again every five minutes.
           </li>
         </ul>
       </div>

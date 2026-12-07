@@ -84,7 +84,7 @@ const schema = z.object({
   }),
   PRINT_AGENT_STATE_DIR: optionalText,
   PRINT_AGENT_EXCLUDE_PRINTERS: optionalText,
-  PRINT_AGENT_DRIVER: optionalText.pipe(z.enum(['windows', 'fake']).optional()),
+  PRINT_AGENT_DRIVER: optionalText.pipe(z.enum(['windows', 'cups', 'fake']).optional()),
   PRINT_AGENT_SUMATRA_PATH: optionalText,
   PRINT_AGENT_NETWORK_PRINTERS: optionalText,
   PRINT_AGENT_VIRTUAL_RECEIPTS: optionalText,
@@ -97,7 +97,7 @@ export interface AgentEnv {
   stateDir: string;
   /** Exact printer names never reported. */
   excludedPrinters: readonly string[];
-  driver: 'windows' | 'fake';
+  driver: 'windows' | 'cups' | 'fake';
   /** Another SumatraPDF than the one the printing library carries. Undefined: the carried one. */
   sumatraPath: string | undefined;
   /** Receipt printers reached on their network port, not installed in the operating system (#144). */
@@ -120,6 +120,31 @@ export function defaultStateDir(platform: NodeJS.Platform, variables: NodeJS.Pro
   const appData = variables.APPDATA;
   if (platform === 'win32' && appData) return join(appData, 'kwtech-print-agent');
   return join(homedir(), '.config', 'kwtech-print-agent');
+}
+
+/**
+ * The driver a platform gets when the setting is empty: Windows' spooler on
+ * Windows, CUPS on Linux (#300).
+ *
+ * ⚠ FAKE EVERYWHERE ELSE, macOS included. macOS has CUPS too, and the same
+ * driver may serve it one day, but nobody has tried it there; an agent that
+ * reports invented printers says so by their names, where a driver that half
+ * works would print wrong.
+ *
+ * ⚠ FAKE INSIDE WSL, which reports itself as Linux. Its printers are
+ * Windows', installed in Windows, and WSL has no CUPS of its own; this is
+ * where the agent is developed, and the fake printers are what it was always
+ * given there. WSL marks itself with `WSL_DISTRO_NAME`.
+ */
+export function defaultDriver(platform: NodeJS.Platform, variables: NodeJS.ProcessEnv = {}): AgentEnv['driver'] {
+  switch (platform) {
+    case 'win32':
+      return 'windows';
+    case 'linux':
+      return variables.WSL_DISTRO_NAME ? 'fake' : 'cups';
+    default:
+      return 'fake';
+  }
 }
 
 /**
@@ -162,8 +187,7 @@ export function parseEnv(variables: NodeJS.ProcessEnv, platform: NodeJS.Platform
     wsUrl: values.WS_URL,
     stateDir,
     excludedPrinters: parseExcludedPrinters(values.PRINT_AGENT_EXCLUDE_PRINTERS),
-    // ⚠ Anywhere but Windows there is no spooler this agent can ask, so it says so by being fake rather than failing.
-    driver: values.PRINT_AGENT_DRIVER ?? (platform === 'win32' ? 'windows' : 'fake'),
+    driver: values.PRINT_AGENT_DRIVER ?? defaultDriver(platform, variables),
     sumatraPath: values.PRINT_AGENT_SUMATRA_PATH,
     networkPrinters,
     // "on": a folder in the state folder; anything else: that folder.
