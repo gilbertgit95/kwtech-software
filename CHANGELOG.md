@@ -2,6 +2,12 @@
 
 kwtech, one version for the API, the web app, the print agent and every module (#204).
 
+## 0.11.1 (2026-12-07)
+
+### Fixed
+
+- CRM, Files and Payroll now use the full width of their tab or grid cell, like the other apps, instead of a narrow column in the middle.
+
 ## 0.11.0 (2026-12-06)
 
 ### New
