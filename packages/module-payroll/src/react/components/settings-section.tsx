@@ -50,8 +50,10 @@ export function SettingsSection({
     }
   }
 
+  // Left-aligned at Booking's settings width. A narrow centred form made Payroll look
+  // thin beside the other sub-apps (#301); full width would stretch two inputs across the screen.
   return (
-    <form onSubmit={(event) => void submit(event)} className="mx-auto flex w-full max-w-md flex-col gap-4">
+    <form onSubmit={(event) => void submit(event)} className="flex w-full max-w-3xl flex-col gap-4">
       <h2 className="text-base font-semibold tracking-tight">Payroll settings</h2>
       <Field label="Pay weeks start on" hint="Every weekly run covers seven days from this day.">
         {(id, describedBy) => (

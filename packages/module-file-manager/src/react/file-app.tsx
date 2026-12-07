@@ -87,7 +87,9 @@ export function FileApp({ organizationId, workspaceId, client }: FileAppProps) {
         if (file) openUpload(file);
       }}
     >
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4 @3xl:p-6">
+      {/* Full width with the sub-apps' own padding, not a centred column: a capped
+          column made Files look thin beside the other sub-apps on a wide screen (#301). */}
+      <div className="flex w-full flex-col gap-3 p-3">
         <header className="flex flex-wrap items-center gap-3">
           <span
             aria-hidden
