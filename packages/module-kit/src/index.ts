@@ -24,6 +24,7 @@ export * from './contacts.js';
 export * from './defaults.js';
 export * from './feature-metadata.js';
 export * from './limits.js';
+export * from './manual.js';
 export * from './metadata.js';
 export * from './printers.js';
 export * from './processes.js';

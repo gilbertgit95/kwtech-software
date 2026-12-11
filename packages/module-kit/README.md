@@ -428,6 +428,59 @@ modules may have a default at one:
   not a setting that silently never appears on the only screen it can be set
   from.
 
+## The user manual: a chapter per module (#302)
+
+The app has a public user manual at `/manual` (`apps/web-app/src/manual.ts`
+composes it). A module writes **its own chapter**, beside its code, so a PR
+that changes a screen changes its words too.
+
+```
+Part      → 'core' | 'sub-apps'
+ Chapter  → one core area or one sub-app            (Payroll)
+  Section → one tab or area, named as on screen     (Employees)
+   Tutorial → one task, step by step                (Add an employee)
+```
+
+```ts
+// packages/module-payroll/src/manual/index.ts  → exported as "./manual"
+import { defineManualChapter, md } from '@kwtech/module-kit';
+import { PAYROLL_FEATURE } from '../feature-keys.js';
+
+export const PAYROLL_MANUAL = defineManualChapter({
+  id: 'payroll', title: 'Payroll', part: 'sub-apps',
+  summary: 'Your staff, their pay, and each pay run.',
+  sections: [{
+    id: 'employees', title: 'Employees', summary: 'Who you pay, and how.',
+    tutorials: [{
+      id: 'add-an-employee', title: 'Add an employee',
+      features: [PAYROLL_FEATURE.employeesWrite],   // the constants, never a string
+      body: md`
+        1. Open **Payroll** on the Apps page.
+        2. Choose **Add employee**.
+      `,
+    }],
+  }],
+  // A key with no screen of its own, and why. Not a way to put writing off.
+  undocumented: [{ key: PAYROLL_FEATURE.someApiOnlyKey, reason: 'Used by the API only.' }],
+});
+```
+
+- **One file per section** (`src/manual/01-employees.ts`), gathered in
+  `src/manual/index.ts`. A change then touches one file.
+- **The text is Markdown** (GitHub flavour), written with `md`, which takes the
+  source indentation off. Quote the words the screen shows, in bold, exactly.
+- **Each tutorial names the keys it explains**, as the module's constants. A
+  key renamed or removed stops compiling; a NEW key that no tutorial names
+  fails `next build` (`checkManualCoverage`) with the fix spelled out. That is
+  what keeps the manual in step without anybody remembering to.
+- **Export it from a `./manual` subpath**, not the root or `/react`: the prose
+  then reaches only the manual's pages, never the server bundle or another
+  page. Add `"./manual"` to the package's `exports`, list the chapter in
+  `apps/web-app/src/manual.ts`, and take the module off `PENDING` there.
+- Ids are kebab-case and unique at each level; `defineManualChapter` and
+  `composeManual` throw otherwise, as `composeRoutes` throws on a duplicate
+  path. A tutorial's address is `manualHref(chapter, section, tutorial)`.
+
 ## Dynamic route segments
 
 A route path may carry `:params`, and whatever renders the route hands them to

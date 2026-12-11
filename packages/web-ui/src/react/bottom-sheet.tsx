@@ -207,6 +207,7 @@ export function BottomSheetRow({
   current = false,
   tone = 'default',
   disabled = false,
+  newTab = false,
 }: {
   icon: ReactNode;
   label: string;
@@ -216,6 +217,11 @@ export function BottomSheetRow({
   current?: boolean;
   tone?: 'default' | 'danger';
   disabled?: boolean;
+  /**
+   * Open the link in a new tab (`noopener`), for a page beside the app rather
+   * than in it — the user manual — so the screen the reader was on stays put.
+   */
+  newTab?: boolean;
 }) {
   const className = cn(
     'flex min-h-14 w-full items-center gap-3 rounded-2xl px-2.5 py-2 text-left text-[0.9375rem] transition-all active:scale-[0.99]',
@@ -255,7 +261,12 @@ export function BottomSheetRow({
     );
   }
   return (
-    <a href={href} className={className} aria-current={current ? 'page' : undefined}>
+    <a
+      href={href}
+      className={className}
+      aria-current={current ? 'page' : undefined}
+      {...(newTab ? { target: '_blank', rel: 'noopener' } : {})}
+    >
       {body}
     </a>
   );
