@@ -60,6 +60,9 @@ actions — pin, share, colour, trash, restore, delete forever — in a
 `BottomSheet`. Going back saves first, and stays with the problem shown when it
 cannot. Not on the phone yet: earlier versions, and dragging notes into order.
 
+The user manual's chapter is `NOTE_MANUAL`, from `@kwtech/module-note/manual`
+(`src/manual/`, one file per section, #311).
+
 ## In a NestJS app
 
 ```ts

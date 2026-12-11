@@ -22,6 +22,9 @@ import { expect, test } from '../cdp';
  * loaded before the picture.
  */
 
+/** How long one step waits for what it looks for. */
+const STEP_TIMEOUT_MS = 10_000;
+
 const RUN = process.env.MANUAL_SCREENSHOTS === '1';
 const ONLY = process.env.MANUAL_ONLY || undefined;
 
@@ -60,6 +63,7 @@ test('take the manual’s screenshots', async ({ browser, baseURL }) => {
 
   const fixture = jobs.some((job) => (job.as ?? 'owner') === 'owner') ? readFixture() : null;
   const contexts = new Map<string, BrowserContext>();
+  const failures: string[] = [];
   try {
     for (const job of jobs) {
       const key = `${job.as ?? 'owner'}:${job.viewport ?? 'desktop'}`;
@@ -69,9 +73,16 @@ test('take the manual’s screenshots', async ({ browser, baseURL }) => {
         contexts.set(key, context);
       }
       const page = await context.newPage();
+      // A step that finds nothing fails in seconds, not at the test's half hour.
+      page.setDefaultTimeout(STEP_TIMEOUT_MS);
       try {
         await take(page, job, fixture);
         console.log(`✓ ${job.file}`);
+      } catch (error) {
+        // One wrong label must not cost every other picture: note it and go on.
+        const reason = error instanceof Error ? (error.message.split('\n')[0] ?? error.message) : String(error);
+        failures.push(`${job.file}: ${reason}`);
+        console.log(`✗ ${job.file}`);
       } finally {
         await page.close();
       }
@@ -79,6 +90,7 @@ test('take the manual’s screenshots', async ({ browser, baseURL }) => {
   } finally {
     for (const context of contexts.values()) await context.close();
   }
+  expect(failures, `pictures not taken:\n${failures.join('\n')}`).toEqual([]);
 });
 
 /** The same rule as `manualScreenshotSelected` in module-kit, which this file cannot import at run time. */
@@ -158,14 +170,21 @@ async function run(page: Page, step: ManualScreenshotStep): Promise<void> {
   return find(page, step.waitFor).waitFor();
 }
 
+/**
+ * The first VISIBLE match: the Apps page keeps every opened app mounted and
+ * hidden, so a plain first match could be another app's field of the same
+ * name, and a click on it would wait for ever.
+ */
 function find(page: Page, locator: ManualLocator): Locator {
+  return match(page, locator).filter({ visible: true }).first();
+}
+
+function match(page: Page, locator: ManualLocator): Locator {
   if ('role' in locator) {
     // The role name is the ARIA role, typed loosely in the chapter: Playwright checks it.
-    return page
-      .getByRole(locator.role as Parameters<Page['getByRole']>[0], { name: locator.name, exact: true })
-      .first();
+    return page.getByRole(locator.role as Parameters<Page['getByRole']>[0], { name: locator.name, exact: true });
   }
-  if ('label' in locator) return page.getByLabel(locator.label, { exact: true }).first();
-  if ('text' in locator) return page.getByText(locator.text, { exact: true }).first();
-  return page.locator(locator.css).first();
+  if ('label' in locator) return page.getByLabel(locator.label, { exact: true });
+  if ('text' in locator) return page.getByText(locator.text, { exact: true });
+  return page.locator(locator.css);
 }

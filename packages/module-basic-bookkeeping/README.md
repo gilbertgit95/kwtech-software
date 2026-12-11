@@ -72,6 +72,9 @@ the investor's own form checks it (`validateInvestorMoneyDraft` in
 `src/react/view/forms.ts`). Reinvesting stays on the investor's page: no money
 moves, so it has no place in the cash book's form.
 
+Its chapter of the user manual, `BOOKS_MANUAL`, is exported from
+`@kwtech/module-basic-bookkeeping/manual` (`src/manual/`, one file per tab, #311).
+
 ## In a NestJS app
 
 ```ts

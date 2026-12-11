@@ -222,3 +222,7 @@ role preset is exported, because nobody else has been decided.
 
 One route, `/admin/processes`. No limits, and no processes of its own yet (the
 history clean-up is phase 3).
+
+The user manual's Background jobs section is the `./manual` export
+(`JOBS_MANUAL_SECTIONS`, `JOBS_MANUAL_UNDOCUMENTED`, #311), placed by the app in
+its Administration chapter.

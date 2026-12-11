@@ -190,6 +190,13 @@ pnpm --filter @kwtech/web-server e2e:manual teardown
 - **Checked.** `next build` fails on a declared picture that is missing and on
   a picture no tutorial declares (left over after one was removed), naming
   each file.
+- **Run `e2e:manual setup` before every full run.** Some pictures save
+  things (a queue line, a board, a POS item) that later pictures show, and a
+  second run in the same shop would add them twice. Setup makes a new, empty
+  workspace each time.
+- **Dates the server fills in are the real day**, not the fixed clock (the
+  browser's clock is fixed; the API's is not): a form that defaults to today
+  shows the day the picture was taken.
 - ⚠ A sub-app's rows have no foreign key to the workspace, so data a
   chapter's steps create stays in the LOCAL database after teardown, under a
   workspace that no longer exists.

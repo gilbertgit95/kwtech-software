@@ -30,6 +30,9 @@ contributes the public display — see below.
 The pages lay out with **container queries** (`@container` on `QueuePage`,
 `@xl:` / `@3xl:` inside), so they fit a narrow grid cell on a wide screen.
 
+The user manual's chapter is `QUEUE_MANUAL`, from `@kwtech/module-queuing-window/manual`
+(`src/manual/`, one file per section, #311).
+
 ## In a NestJS app
 
 ```ts

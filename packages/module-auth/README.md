@@ -400,6 +400,7 @@ a lie about somebody's permissions.
 | `@kwtech/module-auth` | pure core — types, policy, no framework | anywhere |
 | `@kwtech/module-auth/react` | pages and the browser client (`'use client'`) | browser |
 | `@kwtech/module-auth/mobile` | the account panels for the phone layout (`'use client'`) | browser |
+| `@kwtech/module-auth/manual` | `AUTH_MANUAL_SECTIONS` and `AUTH_MANUAL_UNDOCUMENTED`: the Platform users section of the user manual's Administration chapter (#311); the `account:*` keys are told in Getting started | anywhere |
 | `@kwtech/module-auth/next` | route handlers and the server session read | Next server |
 | `@kwtech/module-auth/server` | Nest module, guard, services | Nest |
 | `@kwtech/module-auth/prisma` | the schema fragment | `prisma` composition |

@@ -21,6 +21,10 @@
       "types": "./dist/react/index.d.ts",
       "default": "./dist/react/index.js"
     },
+    "./manual": {
+      "types": "./dist/manual/index.d.ts",
+      "default": "./dist/manual/index.js"
+    },
     "./next": {
       "types": "./dist/next/index.d.ts",
       "default": "./dist/next/index.js"

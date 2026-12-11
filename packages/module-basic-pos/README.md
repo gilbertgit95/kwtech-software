@@ -94,6 +94,7 @@ built.
 |---|---|
 | `@kwtech/module-basic-pos` | `POS_FEATURE`, `POS_FEATURE_REGISTRY`, `POS_ROLE_PRESETS`. No framework |
 | `@kwtech/module-basic-pos/react` | `posWebModule()`, `PosApp` |
+| `@kwtech/module-basic-pos/manual` | `POS_MANUAL`, its chapter of the user manual (`src/manual/`, one file per section, #311). No framework |
 
 ## Growing it into the real app
 

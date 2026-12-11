@@ -47,6 +47,9 @@ short.
 
 Both handlers read `API_URL` (or `apiUrl`), and answer 503 without it.
 
+The user manual's chapter is `FILE_MANUAL`, from `@kwtech/module-file-manager/manual`
+(`src/manual/`, one file per section, #311).
+
 ## In a NestJS app
 
 ```ts

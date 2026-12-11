@@ -68,6 +68,10 @@ const PRINT_TARGET = createPrintTarget();
 - One copy is asked for: the caller's PDF already holds every page it wants.
 - `printers()` is empty for somebody the API refuses; `print()` never throws.
 
+The user manual has no Printers chapter of its own: `@kwtech/module-print/manual`
+exports `PRINT_MANUAL_SECTIONS` and `PRINT_MANUAL_UNDOCUMENTED`, which the app
+appends to the Print Studio chapter (#311).
+
 ## In a NestJS app
 
 ```ts

@@ -130,6 +130,8 @@ for (const dir of readdirSync(PACKAGES)) {
     const isPure =
       within === 'index.ts' ||
       within.startsWith('domain/') ||
+      // The user manual's chapter (#311): words and feature keys, no framework.
+      within.startsWith('manual/') ||
       within === 'types.ts' ||
       within === 'feature-keys.ts' ||
       within === 'operations.ts';

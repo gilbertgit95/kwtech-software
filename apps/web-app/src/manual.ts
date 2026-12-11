@@ -1,15 +1,39 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
+import { AUTH_MANUAL_SECTIONS, AUTH_MANUAL_UNDOCUMENTED } from '@kwtech/module-auth/manual';
+import { BACKUP_MANUAL_SECTIONS, BACKUP_MANUAL_UNDOCUMENTED } from '@kwtech/module-backup/manual';
+import { BOOKS_MANUAL } from '@kwtech/module-basic-bookkeeping/manual';
+import { STOCK_MANUAL } from '@kwtech/module-basic-inventory/manual';
+import { POS_MANUAL } from '@kwtech/module-basic-pos/manual';
+import { BOOKING_MANUAL } from '@kwtech/module-booking/manual';
+import { CHAT_MANUAL_SECTIONS, CHAT_MANUAL_UNDOCUMENTED } from '@kwtech/module-chat/manual';
+import { CRM_MANUAL } from '@kwtech/module-crm/manual';
+import { FILE_MANUAL } from '@kwtech/module-file-manager/manual';
+import { JOBS_MANUAL_SECTIONS, JOBS_MANUAL_UNDOCUMENTED } from '@kwtech/module-jobs/manual';
 import {
   checkManualCoverage,
   checkManualScreenshots,
   composeFeatures,
   composeManual,
+  defineManualChapter,
   MANUAL_IMAGES_DIR,
   type ManualBook,
   type ManualChapter,
   manualCoverageMessage,
 } from '@kwtech/module-kit';
+import { LOCAL_NETWORK_MANUAL_SECTIONS, LOCAL_NETWORK_MANUAL_UNDOCUMENTED } from '@kwtech/module-local-network/manual';
+import { NOTE_MANUAL } from '@kwtech/module-note/manual';
+import { NOTIFICATION_MANUAL_SECTIONS, NOTIFICATION_MANUAL_UNDOCUMENTED } from '@kwtech/module-notification/manual';
+import { PAYROLL_MANUAL } from '@kwtech/module-payroll/manual';
+import { PERMISSIONS_MANUAL_SECTIONS, PERMISSIONS_MANUAL_UNDOCUMENTED } from '@kwtech/module-permissions/manual';
+import {
+  PLATFORM_BILLING_MANUAL_SECTIONS,
+  PLATFORM_BILLING_MANUAL_UNDOCUMENTED,
+} from '@kwtech/module-platform-billing/manual';
+import { PRINT_MANUAL_SECTIONS, PRINT_MANUAL_UNDOCUMENTED } from '@kwtech/module-print/manual';
+import { STUDIO_MANUAL } from '@kwtech/module-print-studio/manual';
+import { QUEUE_MANUAL } from '@kwtech/module-queuing-window/manual';
+import { TASK_MANUAL } from '@kwtech/module-task/manual';
 import { GETTING_STARTED_CHAPTER } from '@/manual/getting-started';
 import { WEB_MODULES } from '@/modules';
 
@@ -24,39 +48,92 @@ import { WEB_MODULES } from '@/modules';
  * ⚠ SERVER ONLY: read by the manual's pages, never imported by a client
  * component, so the prose does not ride along in any browser bundle.
  */
-const CHAPTERS: readonly ManualChapter[] = [GETTING_STARTED_CHAPTER];
+const CHAPTERS: readonly ManualChapter[] = [
+  GETTING_STARTED_CHAPTER,
+  administrationChapter(),
+  chatAndNotificationsChapter(),
+  QUEUE_MANUAL,
+  POS_MANUAL,
+  STOCK_MANUAL,
+  BOOKS_MANUAL,
+  CRM_MANUAL,
+  BOOKING_MANUAL,
+  TASK_MANUAL,
+  NOTE_MANUAL,
+  FILE_MANUAL,
+  PAYROLL_MANUAL,
+  printStudioChapter(),
+];
+
+/**
+ * Administration: the core modules' pages for running an organization and,
+ * for platform staff, the whole app. No one module owns it, so each exports
+ * its sections and the app decides their order here: the shop's own pages
+ * first (organizations, members, roles, billing), then the platform's.
+ *
+ * ⚠ Its id is `administration`: sections link to `/manual/administration/…`.
+ */
+function administrationChapter(): ManualChapter {
+  return defineManualChapter({
+    id: 'administration',
+    title: 'Administration',
+    part: 'core',
+    summary:
+      'Running your organization and its workspaces: members, roles and billing. Then the pages the people who run the app use: every organization, plans, accounts, backups and background jobs.',
+    sections: [
+      ...PERMISSIONS_MANUAL_SECTIONS,
+      ...PLATFORM_BILLING_MANUAL_SECTIONS,
+      ...AUTH_MANUAL_SECTIONS,
+      ...JOBS_MANUAL_SECTIONS,
+      ...BACKUP_MANUAL_SECTIONS,
+      ...LOCAL_NETWORK_MANUAL_SECTIONS,
+    ],
+    undocumented: [
+      ...PERMISSIONS_MANUAL_UNDOCUMENTED,
+      ...PLATFORM_BILLING_MANUAL_UNDOCUMENTED,
+      ...AUTH_MANUAL_UNDOCUMENTED,
+      ...JOBS_MANUAL_UNDOCUMENTED,
+      ...BACKUP_MANUAL_UNDOCUMENTED,
+      ...LOCAL_NETWORK_MANUAL_UNDOCUMENTED,
+    ],
+  });
+}
+
+/** Chat and notifications: the two header tools, from two core modules. */
+function chatAndNotificationsChapter(): ManualChapter {
+  return defineManualChapter({
+    id: 'chat-and-notifications',
+    title: 'Chat and notifications',
+    part: 'core',
+    summary: 'Talking with the people you work with, and the bell that tells you when something needs you.',
+    sections: [...CHAT_MANUAL_SECTIONS, ...NOTIFICATION_MANUAL_SECTIONS],
+    undocumented: [...CHAT_MANUAL_UNDOCUMENTED, ...NOTIFICATION_MANUAL_UNDOCUMENTED],
+  });
+}
+
+/**
+ * Print studio, with module-print's Printers section after the studio's own:
+ * the printers are how the studio's pages reach paper. Composed here because
+ * modules never import each other.
+ */
+function printStudioChapter(): ManualChapter {
+  return defineManualChapter({
+    ...STUDIO_MANUAL,
+    sections: [...STUDIO_MANUAL.sections, ...PRINT_MANUAL_SECTIONS],
+    undocumented: [...(STUDIO_MANUAL.undocumented ?? []), ...PRINT_MANUAL_UNDOCUMENTED],
+  });
+}
 
 /**
  * Modules whose chapter is not written yet (module key → why), so their
- * features are not reported as missing. Each comes off this list as its
- * chapter lands (#311); when it is empty, every feature is explained.
+ * features are not reported as missing. Empty since #311: every feature is
+ * explained. A NEW module may sit here for the PR that adds it, with the
+ * issue its chapter is written under, and comes off when that lands.
  *
  * Not a way to skip writing: a key that needs no tutorial is listed in its
  * chapter's `undocumented`, with its reason, where the next writer sees it.
  */
-const PENDING: Readonly<Record<string, string>> = {
-  auth: 'Administration: other people’s accounts (#311)',
-  permissions: 'Administration (#311)',
-  'platform-billing': 'Administration: billing (#311)',
-  platform_billing: 'Administration: billing (#311)',
-  backup: 'Administration: backups (#311)',
-  jobs: 'Administration: background jobs (#311)',
-  local_network: 'Administration: local network (#311)',
-  print: 'Administration and Print studio (#311)',
-  chat: 'Chat and notifications (#311)',
-  notification: 'Chat and notifications (#311)',
-  queue: 'Queue (#311)',
-  task: 'Tasks (#311)',
-  note: 'Notes (#311)',
-  crm: 'CRM (#311)',
-  file: 'Files (#311)',
-  booking: 'Booking (#311)',
-  pos: 'POS (#311)',
-  books: 'Books (#311)',
-  stock: 'Stock (#311)',
-  payroll: 'Payroll (#311)',
-  studio: 'Print studio (#311)',
-};
+const PENDING: Readonly<Record<string, string>> = {};
 
 /**
  * The composed book, checked against every feature the app declares.

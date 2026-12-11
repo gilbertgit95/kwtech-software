@@ -433,3 +433,7 @@ organization, an expired one included, with no plan gate (#94).
   app-level `platform-billing-approver` (queue, approve, void; never the
   settings), seeded as a role of its own.
 - No limits. One process, `platform_billing.daily_check` (above).
+- **The user manual** (`./manual`, #311): `PLATFORM_BILLING_MANUAL_SECTIONS`
+  (Billing, Changing plan, Billing approvals) and
+  `PLATFORM_BILLING_MANUAL_UNDOCUMENTED`, which the app places in its
+  Administration chapter.
