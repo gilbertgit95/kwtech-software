@@ -2,6 +2,13 @@
 
 kwtech, one version for the API, the web app, the print agent and every module (#204).
 
+## 0.13.1 (2026-12-11)
+
+### Fixed
+
+- Notification settings no longer say alerts stay until you close them: every pop-up closes by itself after a few seconds, and the hint now says so.
+- A workspace's Members page shows **Remove** to the people allowed to remove members, not to those who may only add them.
+
 ## 0.13.0 (2026-12-11)
 
 ### New
