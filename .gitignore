@@ -76,3 +76,5 @@ playwright-report/
 apps/web-app/e2e/billing/.fixture.json
 # ...and the platform's billing settings as they were before them, put back by teardown.
 apps/web-app/e2e/billing/.settings-before.json
+# The user manual's demo shop owner and their password (#310), written by e2e:manual setup.
+apps/web-app/e2e/manual/.fixture.json

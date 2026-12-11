@@ -1,5 +1,6 @@
 import {
   checkManualCoverage,
+  checkManualScreenshots,
   composeManual,
   dedent,
   defineManualChapter,
@@ -8,6 +9,9 @@ import {
   manualCoverageMessage,
   manualHref,
   manualPrintHref,
+  manualScreenshotJobs,
+  manualScreenshotSelected,
+  manualTutorialBody,
   md,
 } from '../src/index.js';
 
@@ -144,5 +148,74 @@ describe('manualHref', () => {
   it('builds the printable addresses, whole and one chapter', () => {
     expect(manualPrintHref()).toBe('/manual/print');
     expect(manualPrintHref('payroll')).toBe('/manual/print/payroll');
+  });
+});
+
+describe('screenshots', () => {
+  const shot = { id: 'menu', alt: 'The account menu, open.', path: '/' };
+  const withShot = (body: string, screenshots = [shot]): ManualChapter =>
+    chapter({
+      sections: [
+        {
+          id: 'employees',
+          title: 'Employees',
+          summary: 'Who you pay.',
+          tutorials: [{ id: 'add', title: 'Add', features: [], body, screenshots }],
+        },
+      ],
+    });
+
+  it('places a declared screenshot where the text says, at its file', () => {
+    const tutorial = withShot('Open it.\n\n![The menu](shot:menu)').sections[0]?.tutorials[0];
+    if (!tutorial) throw new Error('no tutorial');
+    expect(manualTutorialBody('payroll', 'employees', tutorial)).toBe(
+      'Open it.\n\n![The menu](/manual-images/payroll/employees/add--menu.png)',
+    );
+  });
+
+  it('adds a declared screenshot the text does not place after the text', () => {
+    const tutorial = withShot('Open it.').sections[0]?.tutorials[0];
+    if (!tutorial) throw new Error('no tutorial');
+    expect(manualTutorialBody('payroll', 'employees', tutorial)).toBe(
+      'Open it.\n\n![The account menu, open.](/manual-images/payroll/employees/add--menu.png)',
+    );
+  });
+
+  it('refuses a text that places a screenshot nobody declared', () => {
+    expect(() => defineManualChapter(withShot('![x](shot:gone)'))).toThrow(/places shot:gone, which is not declared/);
+  });
+
+  it('refuses a screenshot without alt text, or with a path that is not absolute', () => {
+    expect(() => defineManualChapter(withShot('x', [{ id: 'a', alt: ' ', path: 'apps' }]))).toThrow(
+      /no alt text[\s\S]*must start with \//,
+    );
+  });
+
+  it('lists every screenshot with its file, and picks one chapter, section or tutorial', () => {
+    const jobs = manualScreenshotJobs(composeManual([withShot('x')]));
+    expect(jobs).toEqual([
+      {
+        ...shot,
+        chapter: 'payroll',
+        section: 'employees',
+        tutorial: 'add',
+        file: 'manual-images/payroll/employees/add--menu.png',
+      },
+    ]);
+    const job = jobs[0];
+    if (!job) throw new Error('no job');
+    expect(manualScreenshotSelected(job, undefined)).toBe(true);
+    expect(manualScreenshotSelected(job, 'payroll/employees')).toBe(true);
+    expect(manualScreenshotSelected(job, 'payroll/employees/add')).toBe(true);
+    expect(manualScreenshotSelected(job, 'payroll/pay-runs')).toBe(false);
+    expect(manualScreenshotSelected(job, 'queue')).toBe(false);
+  });
+
+  it('reports pictures missing and pictures left over', () => {
+    const book = composeManual([withShot('x')]);
+    expect(checkManualScreenshots(book, ['manual-images/payroll/employees/old--gone.png'])).toEqual({
+      missing: ['manual-images/payroll/employees/add--menu.png'],
+      orphaned: ['manual-images/payroll/employees/old--gone.png'],
+    });
   });
 });

@@ -71,6 +71,7 @@ pnpm test                # jest in packages and web-server
 pnpm lint                # biome, then the package boundary check; pnpm check:fix writes the fixes
 pnpm changeset           # in every PR that changes a package: what changed, for the release notes (--empty: nothing to tell)
 pnpm --filter @kwtech/web-app test:e2e     # playwright, see apps/web-app/e2e/README.md
+pnpm manual:screenshots [chapter/section]   # the user manual's pictures, in a demo shop (apps/web-app/e2e/README.md)
 
 pnpm --filter @kwtech/web-server db:migrate    # compose module fragments + prisma migrate dev
 pnpm --filter @kwtech/web-server db:generate   # compose + generate the client

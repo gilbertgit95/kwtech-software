@@ -1,7 +1,11 @@
+import { existsSync, readdirSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
 import {
   checkManualCoverage,
+  checkManualScreenshots,
   composeFeatures,
   composeManual,
+  MANUAL_IMAGES_DIR,
   type ManualBook,
   type ManualChapter,
   manualCoverageMessage,
@@ -67,5 +71,44 @@ export const MANUAL: ManualBook = checked(composeManual(CHAPTERS));
 function checked(book: ManualBook): ManualBook {
   const message = manualCoverageMessage(checkManualCoverage(book, composeFeatures(WEB_MODULES), PENDING));
   if (message) throw new Error(message);
+  /*
+   * `MANUAL_SCREENSHOTS_PENDING=1` skips it for the one build the screenshots
+   * are TAKEN from (`pnpm manual:screenshots` needs a running app, and the app
+   * would not build without them). Never set in CI.
+   */
+  if (process.env.NEXT_PHASE === 'phase-production-build' && process.env.MANUAL_SCREENSHOTS_PENDING !== '1') {
+    checkScreenshots(book);
+  }
   return book;
+}
+
+/**
+ * Every declared screenshot has its file, and no file is left over (#310):
+ * checked when `next build` runs, so CI refuses a tutorial whose pictures were
+ * never taken, or pictures of one that was removed.
+ *
+ * At build only, from `apps/web-app` (the build's working directory). Not on
+ * every request: the files do not change while the app runs, and a running
+ * install (the Docker image keeps `public/` beside `server.js`) must not stop
+ * serving the manual over a picture.
+ */
+function checkScreenshots(book: ManualBook): void {
+  const publicDir = join(process.cwd(), 'public');
+  const { missing, orphaned } = checkManualScreenshots(book, pngsUnder(publicDir, join(publicDir, MANUAL_IMAGES_DIR)));
+  if (missing.length === 0 && orphaned.length === 0) return;
+  throw new Error(
+    [
+      'The user manual’s screenshots are out of step with its chapters (#310).',
+      ...missing.map((file) => `- missing public/${file}: run pnpm manual:screenshots for its tutorial.`),
+      ...orphaned.map((file) => `- public/${file} belongs to no tutorial: delete it.`),
+    ].join('\n'),
+  );
+}
+
+/** The `.png`s under `dir`, relative to `root`, with forward slashes. */
+function pngsUnder(root: string, dir: string): string[] {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir, { recursive: true, encoding: 'utf8' })
+    .filter((entry) => entry.endsWith('.png'))
+    .map((entry) => relative(root, join(dir, entry)).split(sep).join('/'));
 }

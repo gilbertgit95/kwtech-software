@@ -156,3 +156,40 @@ missing on yours.
 Headless Chromium mutes audio and has no speech voices, so these tests prove the
 board RECEIVES a call. They do not prove that a TV chimes, speaks it, or stays
 awake. Check those on the real screen.
+
+## The user manual's screenshots (#310)
+
+Not tests: `pnpm manual:screenshots` takes the pictures every manual tutorial
+declares (`screenshots:` beside its text), in a demo shop of its own, and saves
+them under `apps/web-app/public/manual-images/`. Commit them with the change.
+
+```bash
+# 1. the demo shop: "Demo Shop", workspace "Main counter", its owner (local profile only)
+pnpm --filter @kwtech/web-server e2e:manual setup
+
+# 2. the stack: the API, and the web app BUILT with the screenshot check off
+#    (it refuses to build while a declared picture is missing)
+JOBS_RUNNER=off node apps/web-server/dist/main.js
+MANUAL_SCREENSHOTS_PENDING=1 pnpm --filter @kwtech/web-app build && pnpm --filter @kwtech/web-app exec next start -p 8081
+
+# 3. on WSL, a Windows Chrome to drive (as for billing), then the pictures:
+E2E_BASE_URL=http://localhost:8081 E2E_CDP_URL=http://localhost:9333 pnpm manual:screenshots                    # all
+E2E_BASE_URL=http://localhost:8081 E2E_CDP_URL=http://localhost:9333 pnpm manual:screenshots payroll/pay-runs   # one section
+
+# 4. when done
+pnpm --filter @kwtech/web-server e2e:manual teardown
+```
+
+- **Only what changed.** Give a chapter, `chapter/section` or
+  `chapter/section/tutorial`; a PR refreshes only the pictures of what it
+  changed.
+- **Stable.** Fixed window (1280 × 800, phone 390 × 844), light theme and
+  default palette, a fixed clock (Monday 2 March 2026, 09:30 in Manila), no
+  animations, fonts loaded first. Two runs in a row give byte-identical files,
+  so an untouched screen is not in the diff.
+- **Checked.** `next build` fails on a declared picture that is missing and on
+  a picture no tutorial declares (left over after one was removed), naming
+  each file.
+- ⚠ A sub-app's rows have no foreign key to the workspace, so data a
+  chapter's steps create stays in the LOCAL database after teardown, under a
+  workspace that no longer exists.

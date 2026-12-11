@@ -52,8 +52,57 @@ export interface ManualTutorial {
    * for a tutorial no key guards (changing the theme).
    */
   features: readonly string[];
-  /** The steps and notes, Markdown (GitHub flavour). Write it with `md`. */
+  /**
+   * The steps and notes, Markdown (GitHub flavour). Write it with `md`. A
+   * screenshot goes where `![What it shows](shot:<id>)` stands; one declared
+   * and not placed comes after the text.
+   */
   body: string;
+  /** The pictures, taken by `pnpm manual:screenshots` (#310), never by hand. */
+  screenshots?: readonly ManualScreenshot[];
+}
+
+/**
+ * Something on the page, found the way a person finds it: by its role and
+ * name, its label, or its words. A CSS selector only as the last resort,
+ * because it breaks when the markup changes and the screen does not.
+ */
+export type ManualLocator = { role: string; name: string } | { label: string } | { text: string } | { css: string };
+
+/** One thing done before the picture is taken, in order. */
+export type ManualScreenshotStep =
+  | { click: ManualLocator }
+  | { fill: ManualLocator; value: string }
+  | { press: string }
+  | { hover: ManualLocator }
+  | { waitFor: ManualLocator };
+
+/**
+ * One screenshot, declared beside the tutorial that shows it (#310).
+ *
+ * The script opens `path` as the E2E Manual organization's owner (or signed
+ * out), with a fixed window, theme and clock, does the `steps`, and saves the
+ * picture at `manualScreenshotFile(...)`. Declared as DATA so the script and
+ * the manual read one list, and a refresh can be run for one chapter, section
+ * or tutorial.
+ */
+export interface ManualScreenshot {
+  /** Unique in its tutorial; part of the file name. kebab-case. */
+  id: string;
+  /** What it shows, for a reader who cannot see it. */
+  alt: string;
+  /**
+   * The page. `:organizationId` and `:workspaceId` are the E2E Manual
+   * organization's and workspace's ids.
+   */
+  path: string;
+  /** Default `owner`: the E2E Manual organization's owner, also its workspace's admin. */
+  as?: 'owner' | 'signed-out';
+  /** Default `desktop` (1280 × 800); `phone` is 390 × 844. */
+  viewport?: 'desktop' | 'phone';
+  steps?: readonly ManualScreenshotStep[];
+  /** Only this part of the page, instead of the whole window. */
+  clip?: ManualLocator;
 }
 
 /** One tab or area, under the name the person sees on screen. */
@@ -162,6 +211,17 @@ export function manualChapterProblems(chapter: ManualChapter): string[] {
       tutorialIds.add(tutorial.id);
       if (!tutorial.title.trim()) problems.push(`${at}: no title.`);
       if (!tutorial.body.trim()) problems.push(`${at}: no text.`);
+      const shotIds = new Set<string>();
+      for (const shot of tutorial.screenshots ?? []) {
+        if (!MANUAL_ID.test(shot.id)) problems.push(`${at}, screenshot "${shot.id}": the id is not kebab-case.`);
+        if (shotIds.has(shot.id)) problems.push(`${at}, screenshot "${shot.id}": two screenshots have this id.`);
+        shotIds.add(shot.id);
+        if (!shot.alt.trim()) problems.push(`${at}, screenshot "${shot.id}": no alt text.`);
+        if (!shot.path.startsWith('/')) problems.push(`${at}, screenshot "${shot.id}": the path must start with /.`);
+      }
+      for (const id of placedShots(tutorial.body)) {
+        if (!shotIds.has(id)) problems.push(`${at}: the text places shot:${id}, which is not declared.`);
+      }
     }
   }
   for (const entry of chapter.undocumented ?? []) {
@@ -317,4 +377,96 @@ export interface ManualAccess {
   plans: readonly ManualAccessPlan[];
   features: Readonly<Record<string, ManualFeatureAccess>>;
   limits: readonly ManualLimitAccess[];
+}
+
+/*
+ * ── Screenshots (#310) ──────────────────────────────────────────────────────
+ */
+
+/** Where the screenshots live, under the web app's `public/`, so they ship in every build as they are. */
+export const MANUAL_IMAGES_DIR = 'manual-images';
+
+/** `shot:<id>` inside a Markdown image: `![alt](shot:<id>)`. */
+const PLACED_SHOT = /\]\(shot:([a-z0-9-]+)\)/g;
+
+function placedShots(body: string): string[] {
+  return [...body.matchAll(PLACED_SHOT)].map((match) => match[1] ?? '');
+}
+
+/** A screenshot's file, relative to `public/`: `manual-images/<chapter>/<section>/<tutorial>--<id>.png`. */
+export function manualScreenshotFile(chapter: string, section: string, tutorial: string, id: string): string {
+  return `${MANUAL_IMAGES_DIR}/${chapter}/${section}/${tutorial}--${id}.png`;
+}
+
+/**
+ * A tutorial's text, ready to render: each `shot:<id>` replaced by its
+ * picture's address, and any screenshot not placed in the text added after it.
+ * Replaced BEFORE rendering because the Markdown renderer drops a link with a
+ * scheme it does not know, which `shot:` is.
+ */
+export function manualTutorialBody(chapter: string, section: string, tutorial: ManualTutorial): string {
+  const url = (id: string): string => `/${manualScreenshotFile(chapter, section, tutorial.id, id)}`;
+  const placed = new Set(placedShots(tutorial.body));
+  const body = tutorial.body.replace(PLACED_SHOT, (_match, id: string) => `](${url(id)})`);
+  const rest = (tutorial.screenshots ?? [])
+    .filter((shot) => !placed.has(shot.id))
+    .map((shot) => `![${shot.alt}](${url(shot.id)})`);
+  return rest.length === 0 ? body : `${body}\n\n${rest.join('\n\n')}`;
+}
+
+/** One screenshot to take, with where it belongs and where it is saved. */
+export interface ManualScreenshotJob extends ManualScreenshot {
+  chapter: string;
+  section: string;
+  tutorial: string;
+  /** Relative to the web app's `public/`. */
+  file: string;
+}
+
+/** Every screenshot of the book, in book order. */
+export function manualScreenshotJobs(book: Pick<ManualBook, 'chapters'>): ManualScreenshotJob[] {
+  return book.chapters.flatMap((chapter) =>
+    chapter.sections.flatMap((section) =>
+      section.tutorials.flatMap((tutorial) =>
+        (tutorial.screenshots ?? []).map((shot) => ({
+          ...shot,
+          chapter: chapter.id,
+          section: section.id,
+          tutorial: tutorial.id,
+          file: manualScreenshotFile(chapter.id, section.id, tutorial.id, shot.id),
+        })),
+      ),
+    ),
+  );
+}
+
+/**
+ * Does `job` fall under `only` (`<chapter>`, `<chapter>/<section>` or
+ * `<chapter>/<section>/<tutorial>`)? How one PR refreshes only the pictures of
+ * what it changed. No filter takes everything.
+ */
+export function manualScreenshotSelected(job: ManualScreenshotJob, only: string | undefined): boolean {
+  if (!only) return true;
+  const [chapter, section, tutorial] = only.split('/');
+  if (chapter && job.chapter !== chapter) return false;
+  if (section && job.section !== section) return false;
+  if (tutorial && job.tutorial !== tutorial) return false;
+  return true;
+}
+
+/**
+ * The pictures the book needs and has not got, and the ones it has and no
+ * longer needs (left over after a tutorial or screenshot was removed). `files`
+ * are the `.png`s found under `public/manual-images`, relative to `public/`.
+ */
+export function checkManualScreenshots(
+  book: Pick<ManualBook, 'chapters'>,
+  files: readonly string[],
+): { missing: readonly string[]; orphaned: readonly string[] } {
+  const wanted = new Set(manualScreenshotJobs(book).map((job) => job.file));
+  const present = new Set(files);
+  return {
+    missing: [...wanted].filter((file) => !present.has(file)),
+    orphaned: [...present].filter((file) => !wanted.has(file)),
+  };
 }
