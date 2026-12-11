@@ -1,4 +1,6 @@
-import type { ManualBook, ManualChapter } from '@kwtech/module-kit';
+import type { ManualAccess, ManualBook, ManualChapter } from '@kwtech/module-kit';
+import { AccessNote } from '@/components/manual/access-note';
+import { LimitsTable } from '@/components/manual/limits-table';
 import { ManualMarkdown } from '@/components/manual/manual-markdown';
 
 /**
@@ -16,9 +18,12 @@ export function ManualPrintBook({
   book,
   appName,
   only,
+  access,
 }: {
   book: ManualBook;
   appName: string;
+  /** The "who can use it" answer, or null when the API could not be reached (#309). */
+  access: ManualAccess | null;
   /** One chapter instead of the whole book. */
   only?: ManualChapter;
 }) {
@@ -79,11 +84,13 @@ export function ManualPrintBook({
               {section.tutorials.map((tutorial) => (
                 <div key={tutorial.id} className="mp-tutorial mt-6">
                   <h3 className="text-lg font-semibold">{tutorial.title}</h3>
+                  <AccessNote features={tutorial.features} access={access} />
                   <ManualMarkdown body={tutorial.body} />
                 </div>
               ))}
             </section>
           ))}
+          <LimitsTable chapter={chapter} access={access} />
         </article>
       ))}
     </div>

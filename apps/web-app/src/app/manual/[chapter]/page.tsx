@@ -1,9 +1,11 @@
 import { manualHref } from '@kwtech/module-kit';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { LimitsTable } from '@/components/manual/limits-table';
 import { ManualFrame } from '@/components/manual/manual-frame';
 import { ManualPdfLink } from '@/components/manual/manual-pdf-link';
 import { appBrand } from '@/config/env';
+import { getManualAccess } from '@/lib/manual-access';
 import { MANUAL } from '@/manual';
 
 /** One chapter (#307): its sections and the tutorials in each. Public, like the contents. */
@@ -21,6 +23,7 @@ export default async function ManualChapterPage({ params }: { params: Params }) 
   const { chapter: id } = await params;
   const chapter = MANUAL.chapters.find((entry) => entry.id === id);
   if (!chapter) notFound();
+  const access = await getManualAccess();
   return (
     <ManualFrame book={MANUAL} appName={appBrand().name} current={{ chapter: chapter.id }}>
       <article className="mx-auto max-w-3xl space-y-6">
@@ -51,6 +54,7 @@ export default async function ManualChapterPage({ params }: { params: Params }) 
             </li>
           ))}
         </ol>
+        <LimitsTable chapter={chapter} access={access} />
       </article>
     </ManualFrame>
   );

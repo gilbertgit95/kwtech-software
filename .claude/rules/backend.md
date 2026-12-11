@@ -119,8 +119,11 @@ Reference: `packages/module-queuing-window/src/server/` and
 
 ## REST
 
-- **REST only for auth token flows, permissions' `me`/features, and health.**
-  Everything else is GraphQL.
+- **REST only for auth token flows, permissions' `me`/features, health, and
+  the user manual's access notes** (`GET /manual/access`, #309: one public,
+  static, cacheable document the manual's server pages fetch, where GraphQL
+  would add an object type per nested field and nothing else). Everything
+  else is GraphQL.
 - **Bodies are inline type literals** (`@Body() body: { email: string }`). There is
   no ValidationPipe (open decision §12.6), so the service validates.
 

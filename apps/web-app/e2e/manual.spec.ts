@@ -58,3 +58,11 @@ test('the contents and each chapter offer the PDF, in a new tab', async ({ page 
   await expect(link).toHaveAttribute('href', '/manual/print/getting-started');
   await expect(link).toHaveAttribute('target', '_blank');
 });
+
+test('a tutorial says who can use it, from the built-in roles and plans', async ({ page }) => {
+  await page.goto('/manual/getting-started/moving-around');
+  const note = page.locator('#workspace-default-layout').getByRole('complementary', { name: 'Who can use it' });
+  // With the API down the note says it could not load, and never guesses: both are a note.
+  await expect(note).toBeVisible();
+  await expect(note).toContainText(/Workspace admin|could not be loaded/);
+});

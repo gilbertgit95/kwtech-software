@@ -1,9 +1,11 @@
 import { manualHref } from '@kwtech/module-kit';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { AccessNote } from '@/components/manual/access-note';
 import { ManualFrame } from '@/components/manual/manual-frame';
 import { ManualMarkdown } from '@/components/manual/manual-markdown';
 import { appBrand } from '@/config/env';
+import { getManualAccess } from '@/lib/manual-access';
 import { MANUAL } from '@/manual';
 
 /**
@@ -33,6 +35,7 @@ export default async function ManualSectionPage({ params }: { params: Params }) 
   const found = find(ids.chapter, ids.section);
   if (!found) notFound();
   const { chapter, section } = found;
+  const access = await getManualAccess();
 
   // The sections either side across the whole book, so a reader can go through it in order.
   const all = MANUAL.chapters.flatMap((c) => c.sections.map((s) => ({ chapter: c, section: s })));
@@ -76,6 +79,7 @@ export default async function ManualSectionPage({ params }: { params: Params }) 
                 {tutorial.title}
               </a>
             </h2>
+            <AccessNote features={tutorial.features} access={access} />
             <ManualMarkdown body={tutorial.body} />
           </section>
         ))}

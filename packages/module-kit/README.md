@@ -477,6 +477,12 @@ export const PAYROLL_MANUAL = defineManualChapter({
   then reaches only the manual's pages, never the server bundle or another
   page. Add `"./manual"` to the package's `exports`, list the chapter in
   `apps/web-app/src/manual.ts`, and take the module off `PENDING` there.
+- **Don't write "who can use it" by hand.** Under each tutorial the manual
+  shows the built-in roles that hold its keys, the plans that include them and
+  what to ask for (`manualAccessNote`, #309), and each chapter gets a "How
+  many" table of its module's limits. It comes from `GET /api/v1/manual/access`,
+  built from the seed's roles and plans, so naming the right keys is all a
+  chapter has to do.
 - Ids are kebab-case and unique at each level; `defineManualChapter` and
   `composeManual` throw otherwise, as `composeRoutes` throws on a duplicate
   path. A tutorial's address is `manualHref(chapter, section, tutorial)`.

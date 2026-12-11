@@ -31,7 +31,7 @@
  * every page that is not the manual.
  */
 
-import type { FeatureContribution } from './types.js';
+import type { FeatureContribution, FeatureLevel } from './types.js';
 
 /** The two halves of the book: what everyone meets, then the sub-apps. */
 export type ManualPart = 'core' | 'sub-apps';
@@ -262,4 +262,59 @@ export function manualHref(chapter: string, section?: string, tutorial?: string)
   if (!section) return `/manual/${encodeURIComponent(chapter)}`;
   const path = `/manual/${encodeURIComponent(chapter)}/${encodeURIComponent(section)}`;
   return tutorial ? `${path}#${encodeURIComponent(tutorial)}` : path;
+}
+
+/*
+ * ── Who can use it (#309) ───────────────────────────────────────────────────
+ *
+ * What the manual says under each tutorial about access: the BUILT-IN roles
+ * that hold a feature and the public plans that include it, generated, never
+ * typed, so a note cannot drift from what the app grants. The web server
+ * builds it (it alone knows the roles and plans); the manual words it.
+ */
+
+/** A built-in role, as the manual names it. */
+export interface ManualAccessRole {
+  key: string;
+  label: string;
+  level: FeatureLevel;
+}
+
+/** A plan an organization can choose, as the manual names it. Private plans are left out. */
+export interface ManualAccessPlan {
+  key: string;
+  label: string;
+}
+
+/** One feature: who holds it by default. */
+export interface ManualFeatureAccess {
+  key: string;
+  label: string;
+  module: string;
+  level: FeatureLevel;
+  /** Keys of the built-in roles that hold it. */
+  roles: readonly string[];
+  /** Held by the role every account gets: anybody signed in can do it. */
+  everyone: boolean;
+  /** Keys of the public plans that include it. Empty for an app-level key: no plan sells one. */
+  plans: readonly string[];
+}
+
+/** One cap and its value per plan (plan-sourced) or per built-in role (role-sourced). */
+export interface ManualLimitAccess {
+  key: string;
+  module: string;
+  label: string;
+  description: string;
+  source: 'plan' | 'role';
+  /** In the order of `ManualAccess.plans` or `.roles`; `null` is no cap. */
+  values: readonly { holder: string; value: number | null }[];
+}
+
+/** The whole answer of `GET /api/v1/manual/access`. */
+export interface ManualAccess {
+  roles: readonly ManualAccessRole[];
+  plans: readonly ManualAccessPlan[];
+  features: Readonly<Record<string, ManualFeatureAccess>>;
+  limits: readonly ManualLimitAccess[];
 }
