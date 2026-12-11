@@ -49,9 +49,21 @@ const LAN_DEV_ORIGINS = ['10.*.*.*', '192.168.*.*', '172.*.*.*', '*.local'];
  */
 const standalone = process.env.NEXT_OUTPUT === 'standalone';
 
+/**
+ * Paged.js, the manual's PDF layout (#308), from its PREBUILT bundle.
+ *
+ * Its package points bundlers at `src/`, whose old CommonJS dependencies
+ * (es5-ext's string shims) come out of Turbopack's CommonJS interop broken:
+ * the layout fails at once with "contains.call is not a function". The
+ * `dist/paged.esm.js` bundle has those dependencies already compiled in, and
+ * the package's `exports` do not offer it, hence an alias to the file.
+ */
+const PAGEDJS_BUNDLE = './node_modules/pagedjs/dist/paged.esm.js';
+
 const nextConfig: NextConfig = {
   transpilePackages: workspacePackages(),
   allowedDevOrigins: LAN_DEV_ORIGINS,
+  turbopack: { resolveAlias: { pagedjs: PAGEDJS_BUNDLE } },
   ...(standalone
     ? { output: 'standalone', outputFileTracingRoot: fileURLToPath(new URL('../../', import.meta.url)) }
     : {}),

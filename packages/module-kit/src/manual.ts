@@ -93,6 +93,12 @@ export interface ManualChapter {
 const MANUAL_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 /**
+ * Chapter ids the manual's own pages use as a path segment (`/manual/print`,
+ * the PDF, #308). A chapter with one of these ids could never be opened.
+ */
+export const MANUAL_RESERVED_IDS: readonly string[] = ['print'];
+
+/**
  * Markdown written inside TypeScript, with the indentation of the source taken
  * off, so a body can sit indented in its file and still parse: four leading
  * spaces would otherwise make every line a code block.
@@ -135,6 +141,8 @@ export function defineManualChapter(chapter: ManualChapter): ManualChapter {
 export function manualChapterProblems(chapter: ManualChapter): string[] {
   const problems: string[] = [];
   if (!MANUAL_ID.test(chapter.id)) problems.push(`its id "${chapter.id}" is not kebab-case.`);
+  if (MANUAL_RESERVED_IDS.includes(chapter.id))
+    problems.push(`its id "${chapter.id}" is the address of a manual page.`);
   if (!chapter.title.trim()) problems.push('it has no title.');
   if (!chapter.summary.trim()) problems.push('it has no summary.');
   const sectionIds = new Set<string>();
@@ -242,6 +250,11 @@ export function manualCoverageMessage(coverage: ManualCoverage): string | null {
     lines.push(`- chapter "${chapter}" names "${key}", which no module declares: it was renamed or removed.`);
   }
   return lines.join('\n');
+}
+
+/** The printable manual, whole or one chapter, which opens the print dialog for "Save as PDF" (#308). */
+export function manualPrintHref(chapter?: string): string {
+  return chapter ? `/manual/print/${encodeURIComponent(chapter)}` : '/manual/print';
 }
 
 /** Where a tutorial lives: `/manual/<chapter>/<section>#<tutorial>`. */

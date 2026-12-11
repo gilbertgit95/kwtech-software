@@ -1,6 +1,7 @@
 import { manualHref } from '@kwtech/module-kit';
 import type { Metadata } from 'next';
 import { ManualFrame } from '@/components/manual/manual-frame';
+import { ManualPdfLink } from '@/components/manual/manual-pdf-link';
 import { ManualSearch } from '@/components/manual/manual-search';
 import { manualSearchEntries } from '@/components/manual/manual-search-rules';
 import { appBrand } from '@/config/env';
@@ -34,6 +35,7 @@ export default function ManualPage() {
             How to use {name}, step by step. Part 1 is what everybody meets; Part 2 has a chapter for each app in a
             workspace. Every chapter is here, including apps your role or your organization’s plan does not include yet.
           </p>
+          <ManualPdfLink label="Download PDF" />
         </div>
         <ManualSearch entries={manualSearchEntries(MANUAL)} />
         <section aria-labelledby="contents-heading" className="space-y-6">
