@@ -645,6 +645,14 @@ Decisions 1, 2, 3 and 5 gate the next step.
 
 ## 13. Decision log
 
+- **2026-12-11** — **The user manual covers every feature: a chapter per sub-app in its module, the core chapters composed by the app (#311).** Cause: #302's goal, a manual a shop can follow, kept in step with the code.
+  - **Sub-app chapters live in their module** (`src/manual/`, `./manual` export: `QUEUE_MANUAL`, `POS_MANUAL`, …), so whoever changes a screen changes its words in the same package. The boundary check treats `src/manual/` as pure code.
+  - **Core chapters are composed in `apps/web-app/src/manual.ts`** from sections core modules export: Administration (permissions, platform billing, auth's Users pages, jobs, backup, local network) and Chat and notifications. Print studio gets module-print's Printers section appended. Modules never import each other, so the app is the only place they can meet.
+  - **`PENDING` is empty**: every declared feature key is named by a tutorial or listed as undocumented with its reason (chat's moderate/manage-all keys have no screen; auth's account keys are explained in Getting started).
+  - **68 screenshots**, taken in the demo shop. Super-admin pages (backups, jobs, local network, platform billing and admin pages) are explained but not pictured: the demo owner holds no app-level role, and giving it one would picture pages most readers never see.
+  - **Things the writing found**, left for their own issues: the Notification settings page says alerts stay until closed while they close after about 3 seconds; a workspace's Members page shows Remove to holders of the add key, which the API then refuses; module-payroll's README calls the first tab "Runs" where the screen says "Pay runs".
+  - **Not done: pictures of states that need a second person** (a conversation, an assigned window, a running queue whose code changes every run).
+
 - **2026-12-11** — **A PR that changes a module's screens must change its user manual, or say why not (#312).** Cause: the coverage check catches a feature added or removed, but not a screen that changed under unchanged words, and a manual that describes old screens is worse than none.
   - **The check** (`scripts/check-manual.mjs`, workflow "User manual"): a change under `packages/module-x/src/react/` needs one under that module's `src/manual/` or its pictures. Only the module that changed is asked for. A module without its own chapter is answered by the app's (`apps/web-app/src/manual/`).
   - **The way out**, like `changeset --empty`: `Manual: none — <reason>` in the PR description, reason required, so opting out is a sentence somebody wrote, not a habit.

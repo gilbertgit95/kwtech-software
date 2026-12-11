@@ -38,6 +38,9 @@ The lists take ↑ ↓ and Enter (`LIST_KEYS`), and a list's detail opens in
 `web-ui`'s `ListDrawer`. Every form checks its draft with the server's own
 rules (`src/react/view/forms.ts`, tested in `test/views.test.ts`).
 
+Its chapter of the user manual, `STOCK_MANUAL`, is exported from
+`@kwtech/module-basic-inventory/manual` (`src/manual/`, one file per tab, #311).
+
 ## In a NestJS app
 
 ```ts

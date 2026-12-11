@@ -17,6 +17,7 @@ This is the template for every `module-*` package. See
 | `src/react/` | `@kwtech/module-permissions/react` | `PermissionsProvider`, `useHasFeature`, `<FeatureGate>`, the admin pages |
 | `src/react/realtime.ts` | `@kwtech/module-permissions/react/realtime` | `createRealtimeConnection` — the ONLY code importing `graphql-ws` |
 | `src/graphql/` | `@kwtech/module-permissions/graphql` | client operation documents |
+| `src/manual/` | `@kwtech/module-permissions/manual` | `PERMISSIONS_MANUAL_SECTIONS` and `PERMISSIONS_MANUAL_UNDOCUMENTED`: its sections of the user manual's Administration chapter (organizations, members, workspaces, roles, and the platform staff's pages; #311) |
 | `prisma/` | `@kwtech/module-permissions/prisma` | the module's schema fragment |
 
 Framework packages are **optional peers**, so a server app never installs React

@@ -70,6 +70,9 @@ column on screen. A task opens full screen in the same `TaskPanel`, given
 task moves on a phone. Not on the phone yet: making and setting up boards, and
 dragging tasks.
 
+The user manual's chapter is `TASK_MANUAL`, from `@kwtech/module-task/manual`
+(`src/manual/`, one file per section, #311).
+
 ## In a NestJS app
 
 ```ts

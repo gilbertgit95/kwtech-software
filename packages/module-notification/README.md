@@ -36,6 +36,10 @@ else, so a feature sync does not strip them from every role while it is off.
 Without it the socket gives up after about thirty seconds of outage and the
 bell silently stops being live. See module-kit's README.
 
+`@kwtech/module-notification/manual` exports `NOTIFICATION_MANUAL_SECTIONS` and
+`NOTIFICATION_MANUAL_UNDOCUMENTED`, this module's sections of the user manual's "Chat and
+notifications" chapter, which the app composes (#311).
+
 ### On a phone
 
 ```ts

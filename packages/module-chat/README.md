@@ -59,6 +59,8 @@ The conversation list takes ↑ ↓ between conversations and Enter to open the 
 in focus (`LIST_KEYS` from `@kwtech/web-ui/react`). The requests above it are
 not choices of that list: each row has two buttons, reached by Tab.
 
+`@kwtech/module-chat/manual` exports `CHAT_MANUAL_SECTIONS` and `CHAT_MANUAL_UNDOCUMENTED`, chat's sections of the user manual's "Chat and notifications" chapter, which the app composes (#311).
+
 ## In a NestJS app
 
 ```ts

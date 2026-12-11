@@ -155,3 +155,7 @@ restored database.
 Five app-level keys (above), one process (`backup.daily`), no Prisma
 fragment, one public HTTP route (`GET /backups/download`, ticket-admitted),
 and the `/next` download handler.
+
+The user manual's Backups section is the `./manual` export
+(`BACKUP_MANUAL_SECTIONS`, `BACKUP_MANUAL_UNDOCUMENTED`, #311), placed by the
+app in its Administration chapter.

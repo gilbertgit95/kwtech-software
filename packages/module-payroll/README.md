@@ -77,6 +77,9 @@ Sections: **Runs**, **Employees**, **Summary**, and **Settings** for
 Every change sends the run's `version`; a screen that fell behind is refused
 and reloads. Times in the history are in the workspace's zone.
 
+The user manual's chapter is `PAYROLL_MANUAL`, from `@kwtech/module-payroll/manual`
+(`src/manual/`, one file per section, #311).
+
 ## In a NestJS app
 
 ```ts

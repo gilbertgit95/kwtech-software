@@ -191,3 +191,8 @@ Granted to nobody by the module; `super-admin` holds every registered key. Not
 privileged: everything it shows is public already, and the private key is
 never read. ⚠ Snake_case, not `local-network:read`: module-permissions'
 `FEATURE_KEY_PATTERN` refuses a hyphen. It guards `Query.localNetwork`.
+
+The user manual's Local network section is the `./manual` export
+(`LOCAL_NETWORK_MANUAL_SECTIONS`, `LOCAL_NETWORK_MANUAL_UNDOCUMENTED`, #311),
+exported whether or not the page is switched on, because the key is composed
+either way.

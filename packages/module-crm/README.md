@@ -37,6 +37,9 @@ On a phone, `crmMobileModule()` offers one screen, **CRM** (order 40, after the
 three pinned to Home), with the three lists as the frame's section chips. Forms
 keep their Add button pinned to the bottom; phone fields open the number pad.
 
+The user manual's chapter is `CRM_MANUAL`, from `@kwtech/module-crm/manual`
+(`src/manual/`, one file per section, #311).
+
 ## In a NestJS app
 
 ```ts

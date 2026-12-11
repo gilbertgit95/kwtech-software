@@ -45,6 +45,9 @@ API authorises again):
 
 Every day and time on screen is the **workspace's** (`useWorkspaceTimeZone()`).
 
+The user manual's chapter is `BOOKING_MANUAL`, from `@kwtech/module-booking/manual`
+(`src/manual/`, one file per section, #311).
+
 ## In a NestJS app
 
 ```ts

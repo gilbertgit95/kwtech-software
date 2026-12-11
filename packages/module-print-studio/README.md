@@ -50,6 +50,10 @@ frame); a PDF only as whole pages (`isPhotoFile`, `STUDIO_PHOTO_ACCEPT`). All th
 dependencies, and none needs a file served by the app (`pdfjs-dist` runs on
 the main thread, with no worker URL).
 
+The user manual's chapter is `STUDIO_MANUAL`, from `@kwtech/module-print-studio/manual`
+(`src/manual/`, one file per section, #311). The Printers section is not here:
+`module-print` contributes it, and the app appends it to this chapter.
+
 ## In a NestJS app
 
 ```ts
