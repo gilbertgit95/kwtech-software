@@ -7,6 +7,7 @@ import {
   type ManualChapter,
   manualCoverageMessage,
   manualHref,
+  manualPrintHref,
   md,
 } from '../src/index.js';
 
@@ -60,6 +61,10 @@ describe('defineManualChapter', () => {
 
   it('refuses ids that cannot be URL segments, and names them', () => {
     expect(() => defineManualChapter(chapter({ id: 'Pay Roll' }))).toThrow(/"Pay Roll" is not kebab-case/);
+  });
+
+  it('refuses a chapter id the manual uses for its own pages', () => {
+    expect(() => defineManualChapter(chapter({ id: 'print' }))).toThrow(/is the address of a manual page/);
   });
 
   it('refuses two tutorials with one anchor in a section', () => {
@@ -134,5 +139,10 @@ describe('manualHref', () => {
     expect(manualHref('payroll')).toBe('/manual/payroll');
     expect(manualHref('payroll', 'employees')).toBe('/manual/payroll/employees');
     expect(manualHref('payroll', 'employees', 'add-an-employee')).toBe('/manual/payroll/employees#add-an-employee');
+  });
+
+  it('builds the printable addresses, whole and one chapter', () => {
+    expect(manualPrintHref()).toBe('/manual/print');
+    expect(manualPrintHref('payroll')).toBe('/manual/print/payroll');
   });
 });

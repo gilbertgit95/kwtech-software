@@ -645,6 +645,13 @@ Decisions 1, 2, 3 and 5 gate the next step.
 
 ## 13. Decision log
 
+- **2026-12-11** — **The manual's PDF is laid out by Paged.js in the reader's browser, A4, saved through the print dialog (#308).** Cause: the manual must download as a PDF that reads well on paper, with a contents page that gives page numbers, which a print stylesheet alone cannot do.
+  - **`/manual/print` and `/manual/print/<chapter>`** (public) render the book for paper on the server; `ManualPaged` lays it out with Paged.js (`@page { size: A4 }`, the chapter's name at the head of each page, the page number at the foot, `target-counter` in the contents), then opens the print dialog. "Download PDF" on the contents and on each chapter opens it in a new tab. `?print=0` lays out without the dialog, for checks.
+  - **Dark ink on white whatever the theme**: the print stylesheet overrides the theme tokens on the sheets only.
+  - **The prebuilt `dist/paged.esm.js`, through a Turbopack alias** (`next.config.ts`): the package's `src` entry breaks in Turbopack's CommonJS interop ("contains.call is not a function"). `core-js@2` and `es5-ext`, under it, have their install scripts denied.
+  - **A blank last page was fixed, not hidden**: the sheets came to a fraction of a pixel over 297 mm each, which printed an empty final sheet; checked by counting the pages of a saved PDF.
+  - **Not done: a PDF made on the server or in CI**, which needs a headless browser in every install. Revisit only if the browser's output is not good enough.
+
 - **2026-12-11** — **A public user manual, written by each module beside its code and checked against the feature registries (#302, #307).** Cause: shop staff had nowhere to look for how a sub-app works, and a manual kept apart from the code falls behind it.
   - **Typed chapters, Markdown text** (`packages/module-kit/src/manual.ts`): part → chapter → section (a tab, named as on screen) → tutorial (one task). A module exports its chapter from a `./manual` subpath; `apps/web-app/src/manual.ts` lists the chapters in book order.
   - **Kept in step by the build.** A tutorial names the keys it explains as the module's constants, so a renamed or removed key stops compiling; `checkManualCoverage` compares the book with every composed feature registry, and `next build` fails on a key no tutorial explains (or a named key no module declares). Modules whose chapter is still to come are listed in `PENDING` with the issue (#311).

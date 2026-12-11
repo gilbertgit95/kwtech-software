@@ -41,3 +41,20 @@ test('the sign-in page links to the manual, in a new tab', async ({ page }) => {
   await expect(link).toHaveAttribute('href', '/manual');
   await expect(link).toHaveAttribute('target', '_blank');
 });
+
+test('the PDF page lays the manual out on A4 sheets, contents numbered', async ({ page }) => {
+  // ?print=0: laid out, without the print dialog a test cannot close.
+  await page.goto('/manual/print?print=0');
+  await expect(page.getByRole('status')).toContainText(/\d+ pages, A4/, { timeout: 60_000 });
+  const sheet = await page.locator('.pagedjs_page').first().boundingBox();
+  // 210 × 297 mm, whatever the pixel size.
+  expect((sheet?.height ?? 0) / (sheet?.width ?? 1)).toBeCloseTo(297 / 210, 2);
+  await expect(page.getByRole('button', { name: 'Save as PDF' })).toBeEnabled();
+});
+
+test('the contents and each chapter offer the PDF, in a new tab', async ({ page }) => {
+  await page.goto('/manual/getting-started');
+  const link = page.getByRole('link', { name: 'Download this chapter as PDF' });
+  await expect(link).toHaveAttribute('href', '/manual/print/getting-started');
+  await expect(link).toHaveAttribute('target', '_blank');
+});

@@ -92,6 +92,12 @@ allowBuilds:
   # Node (its `fabric/node` entry). The print studio only uses fabric's filters
   # in the browser, so the native build would compile Cairo for nothing.
   canvas: false
+  # Denied, both arriving under pagedjs (the manual's PDF, #308). core-js@2's
+  # install script only prints a funding banner; es5-ext's is the one that
+  # carried protest messages in 2022. Neither builds anything Paged.js needs:
+  # both are plain JavaScript.
+  core-js: false
+  es5-ext: false
 
 # Security fixes for INDIRECT dependencies (#169). Dependabot opens alerts for
 # these but cannot fix them: the packages that pull them in (Nest 11, Apollo,

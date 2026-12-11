@@ -2,6 +2,7 @@ import { manualHref } from '@kwtech/module-kit';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { ManualFrame } from '@/components/manual/manual-frame';
+import { ManualPdfLink } from '@/components/manual/manual-pdf-link';
 import { appBrand } from '@/config/env';
 import { MANUAL } from '@/manual';
 
@@ -29,6 +30,7 @@ export default async function ManualChapterPage({ params }: { params: Params }) 
           </a>
           <h1 className="text-3xl font-semibold tracking-tight">{chapter.title}</h1>
           <p className="text-muted-foreground">{chapter.summary}</p>
+          <ManualPdfLink chapter={chapter.id} label="Download this chapter as PDF" />
         </div>
         <ol className="space-y-3">
           {chapter.sections.map((section) => (
