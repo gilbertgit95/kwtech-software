@@ -3,7 +3,17 @@
 import type { Viewer } from '@kwtech/module-auth';
 import { DisplayMobilePanel, PasswordMobilePanel, ProfileMobilePanel } from '@kwtech/module-auth/mobile';
 import { FeatureAccessProvider } from '@kwtech/module-kit/react';
-import { ALargeSmall, ChevronDown, ChevronLeft, KeyRound, LogOut, Monitor, Smartphone, User } from 'lucide-react';
+import {
+  ALargeSmall,
+  BookOpen,
+  ChevronDown,
+  ChevronLeft,
+  KeyRound,
+  LogOut,
+  Monitor,
+  Smartphone,
+  User,
+} from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { isRunningInstalled } from '@/components/install/install-platform';
@@ -228,6 +238,10 @@ function AccountSheet({
           <SheetRow icon={<Monitor className="size-5" />} label="Use full site" onClick={openFullSite} />
         ) : null}
         {installed ? null : <SheetRow icon={<Smartphone className="size-5" />} label="Install app" href="/install" />}
+      </SheetGroup>
+      {/* The user manual (#307), as on the desktop menu: a new tab, so the open app stays where it was. */}
+      <SheetGroup label="Help">
+        <SheetRow icon={<BookOpen className="size-5" />} label="User manual" href="/manual" newTab />
       </SheetGroup>
       <div className="mt-1 border-t border-border pt-1">
         <SheetRow

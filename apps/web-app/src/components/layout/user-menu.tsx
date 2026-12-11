@@ -10,7 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@kwtech/web-ui/react';
-import { ChevronDown, LogOut, MonitorSmartphone, Smartphone } from 'lucide-react';
+import { BookOpen, ChevronDown, LogOut, MonitorSmartphone, Smartphone } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { isRunningInstalled } from '@/components/install/install-platform';
 import { Avatar, initialsOf } from '@/components/layout/avatar';
@@ -168,6 +168,18 @@ export function UserMenu({ name, email, accountNav = [], roles = [], offerMobile
               <DropdownMenuSeparator className="my-1" />
             </>
           ) : null}
+
+          {/*
+           * The user manual (#307), above Sign out. A new tab, so the page
+           * the reader was working on stays where it was (#302).
+           */}
+          <DropdownMenuItem asChild className="gap-2.5 rounded-lg px-2 py-2">
+            <a href="/manual" target="_blank" rel="noopener">
+              <BookOpen aria-hidden className="opacity-80" />
+              User manual
+            </a>
+          </DropdownMenuItem>
+          <DropdownMenuSeparator className="my-1" />
 
           {installed ? null : (
             <>

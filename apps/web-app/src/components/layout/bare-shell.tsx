@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 
 import { BrandLogo } from '@/components/brand/brand-logo';
 import { ThemeToggle } from '@/components/layout/theme-toggle';
+import { ManualLinkButton } from '@/components/manual/manual-link-button';
 import { ConnectivityMonitor } from '@/components/status/connectivity-monitor';
 import { StatusBarHost } from '@/components/status/status-bar-host';
 import { appBrand } from '@/config/env';
@@ -50,8 +51,10 @@ export function BareShell({ children }: { children: ReactNode }) {
        * the card means Tab reaches the e-mail field before it reaches a colour
        * preference.
        */}
-      <div className="absolute right-4 top-4 sm:right-6 sm:top-6">
+      <div className="absolute right-4 top-4 flex items-center gap-1 sm:right-6 sm:top-6">
         <ThemeToggle className="focus-visible:ring-offset-background" />
+        {/* The user manual (#307), just right of the theme control: readable before an account exists. */}
+        <ManualLinkButton className="focus-visible:ring-offset-background" />
       </div>
 
       {/*
