@@ -211,6 +211,7 @@ import { InvitationsResolver } from './invitations/invitations.resolver.js';
 import { JobsActorDirectoryAdapter } from './jobs/actor-directory.js';
 import { JobsEntitledWorkspacesAdapter } from './jobs/entitled-workspaces.js';
 import { JobsOrganizationsAdapter } from './jobs/organizations.js';
+import { ManualController } from './manual/manual.controller.js';
 import { NoteManageAllAccess } from './note/access-check.js';
 import { NoteAuthorDirectoryAdapter } from './note/author-directory.js';
 import { NOTIFICATION_SOURCES } from './notifications/sources.js';
@@ -1614,7 +1615,8 @@ const ROUTE_PREFIXES = serverRoutePrefixes(SERVER_MODULES) as Parameters<typeof 
     ...(serverModuleImports(SERVER_MODULES) as ModuleMetadata['imports'] & unknown[]),
     ...(ROUTE_PREFIXES.length > 0 ? [RouterModule.register(ROUTE_PREFIXES)] : []),
   ],
-  controllers: [HealthController],
+  // The user manual's access notes (#309): public, built-in roles and plans only.
+  controllers: [HealthController, ManualController],
   providers: [
     // Order matters: guards run in registration order, so a caller is
     // identified, then rate-limited, then authorised. Authorising an

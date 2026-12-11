@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { ManualPaged } from '@/components/manual/manual-paged';
 import { ManualPrintBook } from '@/components/manual/manual-print-book';
 import { appBrand } from '@/config/env';
+import { getManualAccess } from '@/lib/manual-access';
 import { MANUAL } from '@/manual';
 
 /**
@@ -21,10 +22,10 @@ export default async function ManualPrintPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { print } = await searchParams;
+  const [{ print }, access] = await Promise.all([searchParams, getManualAccess()]);
   return (
     <ManualPaged autoPrint={print !== '0'}>
-      <ManualPrintBook book={MANUAL} appName={appBrand().name} />
+      <ManualPrintBook book={MANUAL} appName={appBrand().name} access={access} />
     </ManualPaged>
   );
 }

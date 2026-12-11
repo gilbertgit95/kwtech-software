@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { ManualPaged } from '@/components/manual/manual-paged';
 import { ManualPrintBook } from '@/components/manual/manual-print-book';
 import { appBrand } from '@/config/env';
+import { getManualAccess } from '@/lib/manual-access';
 import { MANUAL } from '@/manual';
 
 /** One chapter of the manual on A4, for "Save as PDF" (#308). Public, like the manual. */
@@ -27,10 +28,10 @@ export default async function ManualChapterPrintPage({
   const { chapter: id } = await params;
   const chapter = MANUAL.chapters.find((entry) => entry.id === id);
   if (!chapter) notFound();
-  const { print } = await searchParams;
+  const [{ print }, access] = await Promise.all([searchParams, getManualAccess()]);
   return (
     <ManualPaged autoPrint={print !== '0'}>
-      <ManualPrintBook book={MANUAL} appName={appBrand().name} only={chapter} />
+      <ManualPrintBook book={MANUAL} appName={appBrand().name} only={chapter} access={access} />
     </ManualPaged>
   );
 }

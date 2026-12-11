@@ -645,6 +645,12 @@ Decisions 1, 2, 3 and 5 gate the next step.
 
 ## 13. Decision log
 
+- **2026-12-11** — **The manual's "who can use it" notes are generated from the code's built-in roles and public plans, served by a public endpoint (#309).** Cause: every tutorial must say who may use it and what to ask for, and a hand-written note goes stale the day a role or plan changes.
+  - **`GET /api/v1/manual/access`** (`apps/web-server/src/manual/`), `@Public` with its reason: per feature key, the built-in roles that hold it (`APP_ROLES`), the PUBLIC plans that include it (`PLANS`), whether every account holds it (`NORMAL_USER_KEY`), and each limit per plan or role. Built once from the code, cached an hour.
+  - **From the code, not the synced rows**, unlike the issue first said: they are the same lists (the seeders write these), and reading code means no database for a public page and no chance of showing one organization's custom roles to the world. The note says "by default" and what to ask for, which covers a shop that changed its roles.
+  - **The words live in module-kit** (`manualAccessNote`, `manualChapterLimits`, tested): a workspace key names the shop's roles, never the platform's staff; an app-level key names the app's roles and sends the reader to whoever runs the app; an unknown answer says it could not load and never guesses. Shown under each tutorial and in the PDF, with a "How many" table per chapter.
+  - **The manual still renders without the API** (3 s timeout): the notes then say they could not be loaded.
+
 - **2026-12-11** — **The manual's PDF is laid out by Paged.js in the reader's browser, A4, saved through the print dialog (#308).** Cause: the manual must download as a PDF that reads well on paper, with a contents page that gives page numbers, which a print stylesheet alone cannot do.
   - **`/manual/print` and `/manual/print/<chapter>`** (public) render the book for paper on the server; `ManualPaged` lays it out with Paged.js (`@page { size: A4 }`, the chapter's name at the head of each page, the page number at the foot, `target-counter` in the contents), then opens the print dialog. "Download PDF" on the contents and on each chapter opens it in a new tab. `?print=0` lays out without the dialog, for checks.
   - **Dark ink on white whatever the theme**: the print stylesheet overrides the theme tokens on the sheets only.
