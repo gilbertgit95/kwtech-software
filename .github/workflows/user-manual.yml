@@ -31,10 +31,12 @@ jobs:
         with:
           # The diff against the base branch needs its history.
           fetch-depth: 0
+      # No install: the check is plain Node and git. setup-node v5 would
+      # otherwise read `packageManager` and fail looking for pnpm to cache.
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-      # No install: the check is plain Node and git.
+          package-manager-cache: false
       - name: The check's own tests
         run: node --test scripts/test/check-manual.test.mjs
       - name: Screens changed with their manual
