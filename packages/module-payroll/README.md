@@ -24,10 +24,10 @@ ONE page of its own, **My payslips** (#289), at
 `/organizations/:organizationId/my-payslips` (`MY_PAYSLIPS_ROUTE`,
 `myPayslipsHref`), in the drawer's Organization group behind
 `payroll:view_own`.
-Sections: **Runs**, **Employees**, **Summary**, and **Settings** for
+Sections: **Pay runs**, **Employees**, **Summary**, and **Settings** for
 `payroll:finalize`.
 
-- **Runs** lists every run with a status chip (Draft, Reopened, Finalized,
+- **Pay runs** lists every pay run with a status chip (Draft, Reopened, Finalized,
   Paid, Voided). **New run** picks a frequency and a period (‹ › steps through
   them, suggesting the one after the latest run) and shows who will be on it.
 - **A run** is a guided flow: **Days & hours** (a grid, one row a person, the
