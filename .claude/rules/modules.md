@@ -170,6 +170,23 @@ A module never starts a timer. It DECLARES a process and `module-jobs` runs it
 - **README:** a "Processes" section, before "What it declares": what each does,
   its default schedule, its limits, and what a person sees when it is paused.
 
+## The user manual (`src/manual/` → `./manual`, #302)
+
+- **A sub-app's chapter lives in its module**, one file per section
+  (`src/manual/01-<section>.ts`), exported as `X_MANUAL =
+  defineManualChapter({...})` from `src/manual/index.ts`. A core module
+  exports sections the app places in a shared chapter instead. Pure: it imports
+  only `@kwtech/module-kit` and the module's own pure files.
+- **Tutorials name their features by the constants** (`X_FEATURE.write`), never
+  strings, so a renamed or removed key fails the compile. A key no tutorial
+  explains is in `undocumented` with a real reason, or `next build` fails.
+- **Words on screen are quoted exactly**, in bold. Change a label, change the
+  manual in the same PR, and refresh its pictures. CI's "User manual" check
+  asks for `src/manual/` whenever `src/react/` changes (opt out with
+  `Manual: none — <reason>` in the PR description).
+- **Never write who may use it**: the note is generated from the roles and
+  plans. Full guide: `packages/module-kit/README.md`, "The user manual".
+
 ## README (update with every contract change)
 
 Sections in this order: "In a Next.js app" → "In a NestJS app" (options, ports,

@@ -54,6 +54,7 @@
     "prepare": "lefthook install",
     "changeset": "changeset",
     "changeset:check": "changeset status --since=origin/main",
+    "check:manual": "node scripts/check-manual.mjs",
     "changeset:version": "node scripts/release-version.mjs notes && changeset version && node scripts/release-version.mjs sync"
   },
   "devDependencies": {

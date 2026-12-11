@@ -17,9 +17,17 @@ ask for them. They are written to be read by people too.
 
 [`CLAUDE.md`](../CLAUDE.md) keeps the commands and the add-a-feature checklist.
 
-Most of these rules are checked by review. The package boundaries are the
-exception: [`DEPENDENCIES.md`](DEPENDENCIES.md) maps them, and
-`pnpm check:boundaries` (the last step of `pnpm lint`) fails on a violation.
+Most of these rules are checked by review. Three are checked by machine:
+
+- **Package boundaries**: [`DEPENDENCIES.md`](DEPENDENCIES.md) maps them, and
+  `pnpm check:boundaries` (the last step of `pnpm lint`) fails on a violation.
+- **The user manual covers every feature**: `next build` fails on a feature key
+  no tutorial names and on a screenshot missing or left over (#307, #310).
+- **A changed screen changes its manual**: the "User manual" workflow
+  (`pnpm check:manual`, #312) fails a PR that changes a module's `src/react/`
+  without its `src/manual/`, unless the description says
+  `Manual: none — <reason>`. The [PR template](../.github/pull_request_template.md)
+  carries the checkbox.
 
 ## Where the rules came from
 
