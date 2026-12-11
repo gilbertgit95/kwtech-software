@@ -491,6 +491,13 @@ export const PAYROLL_MANUAL = defineManualChapter({
   many" table of its module's limits. It comes from `GET /api/v1/manual/access`,
   built from the seed's roles and plans, so naming the right keys is all a
   chapter has to do.
+- **A changed screen changes its manual in the same PR** (#312). The "User
+  manual" check (`.github/workflows/user-manual.yml`, `pnpm check:manual`)
+  fails a PR that changes `packages/module-x/src/react/**` without
+  `packages/module-x/src/manual/**` (or its pictures); a module with no chapter
+  of its own is answered by `apps/web-app/src/manual/**`. When nothing a person
+  reads or sees changed, write `Manual: none — <reason>` on a line of the PR
+  description; the reason is required.
 - Ids are kebab-case and unique at each level; `defineManualChapter` and
   `composeManual` throw otherwise, as `composeRoutes` throws on a duplicate
   path. A tutorial's address is `manualHref(chapter, section, tutorial)`.

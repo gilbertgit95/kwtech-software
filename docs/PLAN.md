@@ -645,6 +645,13 @@ Decisions 1, 2, 3 and 5 gate the next step.
 
 ## 13. Decision log
 
+- **2026-12-11** — **A PR that changes a module's screens must change its user manual, or say why not (#312).** Cause: the coverage check catches a feature added or removed, but not a screen that changed under unchanged words, and a manual that describes old screens is worse than none.
+  - **The check** (`scripts/check-manual.mjs`, workflow "User manual"): a change under `packages/module-x/src/react/` needs one under that module's `src/manual/` or its pictures. Only the module that changed is asked for. A module without its own chapter is answered by the app's (`apps/web-app/src/manual/`).
+  - **The way out**, like `changeset --empty`: `Manual: none — <reason>` in the PR description, reason required, so opting out is a sentence somebody wrote, not a habit.
+  - **Its own workflow, not a job in ci.yml**: it re-runs when the description is edited (how the opt-out is added), and that event in ci.yml would cancel a build halfway, as the PR title check found (#156).
+  - **The PR template** (`.github/pull_request_template.md`, the repo's first) carries the changeset, manual and pictures checkboxes.
+  - **Not done: checking which SECTION a change belongs to.** A file-to-section map would go stale faster than the manual; the module is the unit a reviewer can judge.
+
 - **2026-12-11** — **The manual's screenshots are declared beside each tutorial and taken by a Playwright script in a demo shop; `next build` refuses a missing or left-over one (#310).** Cause: hand-made screenshots go stale, and re-taking all of them for one change would put every picture in every diff.
   - **Declared as data** (`ManualScreenshot` in module-kit: path, steps by role and name, viewport, signed in or out), placed in the text with `shot:<id>`. The app lists them at `/api/manual/screenshots`, which the script reads, so Playwright never imports the chapters (and every module's React code with them).
   - **`pnpm manual:screenshots [chapter[/section[/tutorial]]]`**, in "Demo Shop" made by `e2e:manual setup` (local profile only; an owner without two-step sign-in; the plan with every feature). Fixed window, theme, palette, clock, language, no animations: two runs gave byte-identical files.

@@ -1,0 +1,46 @@
+# The user manual check (#312): a PR that changes a module's screens changes
+# its user manual too, or says why not with `Manual: none — <reason>` in its
+# description. Apart from CI because it re-runs when the description is
+# EDITED (that is how the opt-out is added), and in ci.yml that event would
+# cancel a build halfway through, as the PR title check explains.
+#
+# The manual's coverage check in `next build` (#307) catches a feature added
+# or removed without its tutorial; this catches a screen that changed under
+# unchanged words. Not on the version PR, which changes no screen.
+name: User manual
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+concurrency:
+  group: user-manual-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  manual:
+    name: User manual
+    if: ${{ !startsWith(github.head_ref, 'changeset-release/') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # The diff against the base branch needs its history.
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      # No install: the check is plain Node and git.
+      - name: The check's own tests
+        run: node --test scripts/test/check-manual.test.mjs
+      - name: Screens changed with their manual
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          # Through env and a quoted variable, never pasted into the script:
+          # a description is anyone's text, and inlined it could run as shell.
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: node scripts/check-manual.mjs "$BASE_REF" "$PR_BODY"

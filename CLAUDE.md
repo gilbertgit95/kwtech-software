@@ -252,6 +252,14 @@ only when it is a feature of its own (PLAN §9 rule 8).
       the migration.
 - [ ] `pnpm --filter @kwtech/web-server db:sync` so new feature keys exist
       before anything grants them.
+- [ ] **The user manual** (#302): a screen you changed gets its steps and
+      labels updated in the module's `src/manual/`, and its pictures
+      refreshed (`pnpm manual:screenshots <chapter>/<section>`). A new feature
+      key is named by a tutorial, or `next build` fails. The "User manual"
+      check refuses a PR that changes `src/react/` without `src/manual/`;
+      `Manual: none — <reason>` in the PR description when nothing a person
+      sees changed. How a chapter is written: `packages/module-kit/README.md`,
+      "The user manual".
 - [ ] Update that module's README. For a real decision, add a dated entry to
       PLAN §13 (the decision log): what was decided, why, and what was not done.
 
