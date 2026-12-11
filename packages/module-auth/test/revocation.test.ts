@@ -44,10 +44,13 @@ describe('InMemoryRevocationStore — by user', () => {
   it('refuses every session with ONE entry', () => {
     // One entry however many sessions existed — which is why this scales, and
     // why it also covers sessions the revoking query never named.
+    // ONE clock read: token() reading it again could land a second later
+    // and mint a token AFTER the revocation, which is rightly let through.
     const store = new InMemoryRevocationStore();
-    store.revokeUserBefore('u1', NOW(), 300);
+    const at = NOW();
+    store.revokeUserBefore('u1', at, 300);
     for (const sessionId of ['sess-a', 'sess-b', 'sess-c']) {
-      expect(store.isRevoked(token({ sessionId }))).toBe(true);
+      expect(store.isRevoked(token({ sessionId, issuedAt: at }))).toBe(true);
     }
   });
 
@@ -79,8 +82,9 @@ describe('InMemoryRevocationStore — by user', () => {
 
   it('does not touch another user', () => {
     const store = new InMemoryRevocationStore();
-    store.revokeUserBefore('u1', NOW(), 300);
-    expect(store.isRevoked(token({ userId: 'u2' }))).toBe(false);
+    const at = NOW();
+    store.revokeUserBefore('u1', at, 300);
+    expect(store.isRevoked(token({ userId: 'u2', issuedAt: at }))).toBe(false);
   });
 
   it('keeps the LATER cut-off when revoked twice', () => {
