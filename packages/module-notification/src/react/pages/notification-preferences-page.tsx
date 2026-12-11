@@ -88,7 +88,7 @@ export function NotificationPreferencesPage() {
         <Toggle
           id={`${ids}-toasts`}
           label="Show a pop-up when a notification arrives"
-          hint="Alerts stay until you close them. Everything else disappears after a few seconds."
+          hint="Pop-ups close by themselves after a few seconds; point at one to keep it open. Every notification stays in your inbox."
           checked={settings.toasts}
           onChange={(toasts) => save({ toasts })}
         />
