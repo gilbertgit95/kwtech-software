@@ -241,7 +241,7 @@ export function WorkspaceMembers({
 
           <MemberAccessLink organizationId={organizationId} workspaceId={workspace.id} userId={member.userId} />
 
-          <FeatureGate allOf={[FEATURE.workspaceMembersAdd]}>
+          <FeatureGate allOf={[FEATURE.workspaceMembersRemove]}>
             <button
               type="button"
               disabled={busy}
