@@ -1,4 +1,4 @@
-import { manualHref } from '@kwtech/module-kit';
+import { manualHref, manualTutorialBody } from '@kwtech/module-kit';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { AccessNote } from '@/components/manual/access-note';
@@ -80,7 +80,7 @@ export default async function ManualSectionPage({ params }: { params: Params }) 
               </a>
             </h2>
             <AccessNote features={tutorial.features} access={access} />
-            <ManualMarkdown body={tutorial.body} />
+            <ManualMarkdown body={manualTutorialBody(chapter.id, section.id, tutorial)} />
           </section>
         ))}
         <nav

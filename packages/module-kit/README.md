@@ -477,6 +477,14 @@ export const PAYROLL_MANUAL = defineManualChapter({
   then reaches only the manual's pages, never the server bundle or another
   page. Add `"./manual"` to the package's `exports`, list the chapter in
   `apps/web-app/src/manual.ts`, and take the module off `PENDING` there.
+- **Screenshots are declared, never pasted** (#310). Give a tutorial
+  `screenshots: [{ id, alt, path, steps?, as?, viewport?, clip? }]` and place
+  one in the text with `![What it shows](shot:<id>)` (one not placed comes
+  after the text). `pnpm manual:screenshots <chapter>/<section>` takes them in
+  the demo shop and saves them under `apps/web-app/public/manual-images/`;
+  `next build` fails while one is missing or left over. Steps find things the
+  way a person does: `{ click: { role: 'button', name: 'Add employee' } }`.
+  See `apps/web-app/e2e/README.md`, "The user manual's screenshots".
 - **Don't write "who can use it" by hand.** Under each tutorial the manual
   shows the built-in roles that hold its keys, the plans that include them and
   what to ask for (`manualAccessNote`, #309), and each chapter gets a "How

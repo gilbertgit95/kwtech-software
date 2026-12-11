@@ -1,4 +1,4 @@
-import type { ManualAccess, ManualBook, ManualChapter } from '@kwtech/module-kit';
+import { type ManualAccess, type ManualBook, type ManualChapter, manualTutorialBody } from '@kwtech/module-kit';
 import { AccessNote } from '@/components/manual/access-note';
 import { LimitsTable } from '@/components/manual/limits-table';
 import { ManualMarkdown } from '@/components/manual/manual-markdown';
@@ -85,7 +85,7 @@ export function ManualPrintBook({
                 <div key={tutorial.id} className="mp-tutorial mt-6">
                   <h3 className="text-lg font-semibold">{tutorial.title}</h3>
                   <AccessNote features={tutorial.features} access={access} />
-                  <ManualMarkdown body={tutorial.body} />
+                  <ManualMarkdown body={manualTutorialBody(chapter.id, section.id, tutorial)} />
                 </div>
               ))}
             </section>

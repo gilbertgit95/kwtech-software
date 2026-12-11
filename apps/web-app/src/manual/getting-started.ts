@@ -30,6 +30,7 @@ export const GETTING_STARTED_CHAPTER = defineManualChapter({
           id: 'sign-in',
           title: 'Sign in',
           features: [],
+          screenshots: [{ id: 'page', alt: 'The sign-in page.', path: '/auth/signin', as: 'signed-out' }],
           body: md`
             You need an account first. Accounts are made by an invitation from somebody in your
             organization, or by the person who looks after the app.
@@ -109,6 +110,14 @@ export const GETTING_STARTED_CHAPTER = defineManualChapter({
           id: 'open-your-account',
           title: 'Open your account pages',
           features: [],
+          screenshots: [
+            {
+              id: 'menu',
+              alt: 'The account menu, open, with Profile, Security, Install app, User manual and Sign out.',
+              path: '/organizations/:organizationId/workspaces/:workspaceId/apps',
+              steps: [{ click: { role: 'button', name: 'Account menu' } }],
+            },
+          ],
           body: md`
             Choose your name or picture in the top-right corner of the app. The menu that opens has your
             account pages, **Install app**, **User manual** and **Sign out**.
@@ -141,6 +150,7 @@ export const GETTING_STARTED_CHAPTER = defineManualChapter({
           id: 'turn-on-two-step-verification',
           title: 'Turn on two-step verification',
           features: [AUTH_FEATURE.accountTwoFactorEnrol],
+          screenshots: [{ id: 'security', alt: 'The Security page.', path: '/settings/security' }],
           body: md`
             Two-step verification means a stolen password is not enough to get into your account.
 
@@ -206,12 +216,19 @@ export const GETTING_STARTED_CHAPTER = defineManualChapter({
           id: 'the-apps-page',
           title: 'Use the Apps page',
           features: [APP_HUB_FEATURE.read],
+          screenshots: [
+            {
+              id: 'page',
+              alt: 'The Apps page of a workspace.',
+              path: '/organizations/:organizationId/workspaces/:workspaceId/apps',
+            },
+          ],
           body: md`
             Every sub-app you can use in a workspace opens on its **Apps** page: the queue, tasks, notes,
             the point of sale, and the rest. You only see the sub-apps your role and your organization's
             plan include.
 
-            The page has two views, chosen under **View**:
+            The page has two views, switched with **Tabs** and **Grid** at its top right:
 
             - **Tabs**: one app at a time, a tab for each.
             - **Grid**: several apps side by side. Drag an app onto a cell, drag the borders to resize the
@@ -244,6 +261,15 @@ export const GETTING_STARTED_CHAPTER = defineManualChapter({
           id: 'light-and-dark',
           title: 'Light, dark and colour',
           features: [],
+          screenshots: [
+            {
+              id: 'menu',
+              alt: 'The appearance menu, open, with Light, Dark, System and the colours.',
+              path: '/auth/signin',
+              as: 'signed-out',
+              steps: [{ click: { role: 'button', name: 'Change appearance' } }],
+            },
+          ],
           body: md`
             Choose the sun or moon button in the top-right corner, on any page, including the sign-in page.
 

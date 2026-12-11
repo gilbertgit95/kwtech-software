@@ -645,6 +645,13 @@ Decisions 1, 2, 3 and 5 gate the next step.
 
 ## 13. Decision log
 
+- **2026-12-11** — **The manual's screenshots are declared beside each tutorial and taken by a Playwright script in a demo shop; `next build` refuses a missing or left-over one (#310).** Cause: hand-made screenshots go stale, and re-taking all of them for one change would put every picture in every diff.
+  - **Declared as data** (`ManualScreenshot` in module-kit: path, steps by role and name, viewport, signed in or out), placed in the text with `shot:<id>`. The app lists them at `/api/manual/screenshots`, which the script reads, so Playwright never imports the chapters (and every module's React code with them).
+  - **`pnpm manual:screenshots [chapter[/section[/tutorial]]]`**, in "Demo Shop" made by `e2e:manual setup` (local profile only; an owner without two-step sign-in; the plan with every feature). Fixed window, theme, palette, clock, language, no animations: two runs gave byte-identical files.
+  - **Stored in `apps/web-app/public/manual-images/`**, not beside each module's chapter as #310 first said: `public/` ships as it is in every build and the Docker image, where files inside a package would need tracing rules and a route to serve them. Named by chapter, section and tutorial, so the module that owns a chapter is plain from the path.
+  - **Checked at `next build`** (`checkManualScreenshots`): a missing or orphaned file fails the build with its name. `MANUAL_SCREENSHOTS_PENDING=1` skips the check for the one local build the pictures are taken from; never in CI.
+  - **Not done: comparing pictures by pixel** to ignore encoding noise. Not needed: the output is byte-stable.
+
 - **2026-12-11** — **The manual's "who can use it" notes are generated from the code's built-in roles and public plans, served by a public endpoint (#309).** Cause: every tutorial must say who may use it and what to ask for, and a hand-written note goes stale the day a role or plan changes.
   - **`GET /api/v1/manual/access`** (`apps/web-server/src/manual/`), `@Public` with its reason: per feature key, the built-in roles that hold it (`APP_ROLES`), the PUBLIC plans that include it (`PLANS`), whether every account holds it (`NORMAL_USER_KEY`), and each limit per plan or role. Built once from the code, cached an hour.
   - **From the code, not the synced rows**, unlike the issue first said: they are the same lists (the seeders write these), and reading code means no database for a public page and no chance of showing one organization's custom roles to the world. The note says "by default" and what to ask for, which covers a shop that changed its roles.

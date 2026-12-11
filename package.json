@@ -33,6 +33,7 @@
     "typecheck": "turbo run typecheck",
     "lint": "turbo run lint && node scripts/check-boundaries.mjs",
     "check:boundaries": "node scripts/check-boundaries.mjs",
+    "manual:screenshots": "node scripts/manual-screenshots.mjs",
     "test": "turbo run test",
     "clean": "turbo run clean",
     "check": "biome check .",
