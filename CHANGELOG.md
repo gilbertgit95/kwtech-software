@@ -2,6 +2,16 @@
 
 kwtech, one version for the API, the web app, the print agent and every module (#204).
 
+## 0.13.0 (2026-12-11)
+
+### New
+
+- Each step-by-step guide in the user manual now says who can use it: which roles have it by default, which plans include it, and who to ask when it is missing. Each chapter also shows how many of a thing each plan allows. These notes come from the app itself, so they stay correct when roles or plans change.
+- The user manual now covers the whole app: Administration, Chat and notifications, and a chapter for every sub-app (Queue, Point of sale, Stock, Books, CRM, Booking, Tasks, Notes, Files, Payroll and Print Studio with its printers), each with screenshots.
+- There is now a user manual at /manual, readable without signing in: a book-style table of contents, search, and a first chapter, Getting started. Open it from your account menu (on computers and phones) or with the book button beside the theme switcher on the sign-in pages; it opens in a new tab. The chapters for each app follow.
+- The user manual can be saved as a PDF on A4 paper, whole or one chapter at a time: choose Download PDF, and in the print window pick "Save as PDF". It has a cover, a contents page with page numbers, and each chapter starts on a new page; it always prints dark text on white, whatever the screen's theme.
+- The user manual now has screenshots of the real screens, starting with Getting started: the sign-in page, the account menu, the Security page, the Apps page and the appearance menu.
+
 ## 0.12.0 (2026-12-07)
 
 ### New
