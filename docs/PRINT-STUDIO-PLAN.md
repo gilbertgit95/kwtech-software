@@ -7,6 +7,9 @@ is in `packages/module-print-studio/README.md` and the decision in PLAN §13.
 
 ## Built, and where it differs from this plan
 
+- **A poster, one photo across many sheets, was added on 2026-12-13 (#329)** as a third side of the Print
+  screen, beside Photos and PDF document. Not in this plan: the operator asked for it after splitting photos
+  in Photoshop by hand. The contract is the module README, "A poster"; the decision PLAN §13, 2026-12-13.
 - **A document's pages are COPIED into the result, and DRAWN only for the
   preview.** The result copies each page as it is (`pdf-lib`), which keeps text
   sharp. The preview draws the real pages with `pdfjs-dist`, added at the

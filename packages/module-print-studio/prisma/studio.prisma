@@ -37,9 +37,11 @@ enum StudioLogAction {
 }
 
 /// `layout`: photos in a layout's cells. `pages`: a document as whole pages.
+/// `poster`: one photo across many sheets, to glue together (#329).
 enum StudioLogKind {
   layout
   pages
+  poster
 }
 
 /// One layout.

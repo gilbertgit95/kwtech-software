@@ -24,6 +24,7 @@ export * from './domain/mat.js';
 export * from './domain/page-layout.js';
 export * from './domain/papers.js';
 export * from './domain/place.js';
+export * from './domain/poster.js';
 export * from './domain/presets.js';
 export * from './domain/sizes.js';
 export * from './domain/slot-fit.js';

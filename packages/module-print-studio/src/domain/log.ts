@@ -28,10 +28,11 @@ export const STUDIO_LOG_ACTIONS = ['downloaded', 'sent_to_print'] as const satis
 /**
  *   layout — photos in a layout's cells.
  *   pages  — a document printed as whole pages.
+ *   poster — one photo across many sheets, to glue together (#329).
  */
-export type StudioLogKind = 'layout' | 'pages';
+export type StudioLogKind = 'layout' | 'pages' | 'poster';
 
-export const STUDIO_LOG_KINDS = ['layout', 'pages'] as const satisfies readonly StudioLogKind[];
+export const STUDIO_LOG_KINDS = ['layout', 'pages', 'poster'] as const satisfies readonly StudioLogKind[];
 
 /** How long a log row is kept. The default; a host may set its own. */
 export const STUDIO_LOG_RETENTION_DAYS = 90;

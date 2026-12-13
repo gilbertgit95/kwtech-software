@@ -2,20 +2,21 @@ import { type ManualSection, md } from '@kwtech/module-kit';
 import { STUDIO_FEATURE } from '../feature-keys.js';
 
 /**
- * The Print studio's Print tab (#311): photos in a layout, a PDF as whole
+ * The Print studio's Print tab (#311): photos in a layout, one photo as a poster (#329), a PDF as whole
  * pages, and a document written here.
  *
  * ⚠ Sending to one of the workspace's printers is module-print's key
  * (`print:send`), explained in ITS section, which the app appends to this
  * chapter. Here the Printers button is only pointed at.
  *
- * Words are quoted as `print-section.tsx`, `photo-studio.tsx`,
+ * Words are quoted as `print-section.tsx`, `photo-studio.tsx`, `poster-studio.tsx`,
  * `output-bar.tsx`, `document-studio.tsx` and `document-editor.tsx` print them.
  */
 export const STUDIO_PRINT_SECTION: ManualSection = {
   id: 'print',
   title: 'Print',
-  summary: 'Photos placed at exact sizes on a sheet, a PDF printed as whole pages, or a document written here.',
+  summary:
+    'Photos placed at exact sizes on a sheet, one photo as a poster across several sheets, a PDF printed as whole pages, or a document written here.',
   tutorials: [
     {
       id: 'print-photos',
@@ -77,6 +78,55 @@ export const STUDIO_PRINT_SECTION: ManualSection = {
         starts over.
 
         To keep a layout for next time, make it on [Layouts](/manual/print-studio/layouts) instead.
+      `,
+    },
+    {
+      id: 'print-a-poster',
+      title: 'Print one photo as a poster',
+      features: [STUDIO_FEATURE.read],
+      screenshots: [
+        {
+          id: 'poster',
+          alt: 'The Poster side: the paper, the division into rows and columns with the overlap, and the photo to choose.',
+          path: '/organizations/:organizationId/workspaces/:workspaceId/apps',
+          steps: [{ click: { role: 'tab', name: 'Print Studio' } }, { click: { role: 'button', name: 'Poster' } }],
+        },
+      ],
+      body: md`
+        One photo printed across several sheets, then trimmed and glued into a picture bigger than any
+        sheet. The photo stays on this computer.
+
+        1. On **Print**, choose **Poster**.
+        2. Under **Paper**, pick the paper every sheet is printed on, which way round, and the margins your
+           printer leaves. Each sheet carries what is inside the margins.
+        3. Under **Division**, set the **Rows** and **Columns**. **Finished poster** says how big it will be
+           once glued, for example "58 × 56.4 cm on 6 sheets of A4".
+        4. Choose **Choose a photo**, or drop one on the panel. It starts whole on the poster.
+        5. The picture in the middle is the finished poster, with the sheets marked on it (A1, A2 …). Drag the
+           photo to move it. On the right, under **Image**, zoom, turn and straighten it, and choose **Fit**
+           (all of the photo shows) or **Fill** (the poster is covered edge to edge). Flip, brightness, styles
+           and trim are under it. **On the finished poster** says how big the photo prints and how sharp.
+        6. Choose **Download PDF**, **Print** or **Printers**, as for photos. The sheets come out in order:
+           A1, A2 … then B1 ….
+
+        ![Making a poster](shot:poster)
+
+        **Putting it together**
+
+        Each sheet repeats a strip of the next one, the **Overlap** (10 mm unless you change it). With
+        **Sheet labels and glue lines** on, each sheet's name and a dashed line are printed on the strips the
+        next sheets cover. Lay the sheets out by their names. Cut the margin off the next sheet, inside its
+        repeated strip, lay it over the dashed line so the picture matches, and glue. Being a millimetre off
+        does not show.
+
+        **Common questions**
+
+        - *It warns that the photo may look soft.* The photo has few pixels for that size. It still prints:
+          a poster is usually seen from further away. For a sharper result use a larger photo or fewer sheets.
+        - *One sheet came out wrong.* Press that sheet on the poster, tick **Print only the selected sheets**
+          and print again.
+        - *What will I get from the printer?* **Show sheets apart** shows each sheet as it comes out,
+          margins and all. **Show poster** goes back.
       `,
     },
     {
