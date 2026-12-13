@@ -2,6 +2,12 @@
 
 kwtech, one version for the API, the web app, the print agent and every module (#204).
 
+## 0.14.0 (2026-12-13)
+
+### New
+
+- Print Studio can print one photo as a poster: choose **Poster** on the Print tab, pick the paper and how many rows and columns, and the photo is split across the sheets with an overlap to glue, each sheet labelled (A1, A2 …) so they go together in order.
+
 ## 0.13.1 (2026-12-11)
 
 ### Fixed
