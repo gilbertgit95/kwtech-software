@@ -66,3 +66,15 @@ export function entrySummary(entry: Pick<StudioLogEntryView, 'pages' | 'copies' 
   const copies = entry.copies > 1 ? ` × ${plural(entry.copies, 'copy', 'copies')}` : '';
   return `${plural(entry.pages, 'sheet')}${copies} on ${entry.paperLabel}`;
 }
+
+/**
+ * What a history entry printed, when it has no name of its own: by its kind.
+ * ⚠ `kind` is a string on the wire; one this screen does not know reads as a
+ * layout, the oldest kind, rather than as nothing.
+ */
+export function entryWorkName(entry: Pick<StudioLogEntryView, 'layoutName' | 'kind'>): string {
+  if (entry.layoutName) return entry.layoutName;
+  if (entry.kind === 'pages') return 'A document';
+  if (entry.kind === 'poster') return 'A poster';
+  return 'A layout';
+}

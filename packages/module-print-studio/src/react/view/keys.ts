@@ -209,6 +209,116 @@ export function printShortcutBar(context: PrintKeyContext, keymap: StudioKeymap)
   return bar;
 }
 
+// ── the poster (#329) ────────────────────────────────────────────────────────
+
+/**
+ * What the poster screen has right now. ⚠ THE PRINT SCREEN'S KEYS, not a
+ * keymap of their own: zoom, turn, reset and the arrows mean the same on one
+ * photo across many sheets as on a photo in a cell, so a shop's rebinding
+ * reaches both. What has no meaning here (empty, arrange, pages) does nothing
+ * and is not on the bar.
+ */
+export interface PosterKeyContext {
+  /** Whether a photo is on the poster. */
+  photo: boolean;
+  /** Sheets selected (for printing only those). */
+  selected: number;
+  /** Sheets in the poster. */
+  sheets: number;
+  canUndo: boolean;
+  canRedo: boolean;
+}
+
+/** What a poster key does: the photo's framing (a move is a share of the POSTER), the sheets, the output. */
+export type PosterKeyAction =
+  | Extract<PrintKeyAction, { kind: 'zoom' | 'turn' | 'reset' | 'move' | 'output' | 'undo' | 'redo' }>
+  | { kind: 'select'; what: 'all' | 'none' };
+
+function posterAction(action: StudioKeyAction, context: PosterKeyContext): PosterKeyAction | null {
+  const photo = context.photo;
+  switch (action) {
+    case 'zoomIn':
+      return photo ? { kind: 'zoom', by: PHOTO_ZOOM_STEP } : null;
+    case 'zoomOut':
+      return photo ? { kind: 'zoom', by: -PHOTO_ZOOM_STEP } : null;
+    case 'turnPhoto':
+      return photo ? { kind: 'turn', toward: 'right' } : null;
+    case 'turnPhotoLeft':
+      return photo ? { kind: 'turn', toward: 'left' } : null;
+    case 'resetPhoto':
+      return photo ? { kind: 'reset' } : null;
+    case 'selectAll':
+      return context.sheets > 1 ? { kind: 'select', what: 'all' } : null;
+    case 'download':
+      return photo ? { kind: 'output', how: 'download' } : null;
+    case 'print':
+      return photo ? { kind: 'output', how: 'print' } : null;
+    case 'undo':
+      return context.canUndo ? { kind: 'undo' } : null;
+    case 'redo':
+    case 'redoAlt':
+      return context.canRedo ? { kind: 'redo' } : null;
+    // One photo, one page of sheets: nothing to empty, arrange or page through.
+    case 'emptyCells':
+    case 'selectSamePhoto':
+    case 'arrangeSame':
+    case 'arrangeEach':
+    case 'arrangePerPage':
+    case 'nextPage':
+    case 'previousPage':
+    case 'removeCell':
+    case 'copyCell':
+    case 'turnCell':
+    case 'viewZoomIn':
+    case 'viewZoomOut':
+    case 'viewFit':
+    case 'undoLayout':
+    case 'redoLayout':
+    case 'redoLayoutAlt':
+      return null;
+  }
+}
+
+/** What a key does on the poster screen right now, or null when it has nothing to act on. */
+export function posterKeyAction(
+  key: string | null,
+  context: PosterKeyContext,
+  keymap: StudioKeymap,
+): PosterKeyAction | null {
+  if (key === null) return null;
+  if (key === 'Escape') return context.selected > 0 ? { kind: 'select', what: 'none' } : null;
+  const move = arrowMove(key, PHOTO_NUDGE, PHOTO_PUSH);
+  if (move) return context.photo ? move : null;
+  const action = studioActionOf(key, 'print', keymap);
+  return action ? posterAction(action, context) : null;
+}
+
+const POSTER_BAR_ORDER: readonly StudioKeyAction[] = [
+  'zoomIn',
+  'zoomOut',
+  'turnPhotoLeft',
+  'turnPhoto',
+  'resetPhoto',
+  'selectAll',
+  'download',
+  'print',
+  'undo',
+  'redo',
+];
+
+/** The poster's bar: the keys that do something now. "Select every sheet", not "every photo": there is one. */
+export function posterShortcutBar(context: PosterKeyContext, keymap: StudioKeymap): StudioShortcut[] {
+  const bar: StudioShortcut[] = [];
+  for (const action of POSTER_BAR_ORDER) {
+    if (posterAction(action, context) === null) continue;
+    const label = action === 'selectAll' ? 'Select every sheet' : BAR_LABELS[action];
+    bar.push({ keys: studioKeyLabel(keymap[action]), label, press: keymap[action] });
+    if (action === 'resetPhoto') bar.push({ keys: '← ↑ → ↓', label: 'Move photo' });
+  }
+  if (context.selected > 0) bar.push({ keys: 'Esc', label: 'Deselect', press: 'Escape' });
+  return bar;
+}
+
 // ── the layout editor ────────────────────────────────────────────────────────
 
 export type EditorKeyAction =

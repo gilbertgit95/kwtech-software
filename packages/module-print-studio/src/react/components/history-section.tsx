@@ -5,7 +5,7 @@ import { Download, History, Printer } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import type { StudioLogEntryView } from '../studio-client.js';
 import type { StudioAppState } from '../studio-state.js';
-import { actionLabel, clockTime, entrySummary, groupByDay } from '../view/history.js';
+import { actionLabel, clockTime, entrySummary, entryWorkName, groupByDay } from '../view/history.js';
 import { plural } from '../view/summary.js';
 import { buttonClass } from './controls.js';
 import { Alert, Empty, EmptyState } from './layout.js';
@@ -113,7 +113,7 @@ export function HistorySection({ state }: { state: StudioAppState }) {
                   <p className="text-sm">
                     <span className="font-medium">{actionLabel(entry.action)}</span>
                     {' · '}
-                    {entry.layoutName ?? (entry.kind === 'pages' ? 'A document' : 'A layout')}
+                    {entryWorkName(entry)}
                     {' · '}
                     <span className="text-muted-foreground">{entrySummary(entry)}</span>
                   </p>

@@ -82,6 +82,11 @@ describe('the print log', () => {
     expect(prepareLogEntry(entry)).toEqual({ entry: { ...entry, layoutName: 'ID package' } });
   });
 
+  it('keeps a poster, with no layout id and its own name (#329)', () => {
+    const result = prepareLogEntry({ ...entry, kind: 'poster', layoutId: null, layoutName: 'Poster 2 × 3' });
+    expect(result).toMatchObject({ entry: { kind: 'poster', layoutId: null, layoutName: 'Poster 2 × 3' } });
+  });
+
   it('has no layout for a preset or an unsaved one', () => {
     const result = prepareLogEntry({ ...entry, layoutId: null, layoutName: null });
     expect(result).toMatchObject({ entry: { layoutId: null, layoutName: null } });
@@ -89,7 +94,7 @@ describe('the print log', () => {
 
   it.each([
     ['an action it has not heard of', { action: 'printed' }],
-    ['a kind it has not heard of', { kind: 'poster' }],
+    ['a kind it has not heard of', { kind: 'banner' }],
     ['no pages', { pages: 0 }],
     ['a fractional copy count', { copies: 1.5 }],
     ['file names that are not a list', { fileNames: 'juan.jpg' }],

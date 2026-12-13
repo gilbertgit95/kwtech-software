@@ -14,6 +14,7 @@ import {
   sheetSize,
 } from '../../domain/layout.js';
 import { hasMat, matStrokes, photoArea, photoCell, STUDIO_MAT_MIN_DASH, type StudioMat } from '../../domain/mat.js';
+import { clipTarget } from '../../domain/poster.js';
 import {
   clampCrop,
   frameAngle,
@@ -23,7 +24,7 @@ import {
   type StudioSourceRect,
   sourceRect,
 } from '../../domain/slot-fit.js';
-import { isNeutralEffects } from '../../domain/style.js';
+import { isNeutralEffects, mmToPixels, STUDIO_BLUR_MAX_MM } from '../../domain/style.js';
 import { toPixels } from '../../domain/units.js';
 import { frameOf, NO_PHOTO_EDIT, type StudioFrames, type StudioPhotoEdit } from '../view/work.js';
 import type { StudioStyleEngine } from './photo-style.js';
@@ -63,6 +64,16 @@ export interface DrawSheetInput {
    * first, and `drawPhoto` refuses to print a styled photo plain.
    */
   styles?: StudioStyleEngine | null | undefined;
+  /**
+   * Draw the photos only where they fall inside this rectangle of the sheet,
+   * in units (a poster's sheet, #329: its printable area). Absent: each photo
+   * is drawn whole, as a layout always was.
+   *
+   * ⚠ A POSTER'S PHOTO IS ONE CELL THE SIZE OF THE WHOLE POSTER, reaching far
+   * past the sheet. Without this its scratch canvas is the whole poster at
+   * 300 dpi, past what a browser will make (`clipTarget`).
+   */
+  clip?: StudioRect | null | undefined;
 }
 
 /** A background picture and where it goes: the picture decoded like a photo, and its place and strength. */
@@ -252,7 +263,22 @@ function drawPhoto(
     ? freePlacement(photo, frame, edit, rect)
     : coverPlacement(photo, frame, edit, cell, rect);
   if (!placement) return;
-  const { target, centre, size, source } = placement;
+  const { size, source } = placement;
+  /*
+   * Cut to the sheet when asked (a poster, #329), with a pad for the sharpness filter so the seams match; the
+   * photo's centre is then measured from the cut rectangle's corner instead of the whole one's.
+   */
+  const clipPixels = input.clip
+    ? pixelRect(applyCalibration(input.clip, sheetSize(input.spec), input.calibration), input.dpi)
+    : null;
+  const target = clipPixels
+    ? clipTarget(placement.target, clipPixels, Math.ceil(mmToPixels(STUDIO_BLUR_MAX_MM * 2, input.dpi)) + 2)
+    : placement.target;
+  if (!target) return;
+  const centre = {
+    x: placement.centre.x - (target.x - placement.target.x),
+    y: placement.centre.y - (target.y - placement.target.y),
+  };
   const bitmap = input.usePreview ? photo.preview : photo.bitmap;
   // The preview copy is smaller: the same rectangle, in its pixels.
   const shrink = bitmap.width / photo.width;
@@ -298,7 +324,17 @@ function drawPhoto(
     if (styled) input.styles?.apply(pixels, edit.effects, input.dpi);
     draw.putImageData(pixels, 0, 0);
   }
+  if (!clipPixels) {
+    context.drawImage(scratch, target.x, target.y);
+    return;
+  }
+  // The pad was for the filter only: what reaches the sheet stops at its edge.
+  context.save();
+  context.beginPath();
+  context.rect(clipPixels.x, clipPixels.y, clipPixels.width, clipPixels.height);
+  context.clip();
   context.drawImage(scratch, target.x, target.y);
+  context.restore();
 }
 
 /**

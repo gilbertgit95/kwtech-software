@@ -1,7 +1,7 @@
 'use client';
 
 import { cn } from '@kwtech/web-ui/react';
-import { FileText, Images, PencilRuler, Plus, UsersRound } from 'lucide-react';
+import { PencilRuler, Plus, UsersRound } from 'lucide-react';
 import { type ReactNode, useCallback, useState } from 'react';
 import type { StudioLayoutSpec } from '../../domain/layout.js';
 import { defaultLayoutSpec, studioPresetGroups } from '../../domain/presets.js';
@@ -16,15 +16,17 @@ import { Alert } from './layout.js';
 import { LayoutEditor, onceEditorTarget } from './layout-editor.js';
 import type { ChosenLayout } from './layouts-section.js';
 import { PhotoStudio } from './photo-studio.js';
+import { PosterStudio } from './poster-studio.js';
 import { SheetView } from './sheet-view.js';
 
-type Mode = 'photos' | 'document';
+type Mode = 'photos' | 'poster' | 'document';
 
 /**
- * The Print screen: photos in a layout, or a document as whole pages.
+ * The Print screen: photos in a layout, one photo as a poster, or a document as whole pages.
  *
- * Two modes because they are two different jobs (PRINT-STUDIO-PLAN decision 5):
- * a photo goes into a layout's cells, a PDF never does.
+ * Three modes because they are three different jobs (PRINT-STUDIO-PLAN decision 5, #329):
+ * a photo goes into a layout's cells, a poster spreads ONE photo across many sheets, a PDF
+ * never goes into cells at all.
  *
  * ⚠ CHOOSING A LAYOUT HAPPENS HERE, as pictures — the person's own layouts,
  * the shared ones and the ready-made ones, each drawn to scale. The Layouts
@@ -67,6 +69,11 @@ export function PrintSection({
       */}
       <div className={mode === 'document' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
         <DocumentStudio state={state} modeSwitch={modeSwitch} />
+      </div>
+
+      {/* ⚠ HIDDEN, NOT UNMOUNTED, like the others: it holds the poster's photo, in memory and nowhere else (#329). */}
+      <div className={mode === 'poster' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
+        <PosterStudio state={state} modeSwitch={modeSwitch} />
       </div>
 
       {layout ? (
@@ -115,38 +122,41 @@ export function PrintSection({
 }
 
 /**
- * Photos or a document: two halves of one control.
+ * Photos, a poster or a document: three parts of one control.
  *
  * ⚠ A GRID OF EQUAL COLUMNS, NOT A FLEX ROW. Where the control is only as wide
  * as its words (above the layout gallery), flex gave each half exactly half of
  * the two labels together, and the longer one, "PDF document", ran out of its
  * half and over the edge. Equal grid columns share whatever width the
  * control is given, here and across the settings column, and neither label
- * can leave its own.
+ * can leave its own. With three (#329) there is no room for icons beside
+ * "PDF document" in the narrowest settings column, so the words stand alone,
+ * a size smaller.
  */
 function ModeSwitch({ mode, onMode }: { mode: Mode; onMode: (mode: Mode) => void }) {
   return (
-    <fieldset className="grid min-w-0 grid-cols-2 rounded-xl border border-border bg-background p-0.5 shadow-xs">
+    <fieldset className="grid min-w-0 grid-cols-3 rounded-xl border border-border bg-background p-0.5 shadow-xs">
       <legend className="sr-only">What to print</legend>
       {(
         [
-          { key: 'photos', label: 'Photos', icon: Images },
-          { key: 'document', label: 'PDF document', icon: FileText },
+          { key: 'photos', label: 'Photos' },
+          { key: 'poster', label: 'Poster' },
+          { key: 'document', label: 'PDF document' },
         ] as const
       ).map((option) => (
         <button
           key={option.key}
           type="button"
           aria-pressed={mode === option.key}
+          title={option.label}
           className={cn(
-            'inline-flex h-9 min-w-0 items-center justify-center gap-1 whitespace-nowrap rounded-[0.625rem] px-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            'inline-flex h-9 min-w-0 items-center justify-center whitespace-nowrap rounded-[0.625rem] px-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
             mode === option.key
               ? 'bg-primary text-primary-foreground shadow-sm'
               : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
           )}
           onClick={() => onMode(option.key)}
         >
-          <option.icon aria-hidden="true" className="size-4 shrink-0" />
           {/* Cut with an ellipsis rather than run over the edge, should a column ever be narrower than the words. */}
           <span className="min-w-0 truncate">{option.label}</span>
         </button>

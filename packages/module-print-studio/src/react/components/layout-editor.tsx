@@ -1165,7 +1165,7 @@ function Card({ title, action, children }: { title: string; action?: ReactNode; 
 }
 
 /** A pair of choices drawn as one control. */
-function Segmented<T extends string>({
+export function Segmented<T extends string>({
   label,
   options,
   value,
@@ -1211,7 +1211,7 @@ function Segmented<T extends string>({
  * hands the length up only when it reads as one (on leaving the field, or
  * Enter) — so "1." on the way to "1.5" is not rejected halfway.
  */
-function LengthField({
+export function LengthField({
   label,
   value,
   unit,
@@ -1284,7 +1284,7 @@ function LengthField({
   );
 }
 
-function CountField({
+export function CountField({
   label,
   value,
   onChange,
@@ -2184,7 +2184,7 @@ const SIDES = ['top', 'right', 'bottom', 'left'] as const satisfies readonly (ke
 const SIDE_LABELS: Record<keyof StudioMargins, string> = { top: 'Top', right: 'Right', bottom: 'Bottom', left: 'Left' };
 
 /** The Paper group's fields (#245): the paper, which way round, the units and the margins. */
-function PaperFields({
+export function PaperFields({
   spec,
   unit,
   onUnit,

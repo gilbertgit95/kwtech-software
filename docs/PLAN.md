@@ -645,6 +645,14 @@ Decisions 1, 2, 3 and 5 gate the next step.
 
 ## 13. Decision log
 
+- **2026-12-13** — **Print studio prints one photo as a poster across many sheets, a third side of the Print screen (#329).** Cause: a shop splits a customer's photo into parts in Photoshop and prints each, minutes each time and up to twenty.
+  - **The poster is one big cell, and each sheet a window onto it.** The photo is placed on the WHOLE poster with the ordinary frame (always free), so every change is made against the finished result and the pieces always join. Rejected: per-sheet turns and mirrors, which would break the picture at the seams.
+  - **No second renderer.** A sheet is a layout sheet whose one cell is the poster, drawn by `drawSheet` with a new `clip`. ⚠ The clip is needed, not tidy: a poster's cell at 300 dpi is past Safari's canvas limit, so `drawPhoto` now draws only the part on the sheet, padded for the sharpness filter so the seams match. A layout passes no clip and is unchanged.
+  - **A 10 mm overlap by default** (0–50 mm, less than half a piece): the next sheet is cut inside the repeated strip and glued over it, so a millimetre off does not show. **Labels and glue lines are on by default and optional**, printed on the strips the next sheets cover (right and bottom), so the finished poster hides them.
+  - **The blurry warning never blocks printing** (the operator): a poster is seen from further away, and the shop knows its customer. The threshold stays 150 dpi.
+  - **No new feature key and nothing saved.** It writes nothing, so `studio:read` covers it, as the one-time layout. The history gains the kind `poster` (a migration adding the enum value).
+  - **Not done: "make it this big"** (type a size, get the rows and columns, portrait and landscape compared for the fewest sheets), and an assembly map page. Both later, without redoing anything.
+
 - **2026-12-11** — **The user manual covers every feature: a chapter per sub-app in its module, the core chapters composed by the app (#311).** Cause: #302's goal, a manual a shop can follow, kept in step with the code.
   - **Sub-app chapters live in their module** (`src/manual/`, `./manual` export: `QUEUE_MANUAL`, `POS_MANUAL`, …), so whoever changes a screen changes its words in the same package. The boundary check treats `src/manual/` as pure code.
   - **Core chapters are composed in `apps/web-app/src/manual.ts`** from sections core modules export: Administration (permissions, platform billing, auth's Users pages, jobs, backup, local network) and Chat and notifications. Print studio gets module-print's Printers section appended. Modules never import each other, so the app is the only place they can meet.

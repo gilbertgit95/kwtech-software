@@ -5,7 +5,9 @@ page (`module-app-hub`). Staff make a **layout** — a paper, its printable area
 and the cells that divide it — then put photos in the cells and get a PDF at
 exact physical sizes: sheets of ID photos, photo sizes, combinations. A PDF
 document is printed as whole pages instead, and a document can be **written**
-here and printed the same way (see "Writing a document" below).
+here and printed the same way (see "Writing a document" below). One photo can
+also be printed as a **poster**, across several sheets to glue together (see
+"A poster" below, #329).
 
 It is **print and go**: photos, documents and the result live in the browser's
 memory only. **No file is ever uploaded or stored.** What the server keeps is
@@ -32,7 +34,7 @@ that is the Printers app's, which sits beside this one.
 It lays out by the width of its BOX, not the screen. The layout editor is
 desktop-first and asks for more room in a narrow box.
 
-Five sections: **Print** (photos in a layout, or a document), **Layouts** (your
+Five sections: **Print** (photos in a layout, one photo as a poster, or a document), **Layouts** (your
 own, shared ones, presets, and the editor), **History**, **Calibration** and
 **Shortcuts** (the workspace's keys).
 Print stays mounted while another section is open, because it holds the chosen
@@ -179,6 +181,11 @@ shows when the Layouts section is opened again.
   was stored, and an action added later never takes a saved key: it gets the
   next free one), `studioKeyOfPress`. The arrows and Esc are fixed and not in the
   map.
+- **A poster** (`poster.ts`, #329): `defaultPosterSpec`, `posterTileSize`,
+  `posterSize`, `checkPosterSpec` and `posterRefusalMessage`, `posterTiles`,
+  `overlapBands`, `posterLabelPlace`, `posterTilesToPrint`, `posterFrame`,
+  `posterFitZoom`, `posterImageSize`, and `clipTarget` (what the renderer
+  draws of a photo for one sheet).
 - **Undo** (`undo.ts`): `startUndo`, `commitUndo` (a change, with an
   optional gesture that joins a slider's or a drag's events into one step),
   `undoStep`, `redoStep`, `undoLabel` / `redoLabel`, `undoStates`.
@@ -322,6 +329,58 @@ margins and the page breaks on screen are the print's.
   margins must leave room for the text, and the background must be a picture
   held in the file, never a web address. The text and pictures inside are the
   editor's own data, which the studio does not read.
+
+## A poster
+
+On the Print screen's **Poster** side (#329): ONE photo across many sheets of
+the same paper, trimmed and glued into one picture larger than any sheet.
+`PosterStudio` (`react/components/poster-studio.tsx`), the domain in
+`domain/poster.ts`, the drawing in `react/render/poster.ts`, the words in
+`react/view/poster.ts`.
+
+- **The poster is one big cell.** Each sheet carries its printable area; the
+  sheets side by side, less an overlap at each seam, are the poster
+  (`posterSize`: `columns × piece − (columns − 1) × overlap`). The photo is
+  placed on that rectangle with the ordinary `StudioFrame`, always FREE
+  (`posterFrame`), so it can fit with white paper around it, take a fine
+  angle and hang past the edge. Each sheet is a WINDOW onto it
+  (`posterTiles`, named A1, A2 … B1 … and printed in that order). ⚠ There is
+  no per-sheet turn or mirror: the pieces would not join.
+- **No second renderer.** A sheet is a layout sheet whose one cell is the
+  whole poster, moved so the sheet's window lands on the printable area
+  (`posterSheetSpec`), drawn by `drawSheet` with `clip` set to that area.
+  ⚠ `clip` exists because a poster's cell at 300 dpi is past the browsers'
+  canvas limits: `drawPhoto` draws only the part on the sheet, padded for the
+  sharpness filter so the same strip prints the same on both neighbours
+  (`clipTarget`). A layout passes no `clip` and draws as it always did.
+- **The overlap** (10 mm by default, 0 to 50 mm, less than half a piece,
+  `checkPosterSpec`): each sheet repeats a strip of the next. The covered
+  strips are a sheet's RIGHT and BOTTOM ones (`overlapBands`); with **Sheet
+  labels and glue lines** on (the default) the sheet's name and a dashed glue
+  line go there, where the finished poster hides them. The last sheet, or
+  strips under 4 mm, take the name small in the corner instead
+  (`posterLabelPlace`).
+- **The preview is the finished poster**, with the sheets' regions over it
+  (press to select, drag to move the photo) and the overlap strips shaded.
+  **Show sheets apart** draws each sheet as printed, margins and marks
+  included, by the result's own `drawPosterSheet`. Rulers read the poster.
+- **Fit and Fill.** A photo starts FITTED (all of it shows). While it is
+  fitted, a change of rows, columns, paper, overlap, trim or a quarter turn
+  fits it again (`PosterSheet.fitted`); any zoom lets go of that.
+- **The Image group** says the photo's size on the finished poster and its
+  dpi (`posterImageSize`, `effectiveDpi`). Under 150 dpi it warns, and ⚠
+  never blocks printing (the operator, 2026-12-13).
+- **Print only the selected sheets**, to redo one that jammed
+  (`posterTilesToPrint`).
+- **Limits:** at most 10 rows and 10 columns, and 50 sheets
+  (`STUDIO_POSTER_SIDE_MAX`, `STUDIO_POSTER_SHEETS_MAX`, the same 50 pages a
+  layout's result may have).
+- **The keys are the Print screen's** (`posterKeyAction`): zoom, turn, reset,
+  the arrows (a share of the poster), select every sheet, download, print,
+  undo. Emptying, arranging and pages mean nothing here.
+- **Recorded** in the history with kind `poster`, no layout id, the name
+  "Poster 2 × 3" and the photo's file name. Nothing is saved: a poster is set
+  up again each time.
 
 ## Rules worth knowing
 
