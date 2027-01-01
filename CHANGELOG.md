@@ -2,6 +2,12 @@
 
 kwtech, one version for the API, the web app, the print agent and every module (#204).
 
+## 0.14.1 (2027-01-02)
+
+### Fixed
+
+- Downloading a backup from the Backups page works again on installed copies of the app; it used to open a "404: This page could not be found" page.
+
 ## 0.14.0 (2026-12-13)
 
 ### New
