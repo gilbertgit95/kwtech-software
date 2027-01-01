@@ -36,7 +36,10 @@ envs/*
 # every customer row. Never committed, unlike seed-data/snapshot.json, which
 # leaves credentials out on purpose. `*.dump` as well, so a backup written
 # anywhere else in the tree is not one `git add .` away from being public.
-backups/
+# ⚠ The leading slash matters: a bare `backups/` also matched the web app's
+# `src/app/api/backups/`, so its download route was never committed and every
+# released install answered a backup's download with 404.
+/backups/
 *.dump
 # The Files app's uploads (FILES_DIR, issue #138): whatever people uploaded —
 # anybody's documents. Temporary, and never committed.
