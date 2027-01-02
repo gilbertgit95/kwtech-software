@@ -646,6 +646,15 @@ Decisions 1, 2, 3 and 5 gate the next step.
 
 ## 13. Decision log
 
+- **2027-01-02** — **Print agents update themselves, to exactly the server's release: a nightly and at-sign-in task runs `update-agent.ps1`.** Cause: after each `kwtech update`, every printing PC needed the new bundle downloaded and `install-print-agent.ps1` run by hand.
+  - **The server says its version** in `/api/v1/health` (its package.json, kept on the product version by changesets). Public, as the health check is: a shop's own server, and the version is on every release page.
+  - **Follow the server, never "latest".** An agent newer than its server gets no jobs (§12.144), and after `kwtech update` rolls back, the agent goes back with it. A server before 0.16.0 says no version, and the updater then does nothing.
+  - **Checked, staged, swapped.** The release's zip, verified against `SHA256SUMS.txt`, is unpacked beside first; only then is the agent stopped, the files copied over and the agent started again, whatever happened. `.env.local`, the certificate and the pairing (in %APPDATA%) are never touched. Each run writes to `update.log`.
+  - **The updater ships in the agent zip**, with a `VERSION` file (package.json is npm init's), so each update brings the newest updater. Agents installed before 0.16.0 need `install-print-agent.ps1` once.
+  - **As the signed-in user, not SYSTEM**, like the agent: the pairing is per user, and the folder is writable by that user. Nightly at 2 AM with StartWhenAvailable, and 5 minutes after sign-in.
+  - **Also: `kwtech update` no longer runs first setup** on an install with no shop yet; it failed with nobody typing and rolled a healthy release back. First setup runs unattended only on a NEW install (piped answers).
+  - **Not done:** the server showing each agent's version (§12.152 stands: the agent still reports it only at pairing), and an agent as a Windows service.
+
 - **2027-01-02** — **The installer moves a shop to a new PC: `--restore` a backup instead of first setup, `--certificate` the old authority; `kwtech restore`, `restore-certificate`, `export-certificate`.** Cause: moving a shop meant first setup with a throwaway account, then hand-typed `pg_restore` and Docker volume commands in WSL.
   - **The backup replaces first setup, never a shop's data.** The installer loads `--restore` only on an install with no organization; set up already, it says so and leaves the data. Replacing a running shop's data is `kwtech restore`, which asks (or `--yes`) and keeps a safety copy in `backups/before-restore-<time>`.
   - **The schema emptied and the file loaded in ONE transaction, not `pg_restore --clean`.** `--clean` leaves tables the file does not have, so an older release's backup failed the migration on start. The file is turned into SQL first, so one pg_restore cannot read stops before anything changes. Not healthy after (a newer release's backup): the safety copy goes back by itself. The Backups page has the same gap: §12 #161.

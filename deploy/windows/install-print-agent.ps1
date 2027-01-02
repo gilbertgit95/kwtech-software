@@ -17,6 +17,9 @@
   4. Lists the printers Windows has, pairs with the code from the Printers
      page, and starts the agent at sign-in of this Windows user.
 
+  5. Registers 'kwtech print agent update', which keeps the agent on the
+     server's release from then on (update-agent.ps1): nothing to run by
+     hand after a server update.
   Running it again updates the agent and keeps the pairing and the settings.
 
 .PARAMETER ThisPc
@@ -129,6 +132,17 @@ Invoke-Step "Unpack the print agent$(if ($Version) { " $Version" }) into $Folder
   New-Item -ItemType Directory -Force -Path $Folder | Out-Null
   # The release's files only: .env.local and the certificate stay; the pairing is in %APPDATA%.
   Expand-Archive -Path $Zip -DestinationPath $Folder -Force
+  <#
+    The automatic update (update-agent.ps1, registered below) and the version
+    it compares with the server's. From 0.16.0 the agent zip carries both, and
+    this bundle's copies only fill in what an older zip lacks.
+  #>
+  New-Item -ItemType Directory -Force -Path (Join-Path $Folder 'lib') | Out-Null
+  Copy-Item -Path (Join-Path $PSScriptRoot 'update-agent.ps1') -Destination $Folder -Force
+  Copy-Item -Path (Join-Path $PSScriptRoot 'lib\agent-update.ps1') -Destination (Join-Path $Folder 'lib') -Force
+  if ($Version -and -not (Test-Path (Join-Path $Folder 'VERSION'))) {
+    Set-Content -Path (Join-Path $Folder 'VERSION') -Value $Version -Encoding ASCII
+  }
 }
 
 # --- 3. The server, and trusting its certificate -------------------------------
@@ -211,6 +225,22 @@ $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) 
 Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Settings $settings -User "$env:USERDOMAIN\$env:USERNAME" -Force | Out-Null
 Start-ScheduledTask -TaskName $TaskName
 Say-Ok "The agent starts when $env:USERNAME signs in (task '$TaskName'), and runs now"
+
+<#
+  The automatic update: every night at 2 AM and a few minutes after sign-in,
+  update-agent.ps1 installs the agent of EXACTLY the server's release (never
+  a newer one, which would get no jobs). A PC off at 2 AM catches up when it
+  starts (StartWhenAvailable). As this user, like the agent: it stops and
+  starts that user's task, in a folder that user can write.
+#>
+$UpdateTaskName = 'kwtech print agent update'
+$updateAction = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$(Join-Path $Folder 'update-agent.ps1')`""
+$nightly = New-ScheduledTaskTrigger -Daily -At '2:00'
+$atSignIn = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
+$atSignIn.Delay = 'PT5M'
+$updateSettings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 30) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+Register-ScheduledTask -TaskName $UpdateTaskName -Action $updateAction -Trigger @($nightly, $atSignIn) -Settings $updateSettings -User "$env:USERDOMAIN\$env:USERNAME" -Force | Out-Null
+Say-Ok "The agent follows the server's release by itself: nightly at 2 AM and after sign-in (task '$UpdateTaskName', log $(Join-Path $Folder 'update.log'))"
 
 Write-Host ''
 Write-Host 'Done. On the Printers page this PC shows Online within a minute.' -ForegroundColor Green

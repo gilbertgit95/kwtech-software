@@ -170,8 +170,13 @@ ok 'compose.yml and Caddyfile.docker in place'
 
 # --- 3. Settings ----------------------------------------------------------------
 step 'Settings'
+# A new install (no .env yet) is the only one whose first setup may run
+# without a person typing: its answers are piped (install.ps1 types them;
+# the CI test pipes them).
+NEW_INSTALL=0
 if [ ! -f "$ENV_FILE" ]; then
   cp "$BUNDLE/docker/.env.example" "$ENV_FILE"
+  NEW_INSTALL=1
   ok 'a new .env from the bundle'
 else
   ok '.env kept (only missing settings are filled in)'
@@ -342,6 +347,13 @@ elif [ -n "$RESTORE" ]; then
   ok "the shop's data from $RESTORE"
 elif interactive; then
   compose run --rm api first-setup
+elif [ "$NEW_INSTALL" = 0 ]; then
+  # An existing install with no shop yet (first setup was stopped), run with
+  # nobody typing: `kwtech update`, which reads from /dev/null. First setup
+  # here failed on "No answer for Organization name", and the update rolled
+  # back a release that was healthy (found 2027-01-02). The shop is set up
+  # on purpose instead, by a person.
+  ok 'no shop yet: set it up with kwtech first-setup, or load a backup with kwtech restore FILE'
 else
   # Piped: the answers wait on standard input, one per line (#206).
   compose run --rm -T api first-setup

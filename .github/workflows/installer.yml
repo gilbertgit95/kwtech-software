@@ -54,6 +54,29 @@ jobs:
           fi
           grep -q 'Ubuntu 22.04, 24.04 or 26.04, or Debian 12 or 13, is needed' out.log
 
+  windows-scripts:
+    name: Windows scripts' tests
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Every deploy/windows/test/*.tests.ps1, in Windows PowerShell 5.1 (what shops have)
+        shell: powershell
+        run: |
+          $failed = 0
+          foreach ($test in Get-ChildItem deploy\windows\test\*.tests.ps1) {
+            Write-Host "== $($test.Name)"
+            powershell -NoProfile -ExecutionPolicy Bypass -File $test.FullName
+            if ($LASTEXITCODE -ne 0) { $failed += 1 }
+          }
+          # The scripts parse (nothing runs: they change Windows).
+          foreach ($script in Get-ChildItem deploy\install.ps1, deploy\windows\*.ps1, deploy\windows\lib\*.ps1) {
+            $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($script.FullName, [ref]$null, [ref]$errors)
+            if ($errors) { Write-Host "[xx] $($script.Name): $($errors[0])"; $failed += 1 } else { Write-Host "[ok] $($script.Name) parses" }
+          }
+          if ($failed -gt 0) { exit 1 }
+
   install:
     name: Install, again, recover, update, roll back (${{ matrix.arch }})
     strategy:
@@ -281,6 +304,17 @@ jobs:
           curl -sk -X POST https://127.0.0.2:28443/api/auth/signin -H 'content-type: application/json' \
             -H 'origin: https://127.0.0.2:28443' \
             --data '{"identifier":"owner@install.test","password":"a brand new passphrase 9"}' | grep -q '"ok":true'
+
+          # An existing install with no shop yet (first setup stopped): an update
+          # (nobody typing) must not run first setup and fail (2027-01-02). The
+          # schema emptied, the API started again, which migrates it back empty.
+          COMPOSE_PROJECT_NAME=kwtech-moved docker compose --project-directory "$DIR2" -f "$DIR2/compose.yml" --env-file "$DIR2/.env" \
+            exec -T postgres psql -U kwtech -d kwtech -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
+          moved "$DIR2/kwtech" restart
+          moved "$BUNDLE/install.sh" --dir "$DIR2" --images kwtech --no-pull < /dev/null | tee "$RUNNER_TEMP/noshop.log"
+          grep -q 'no shop yet' "$RUNNER_TEMP/noshop.log"
+          # The health check says which release the server is, for the print agents' updater.
+          curl -sk https://127.0.0.2:28443/api/v1/health | grep -q '"version":"'
 
       - name: Logs, if anything failed
         if: failure()

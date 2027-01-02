@@ -128,7 +128,9 @@ matching. A new or reset router loses the reservation: make it again.
    the Local network page's; answer **y** only if they match. With `-ThisPc`
    there is nothing to compare: it reads the certificate from this PC's own
    install.
-5. **(by hand)** Set that PC to sign in automatically and never sleep.
+5. **(by hand)** Set that PC to sign in automatically and never sleep. It
+   also keeps the agent up to date: from then on it follows the server's
+   release by itself (Updating, step 5).
 6. **(by hand)** **Test print** on each printer from the Printers page, and
    measure the page (lines the stated length, the corner 20 mm from the left
    and 30 mm from the top).
@@ -322,11 +324,15 @@ Do it when someone can check the shop afterwards, not just before opening.
 4. It updates and waits until everything is healthy. **If the new version
    does not come up, it goes back to the old one by itself**, restoring the
    database if the new one had changed it, and says what failed.
-5. Then update the **print agent on each printing PC** it lists (step 6, with
-   the same release's bundle: `-ThisPc` on the server PC, the address on
-   every other). Running it again keeps the pairing, so no new code is
-   needed. Always the server first, then the agents: an agent newer than its
-   server gets no print jobs.
+5. **The print agents follow by themselves** (from 0.16.0): each printing PC
+   checks the server's release every night at 2 AM and a few minutes after
+   sign-in, and installs the agent of exactly that release (task
+   `kwtech print agent update`; what it did is in
+   `C:\kwtech-print-agent\update.log`). To do it now instead of waiting, on
+   that PC: `powershell -ExecutionPolicy Bypass -File C:\kwtech-print-agent\update-agent.ps1`.
+   An agent installed before 0.16.0 has no such task: run step 6 once on it
+   with the new release's bundle (`-ThisPc` on the server PC, the address on
+   every other; the pairing is kept), and it follows from then on.
 
 Offline, from a USB stick: unzip the new `kwtech-install-<version>.zip`,
 then `kwtech update --bundle <that folder as WSL sees it, e.g. /mnt/d/kwtech-install-<version>> --from-images /mnt/d/kwtech-images-<version>.tar`.

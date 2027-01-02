@@ -282,6 +282,13 @@ jobs:
           # The one library the bundle does not carry: it brings SumatraPDF, a
           # Windows program (apps/print-agent/README.md, step 2).
           (cd "$stage" && npm init -y >/dev/null && npm install --omit=dev --no-audit --no-fund pdf-to-printer@5.8.1 >/dev/null)
+          # Its version, and its automatic update (deploy/windows/update-agent.ps1):
+          # each update brings the newest copy of the updater too, and VERSION is
+          # what it compares with the server's (package.json is npm init's 1.0.0).
+          echo "$VERSION" > "$stage/VERSION"
+          mkdir -p "$stage/lib"
+          cp deploy/windows/update-agent.ps1 "$stage/"
+          cp deploy/windows/lib/agent-update.ps1 "$stage/lib/"
           mkdir -p "$RUNNER_TEMP/out"
           (cd "$stage" && zip -qr "$RUNNER_TEMP/out/kwtech-print-agent-$VERSION.zip" .)
           # A fixed name too, for releases/latest/download/kwtech-print-agent.zip.
