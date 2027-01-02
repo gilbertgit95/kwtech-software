@@ -407,6 +407,11 @@ itself.
 - ⚠ **Update the server first, then every shop's agent, before anybody prints
   a receipt.** An agent newer than the server gets no jobs at all, and one
   older than receipts cannot print them (PLAN §12.143–144).
+  From 0.16.0 a shop's agents do the second half by themselves:
+  `install-print-agent.ps1` registers `kwtech print agent update`, which runs
+  `deploy/windows/update-agent.ps1` (shipped in the agent zip with a
+  `VERSION` file) nightly and after sign-in, and installs the agent of exactly
+  the release the server's `/api/v1/health` names (PLAN §13, 2027-01-02).
 
 ## Windows
 
