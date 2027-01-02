@@ -11,8 +11,16 @@
 #   kwtech certificate       the shop's public root certificate, as text
 #   kwtech update [--version V] [--bundle DIR] [--from-images FILE] [--yes]
 #                            a newer release, safely: back up, update, roll back if unhealthy
+#   kwtech restore FILE [--yes]
+#                            replace the shop's data with a .dump (the Backups page's, or another PC's)
+#   kwtech restore-certificate PATH [--yes]
+#                            use another install's certificate authority, so its phones keep trusting:
+#                            a .caddy folder, a .zip of one, or a .tgz (kwtech export-certificate)
+#   kwtech export-certificate FILE
+#                            this install's certificate authority, as a .tgz, for the next PC
 #
 # On Windows, inside PowerShell: wsl -d Ubuntu -u root kwtech <command>
+# (a file on drive C: is /mnt/c/..., for example /mnt/c/kwtech-restore/shop.dump)
 set -euo pipefail
 
 # The real file behind a symlink (/usr/local/bin/kwtech), without
@@ -142,21 +150,282 @@ update() {
     compose up -d < /dev/null >/dev/null
   fi
   # Healthy again, or say so: the shop must not find out by trying.
-  local api='' web=''
-  for _ in $(seq 1 $(( ${KWTECH_HEALTH_TIMEOUT:-360} / 5 ))); do
-    api=$(docker inspect -f '{{.State.Health.Status}}' "$(compose ps -q api)" 2>/dev/null || echo starting)
-    web=$(docker inspect -f '{{.State.Health.Status}}' "$(compose ps -q web)" 2>/dev/null || echo starting)
-    [ "$api" = healthy ] && [ "$web" = healthy ] && break
-    # The web app waits for a healthy API; ask again once it is.
-    [ "$api" = healthy ] && compose up -d < /dev/null >/dev/null 2>&1
-    sleep 5
-  done
-  if [ "$api" = healthy ] && [ "$web" = healthy ]; then
+  if wait_healthy; then
     echo "  Back on $current, healthy. Nothing from $target stays. The backup is in $backup." >&2
   else
-    echo "  !! Back on $current's files, but not healthy yet (api: $api, web: $web). See: kwtech logs. The backup is in $backup." >&2
+    echo "  !! Back on $current's files, but not healthy yet (api: $HEALTH_API, web: $HEALTH_WEB). See: kwtech logs. The backup is in $backup." >&2
   fi
   return 1
+}
+
+# Waits until the API and the web app report healthy (KWTECH_HEALTH_TIMEOUT
+# seconds, default 6 minutes; shortened by tests). Leaves what it last saw in
+# HEALTH_API and HEALTH_WEB, for the message.
+HEALTH_API=''
+HEALTH_WEB=''
+wait_healthy() {
+  for _ in $(seq 1 $(( ${KWTECH_HEALTH_TIMEOUT:-360} / 5 ))); do
+    HEALTH_API=$(docker inspect -f '{{.State.Health.Status}}' "$(compose ps -q api)" 2>/dev/null || echo starting)
+    HEALTH_WEB=$(docker inspect -f '{{.State.Health.Status}}' "$(compose ps -q web)" 2>/dev/null || echo starting)
+    [ "$HEALTH_API" = healthy ] && [ "$HEALTH_WEB" = healthy ] && return 0
+    # The web app waits for a healthy API; ask again once it is.
+    [ "$HEALTH_API" = healthy ] && compose up -d < /dev/null >/dev/null 2>&1
+    sleep 5
+  done
+  return 1
+}
+
+# A path as the person typed it. On Windows a file on drive C: is /mnt/c/...
+# inside WSL; C:\... and C:/... are turned into that when wslpath is here.
+# (Typed through `wsl ... kwtech`, backslashes reach this script only when
+# quoted twice, so the docs give /mnt/c/... and this is the fallback.)
+host_path() {
+  # Windows' "Copy as path" wraps the path in double quotes; typed in, they stay.
+  set -- "$(printf '%s' "$1" | sed -e 's/^[[:space:]]*["'"'"']//' -e 's/["'"'"'][[:space:]]*$//')"
+  case "$1" in
+    [A-Za-z]:\\* | [A-Za-z]:/*)
+      if command -v wslpath >/dev/null 2>&1; then wslpath -a "$1"; else printf '%s\n' "$1"; fi
+      ;;
+    *) printf '%s\n' "$1" ;;
+  esac
+}
+
+# Asks before something that replaces the shop's data. --yes answers for a
+# script; without a terminal and without --yes, nothing is replaced.
+confirm() {
+  local question=$1 yes=$2 answer
+  [ "$yes" = 1 ] && return 0
+  if [ ! -t 0 ]; then
+    echo 'Not a terminal: pass --yes to go ahead without asking.' >&2
+    return 1
+  fi
+  read -r -p "$question (y/N) " answer
+  [[ "$answer" =~ ^[yY] ]]
+}
+
+# Replaces the whole database with a pg_dump custom-format file, in ONE
+# transaction: the schema emptied, then the file's schema and rows. Emptied
+# first, not `pg_restore --clean`: --clean drops only what the FILE has, so an
+# older release's backup left this release's newer tables in place, with
+# _prisma_migrations saying they were never made, and the API's start then
+# failed on "relation already exists". The file becomes SQL before anything
+# runs, so a file pg_restore cannot read stops with the database untouched
+# (piped straight into psql, a cut-off stream would be committed as far as it
+# got). --no-owner --no-acl: a development dump's owner is `postgres`, which
+# does not exist here.
+load_database() {
+  compose exec -T postgres sh -c '
+    set -e
+    trap "rm -f /tmp/kwtech-restore.dump /tmp/kwtech-restore.sql" EXIT
+    cat > /tmp/kwtech-restore.dump
+    pg_restore --no-owner --no-acl -f /tmp/kwtech-restore.sql /tmp/kwtech-restore.dump
+    psql -X -q -v ON_ERROR_STOP=1 --single-transaction -U kwtech -d kwtech \
+      -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;" \
+      -f /tmp/kwtech-restore.sql > /dev/null
+  ' < "$1"
+}
+
+# --- kwtech restore -------------------------------------------------------------
+# 1. The file is a database backup (its table of contents reads). 2. Ask.
+# 3. A safety copy of the database as it is. 4. The app stopped, the file
+# loaded (load_database), the app started: the API applies any newer
+# migrations and syncs the reference data, so an older release's backup comes
+# up to this one. 5. Not healthy (a backup from a NEWER release than this
+# install, most often): the safety copy back, and say so.
+restore() {
+  local file='' yes=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --yes) yes=1; shift ;;
+      -*) echo "Unknown option: $1" >&2; return 2 ;;
+      *) file=$1; shift ;;
+    esac
+  done
+  [ -n "$file" ] || { echo 'Say which file: kwtech restore FILE.dump' >&2; return 2; }
+  file=$(host_path "$file")
+  [ -f "$file" ] || { echo "No such file: $file" >&2; return 1; }
+  if ! compose exec -T postgres pg_restore --list < "$file" > /dev/null 2>&1; then
+    echo "$file is not a database backup this install can read." >&2
+    echo 'Use a .dump from the Backups page, kwtech update, or pnpm db:backup (pg_dump -Fc).' >&2
+    return 1
+  fi
+
+  echo "This replaces ALL of this install's data (every account, sale and setting) with $file."
+  echo 'Everybody is signed out. A safety copy of the data as it is now is made first.'
+  confirm 'Restore it?' "$yes" || { echo 'Nothing was changed.'; return 1; }
+
+  local stamp safety
+  stamp=$(date '+%Y%m%d-%H%M%S')
+  safety="$DIR/backups/before-restore-$stamp"
+  mkdir -p "$safety"
+  chmod 700 "$safety"
+  echo "Safety copy in $safety"
+  compose exec -T postgres pg_dump -U kwtech -d kwtech -Fc < /dev/null > "$safety/database.dump" \
+    || { echo 'The safety copy failed: nothing was changed.' >&2; return 1; }
+  chmod 600 "$safety/database.dump"
+
+  echo 'Restoring (the app is stopped meanwhile)'
+  compose stop api web < /dev/null > /dev/null
+  if ! load_database "$file"; then
+    echo 'The restore failed (the lines above say why): nothing was changed.' >&2
+    compose up -d < /dev/null > /dev/null
+    wait_healthy || true
+    return 1
+  fi
+  compose up -d < /dev/null > /dev/null
+  echo 'Starting the app (it brings an older backup up to this version)'
+  if wait_healthy; then
+    echo
+    echo "Restored from $file. The safety copy stays in $safety."
+    echo 'Sign in with an account from that backup, with its password from then. Stuck:'
+    echo '  kwtech recover-account   (a new password; it can also remove two-step sign-in)'
+    echo "Two-step sign-in works only if this install's AUTH_MFA_SECRET_KEY (in $DIR/.env) is the one the backup was made with."
+    return 0
+  fi
+
+  echo >&2
+  echo "The app did not come up healthy on that backup (api: $HEALTH_API, web: $HEALTH_WEB): putting the data back as it was." >&2
+  echo "  A backup from a NEWER release than this install ($(env_get KWTECH_VERSION)) cannot be restored here: update first (kwtech update)." >&2
+  compose stop api web < /dev/null > /dev/null
+  load_database "$safety/database.dump" || echo "  !! Putting it back reported errors. The safety copy is $safety/database.dump." >&2
+  compose up -d < /dev/null > /dev/null
+  if wait_healthy; then
+    echo '  Back as it was, healthy.' >&2
+  else
+    echo "  !! Not healthy yet (api: $HEALTH_API, web: $HEALTH_WEB). See: kwtech logs api. The safety copy is $safety/database.dump." >&2
+  fi
+  return 1
+}
+
+# --- The shop's certificate authority -------------------------------------------
+# Lives in the caddy-data volume at /data/kwtech (KWTECH_CADDY_STORAGE); a pm2
+# install keeps the same tree in the repository's .caddy/. Every phone trusts
+# the authority's root certificate, so a new PC with the old authority is
+# trusted by every phone already registered, at any address (Caddy issues the
+# new address's certificate from the same root).
+
+# A throwaway container with the caddy service's volumes (running or stopped).
+with_caddy_volumes() {
+  local caddy
+  caddy=$(compose ps -aq caddy)
+  [ -n "$caddy" ] || { echo 'No caddy container in this install: run the installer first.' >&2; return 1; }
+  docker run --rm -i --volumes-from "$caddy" --entrypoint sh caddy:2 -c "$1"
+}
+
+# The SHA-256 fingerprint of a root certificate, as phones and Windows show it.
+fingerprint() {
+  command -v openssl >/dev/null 2>&1 || return 0
+  openssl x509 -noout -fingerprint -sha256 -in "$1" 2>/dev/null | sed 's/^.*=//'
+}
+
+restore_certificate() {
+  local source='' yes=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --yes) yes=1; shift ;;
+      -*) echo "Unknown option: $1" >&2; return 2 ;;
+      *) source=$1; shift ;;
+    esac
+  done
+  [ -n "$source" ] || { echo 'Say where it is: kwtech restore-certificate PATH (a .caddy folder, a .zip or a .tgz)' >&2; return 2; }
+  source=$(host_path "$source")
+  [ -e "$source" ] || { echo "No such file or folder: $source" >&2; return 1; }
+
+  local work
+  work=$(mktemp -d)
+  # shellcheck disable=SC2064 # expand now: $work is local
+  trap "rm -rf '$work'" RETURN
+  chmod 700 "$work"
+  mkdir "$work/in"
+  if [ -d "$source" ]; then
+    cp -R "$source/." "$work/in/"
+  else
+    case "$source" in
+      *.zip)
+        if command -v unzip >/dev/null 2>&1; then unzip -q "$source" -d "$work/in"
+        else python3 -m zipfile -e "$source" "$work/in"; fi \
+          || { echo "Could not unpack $source (unzip or python3 is needed)." >&2; return 1; }
+        ;;
+      *.tgz | *.tar.gz | *.tar) tar -xf "$source" -C "$work/in" || { echo "Could not unpack $source." >&2; return 1; } ;;
+      *) echo "$source is not a folder, .zip, .tgz or .tar." >&2; return 1 ;;
+    esac
+  fi
+
+  # The authority's folder, wherever the copy put it: the top (a .caddy
+  # folder, kwtech export-certificate), .caddy/ (a zip of one) or kwtech/
+  # (kwtech update's caddy-data.tgz). A Mac's zip adds __MACOSX/ copies of
+  # every file, which are not the authority.
+  local keys count root
+  keys=$(find "$work/in" -path '*/__MACOSX' -prune -o -type f -path '*/pki/authorities/local/root.key' -print)
+  count=$(printf '%s' "$keys" | grep -c . || true)
+  if [ "$count" = 0 ]; then
+    echo "$source holds no certificate authority (no pki/authorities/local/root.key in it)." >&2
+    echo 'Copy the whole .caddy folder of the old install, or its caddy-data.tgz.' >&2
+    return 1
+  fi
+  [ "$count" = 1 ] || { echo "$source holds $count certificate authorities; give the one folder to use." >&2; return 1; }
+  root=${keys%/pki/authorities/local/root.key}
+  [ -f "$root/pki/authorities/local/root.crt" ] || { echo "$source has the authority's key but not its root.crt." >&2; return 1; }
+
+  local new
+  new=$(fingerprint "$root/pki/authorities/local/root.crt")
+  # The same root certificate byte for byte: nothing to do (an installer run
+  # again with the same --certificate).
+  if compose exec -T caddy cat /data/kwtech/pki/authorities/local/root.crt < /dev/null 2>/dev/null > "$work/current.crt" \
+    && cmp -s "$work/current.crt" "$root/pki/authorities/local/root.crt"; then
+    echo "This install already uses that certificate authority${new:+ ($new)}."
+    return 0
+  fi
+  echo "The certificate authority in $source${new:+ (fingerprint $new)} replaces this install's."
+  echo 'Phones that trust it keep working; phones registered with THIS install'"'"'s must register again.'
+  confirm 'Use it?' "$yes" || { echo 'Nothing was changed.'; return 1; }
+
+  local stamp safety
+  stamp=$(date '+%Y%m%d-%H%M%S')
+  safety="$DIR/backups/before-certificate-$stamp"
+  mkdir -p "$safety"
+  chmod 700 "$safety"
+  with_caddy_volumes 'tar czf - -C /data .' < /dev/null > "$safety/caddy-data.tgz" \
+    || { echo 'The safety copy failed: nothing was changed.' >&2; return 1; }
+  chmod 600 "$safety/caddy-data.tgz"
+
+  # Without locks/ (a lock held by the old PC's Caddy would stall this one)
+  # and without a Mac's ._ files.
+  compose stop caddy < /dev/null > /dev/null
+  if ! tar -C "$root" --exclude=locks --exclude='._*' -cf - . \
+    | with_caddy_volumes 'set -e; rm -rf /data/kwtech; mkdir -p /data/kwtech; tar xf - -C /data/kwtech'; then
+    echo "Copying it in failed. The previous authority is in $safety/caddy-data.tgz; putting it back." >&2
+    with_caddy_volumes 'rm -rf /data/* && tar xzf - -C /data' < "$safety/caddy-data.tgz" || true
+    compose up -d caddy < /dev/null > /dev/null
+    return 1
+  fi
+  compose up -d caddy < /dev/null > /dev/null
+
+  # Caddy copies root.crt to the API's public copy as it starts; wait until
+  # it serves the new one.
+  for _ in $(seq 1 24); do
+    compose exec -T caddy cat /data/kwtech/pki/authorities/local/root.crt < /dev/null 2>/dev/null > "$work/now.crt" \
+      && cmp -s "$work/now.crt" "$root/pki/authorities/local/root.crt" && break
+    sleep 5
+  done
+  cmp -s "$work/now.crt" "$root/pki/authorities/local/root.crt" \
+    || { echo "!! Caddy did not pick it up. See: kwtech logs caddy. The previous authority is in $safety/caddy-data.tgz." >&2; return 1; }
+  echo
+  echo "This install now uses that certificate authority. The previous one is in $safety."
+  echo 'On Windows, run install.ps1 again so this PC trusts it too (or import: kwtech certificate).'
+}
+
+export_certificate() {
+  local file=${1:-}
+  [ -n "$file" ] || { echo 'Say where to write it: kwtech export-certificate FILE.tgz' >&2; return 2; }
+  file=$(host_path "$file")
+  [ -e "$file" ] && { echo "$file exists already: not overwriting it." >&2; return 1; }
+  # Written owner-only BEFORE anything is in it: it holds the private key.
+  ( umask 077 && : > "$file" )
+  with_caddy_volumes 'test -f /data/kwtech/pki/authorities/local/root.key && tar czf - -C /data/kwtech --exclude=locks .' < /dev/null > "$file" \
+    || { rm -f "$file"; echo 'No certificate authority in this install yet (Caddy makes it on its first HTTPS request).' >&2; return 1; }
+  echo "Written to $file: it holds the authority's PRIVATE key. Carry it on a USB stick, never by email,"
+  echo 'and delete it once the new PC has it (kwtech restore-certificate there).'
 }
 
 # Every paired computer, to update its print agent after the server (PLAN
@@ -220,6 +489,9 @@ case "${1:-status}" in
   # into Windows, and what phones download from the Local network page.
   certificate) compose exec -T caddy cat /data/kwtech/pki/authorities/local/root.crt ;;
   update) shift; update "$@" ;;
-  -h|--help|help) sed -n '2,16p' "$SELF" ;;
+  restore) shift; restore "$@" ;;
+  restore-certificate) shift; restore_certificate "$@" ;;
+  export-certificate) shift; export_certificate "$@" ;;
+  -h|--help|help) sed -n '2,24p' "$SELF" ;;
   *) echo "Unknown command: $1 (kwtech help)" >&2; exit 2 ;;
 esac
