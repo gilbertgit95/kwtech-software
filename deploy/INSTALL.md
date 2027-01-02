@@ -64,6 +64,9 @@ sections near the end.
 - **Email for password resets**: an SMTP address if the shop has a mail
   account, or Enter to skip. Skipped, a forgotten password is reset on this
   PC (Troubleshooting).
+- **Moving a shop from another computer?** Two questions; press Enter for
+  both on a new shop. For a shop that already has kwtech, see *Moving a shop
+  to a new PC* below: given a backup, it skips the shop questions that follow.
 - It downloads the app and starts it (a few minutes the first time).
 - **The shop and its first people**, from the people list:
   1. organization name, then Enter for the suggested key;
@@ -247,6 +250,8 @@ wsl -d Ubuntu -u root kwtech status            # is everything running
 wsl -d Ubuntu -u root kwtech logs api          # what the app is doing (Ctrl+C stops)
 wsl -d Ubuntu -u root kwtech recover-account   # a new password for an account
 wsl -d Ubuntu -u root kwtech update            # the newest release, safely (below)
+wsl -d Ubuntu -u root kwtech restore FILE      # the shop's data from a backup (Moving a shop to a new PC)
+wsl -d Ubuntu -u root kwtech address 192.168.1.50   # this PC got a new address: the app moves to it
 ```
 
 **The app runs inside WSL, so WSL must keep running.** The installer sets
@@ -257,6 +262,53 @@ power-on is a resume and no startup task runs). Don't run `wsl --shutdown`
 on the server PC: the app stops until the task starts WSL again, within 5
 minutes. Big Windows updates can turn Fast Startup back on; check it as in
 Troubleshooting.
+
+## Moving a shop to a new PC
+
+The new PC starts with the shop's data, and every phone keeps working without
+registering again.
+
+**From the old PC, on a USB stick** (never by email: both hold private data):
+
+- **The shop's backup:** on the old install, **Server, Backups**, **Back up
+  now**, then download it (`kwtech-<date>-<time>-manual.dump`).
+- **Its certificate authority:**
+  - an install made with this installer: `wsl -d Ubuntu -u root kwtech export-certificate /mnt/c/kwtech-ca.tgz`
+    on the old PC (on Linux or a Mac, `kwtech export-certificate ~/kwtech-ca.tgz`), then `C:\kwtech-ca.tgz`;
+  - an older install run from the project folder: its **`.caddy`** folder (or a `.zip` of it).
+
+**On the new PC**, copy both to `C:\kwtech-restore`, then run the installer
+with them (one line):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Restore C:\kwtech-restore\kwtech-2026-12-20-101500-manual.dump -Certificate C:\kwtech-restore\.caddy
+```
+
+Or run it as usual and answer its two questions with those paths. It installs,
+uses the old authority, and loads the backup **instead of** asking for the shop
+and its people. Then reserve the new PC's address (step 4). If the address is
+not the old PC's, phones open the new one (QR code 2); they already trust it.
+On Linux or a Mac: `install.sh --restore FILE --certificate PATH`.
+
+- **Accounts and passwords are the backup's.** Two-step sign-in works only
+  with the old install's `AUTH_MFA_SECRET_KEY`; otherwise remove it for that
+  person with `kwtech recover-account`.
+- **The backup must be from this release or an older one.** An older one is
+  brought up to date as the app starts. A newer one is refused and nothing is
+  changed: install that release instead.
+- Once it works, delete the files in `C:\kwtech-restore`.
+
+**On a PC that is already installed:**
+
+```powershell
+wsl -d Ubuntu -u root kwtech restore /mnt/c/kwtech-restore/kwtech-2026-12-20-101500-manual.dump
+wsl -d Ubuntu -u root kwtech restore-certificate /mnt/c/kwtech-restore/.caddy
+```
+
+`restore` replaces all the data: it asks first, keeps a safety copy in
+`/opt/kwtech/backups/before-restore-<time>`, and puts it back by itself if the
+app does not come up on the backup. After `restore-certificate`, run
+`install.ps1` again so this PC trusts the certificate.
 
 ## Updating
 
@@ -292,7 +344,7 @@ then `kwtech update --bundle <that folder as WSL sees it, e.g. /mnt/d/kwtech-ins
 | "Not healthy after 6 minutes", with log lines | a service would not start | Run it again once. If it repeats, photograph the screen; the shop's data is untouched |
 | A phone cannot open the app | not on the shop's Wi-Fi, a guest network, or the PC asleep | Same Wi-Fi, not guest; the server PC on and awake |
 | The app is not running after switching the server PC on | WSL was not started: Fast Startup back on (after a big Windows update), or the task missing or old | Wait 2 minutes after switching on, then `wsl -d Ubuntu -u root kwtech status`. Still down: **Restart** (not Shut down) to get going now, then run step 2 again, which turns Fast Startup off and updates the task. To check by hand: `powercfg.cpl`, *Choose what the power buttons do*, *Turn on fast startup* unticked |
-| It worked yesterday; today nothing reaches it | the address changed (no reservation) | `ipconfig`; reserve the OLD address again (step 4) and restart |
+| It worked yesterday; today nothing reaches it | the address changed (no reservation) | `ipconfig`; reserve the OLD address again (step 4) and restart. Or keep the new one: `wsl -d Ubuntu -u root kwtech address <new address>`, reserve THAT on the router, and phones open it (QR code 2); they keep trusting the certificate |
 | "Not private" / "Not secure" on a phone | the certificate is not installed, or not trusted (iPhone) | Step 7 again; on iPhone, **Certificate Trust Settings** |
 | The point of sale says "Not live" | opened through the wrong address | `https://<address>`; on the server PC `https://localhost` |
 | A printing PC shows Offline | nobody signed in, asleep, or off the network | Automatic sign-in, never sleep, check its network |

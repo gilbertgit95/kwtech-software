@@ -18,10 +18,17 @@
 #                         arrives from one address, so sign-in limits count per account)
 #   --suggest-address IP  the address to offer instead of detecting one (install.ps1:
 #                         in forwarded mode WSL only sees its own private address)
+#   --restore FILE        a new PC for an existing shop: its data from a .dump (the
+#                         Backups page's) INSTEAD of first setup (kwtech restore)
+#   --certificate PATH    the old install's certificate authority, so its phones keep
+#                         trusting: a .caddy folder, a .zip or .tgz (kwtech restore-certificate)
+#   Without either, a new install asks for both (Enter skips), then runs first setup
+#   if no backup was given.
 #
 # Safe to run again: a setting already in .env is kept (never a new secret),
-# first setup runs only on an install without an organization, and the shop's
-# certificate authority stays in its volume.
+# first setup runs only on an install without an organization, a --restore is
+# never loaded over a shop's data, and the shop's certificate authority stays
+# in its volume.
 set -euo pipefail
 
 BUNDLE=$(cd "$(dirname "$0")" && pwd)
@@ -39,6 +46,8 @@ FROM_IMAGES=''
 PULL=1
 NETWORK=''
 SUGGEST_ADDRESS=''
+RESTORE=''
+CERTIFICATE=''
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -52,7 +61,9 @@ while [ $# -gt 0 ]; do
     --no-pull) PULL=0; shift ;;
     --network) NETWORK=$2; shift 2 ;;
     --suggest-address) SUGGEST_ADDRESS=$2; shift 2 ;;
-    -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
+    --restore) RESTORE=$2; shift 2 ;;
+    --certificate) CERTIFICATE=$2; shift 2 ;;
+    -h|--help) sed -n '2,26p' "$0"; exit 0 ;;
     *) echo "Unknown option: $1 (see --help)" >&2; exit 2 ;;
   esac
 done
@@ -99,6 +110,31 @@ env_set() {
 # key EXACTLY 32 bytes of it (the API refuses anything else).
 hex() { head -c "$1" /dev/urandom | od -An -tx1 | tr -d ' \n'; }
 b64() { head -c "$1" /dev/urandom | base64 | tr -d '\n'; }
+
+# A path as typed. Inside WSL a Windows path (C:\kwtech-restore\shop.dump)
+# is /mnt/c/kwtech-restore/shop.dump; turned into that when wslpath is here.
+host_path() {
+  # Windows' "Copy as path" wraps the path in double quotes; typed in, they stay.
+  set -- "$(printf '%s' "$1" | sed -e 's/^[[:space:]]*["'"'"']//' -e 's/["'"'"'][[:space:]]*$//')"
+  case "$1" in
+    [A-Za-z]:\\* | [A-Za-z]:/*)
+      if command -v wslpath >/dev/null 2>&1; then wslpath -a "$1"; else printf '%s\n' "$1"; fi
+      ;;
+    *) printf '%s\n' "$1" ;;
+  esac
+}
+# Checked before anything is installed, so a mistyped path costs nothing.
+check_restore_paths() {
+  if [ -n "$RESTORE" ]; then
+    RESTORE=$(host_path "$RESTORE")
+    [ -f "$RESTORE" ] || stop "No such backup file: $RESTORE"
+  fi
+  if [ -n "$CERTIFICATE" ]; then
+    CERTIFICATE=$(host_path "$CERTIFICATE")
+    [ -e "$CERTIFICATE" ] || stop "No such certificate folder or file: $CERTIFICATE"
+  fi
+}
+check_restore_paths
 
 echo 'kwtech: installing on this computer'
 
@@ -218,6 +254,19 @@ if [ -z "$(env_get SMTP_URL)" ] && interactive && [ "$generated" -gt 0 ]; then
 fi
 if [ -n "$(env_get SMTP_URL)" ]; then ok 'email: on'; else ok 'email: off (a forgotten password is reset with: kwtech recover-account)'; fi
 
+# A new PC for a shop that already has kwtech: its data and its certificate
+# authority from the old one, instead of starting empty. Asked only on a new
+# install (its secrets were just made) and only when not given as options.
+if interactive && [ "$generated" -gt 0 ] && [ -z "$RESTORE" ] && [ -z "$CERTIFICATE" ]; then
+  echo
+  echo '  Moving a shop from another computer? Give its files now; press Enter to skip each.'
+  read -r -p '  The shop'"'"'s backup (.dump from the Backups page), instead of setting up a new shop: ' RESTORE
+  read -r -p '  The old install'"'"'s certificate (its .caddy folder, a .zip or a .tgz), so phones keep trusting: ' CERTIFICATE
+  check_restore_paths
+fi
+[ -n "$RESTORE" ] && ok "the shop's data will come from $RESTORE"
+[ -n "$CERTIFICATE" ] && ok "the certificate authority will come from $CERTIFICATE"
+
 # --- 4. Images ------------------------------------------------------------------
 step 'Images'
 if [ -n "$FROM_IMAGES" ]; then
@@ -271,11 +320,26 @@ quiet_compose exec -T caddy test -f /data/kwtech/pki/authorities/local/root.crt 
   && ok "the shop's certificate authority exists" \
   || stop 'Caddy did not make the shop'"'"'s certificate. See: kwtech logs caddy'
 
-# --- 6. First setup ---------------------------------------------------------------
+# The old install's authority over the one just made, before install.ps1
+# reads it for Windows. A no-op when it is already this install's.
+if [ -n "$CERTIFICATE" ]; then
+  "$DIR/kwtech" restore-certificate "$CERTIFICATE" --yes < /dev/null \
+    || stop "The certificate from $CERTIFICATE was not used (the lines above say why). Fix it and run this again."
+  ok "the certificate authority from $CERTIFICATE"
+fi
+
+# --- 6. First setup, or the shop's backup ------------------------------------------
 step 'The shop and its first people'
 organizations=$(quiet_compose exec -T postgres psql -U kwtech -d kwtech -tAc 'select count(*) from perm_organization' 2>/dev/null || echo 0)
 if [ "${organizations:-0}" != 0 ]; then
   ok 'already set up (first setup is never run twice)'
+  # Never over a shop's data from the installer: that is kwtech restore's
+  # job, which asks first.
+  [ -n "$RESTORE" ] && ok "not restoring $RESTORE over this shop's data (to replace it: kwtech restore FILE)"
+elif [ -n "$RESTORE" ]; then
+  "$DIR/kwtech" restore "$RESTORE" --yes < /dev/null \
+    || stop "The backup $RESTORE was not restored (the lines above say why). Fix it and run this again, or run it without --restore to set up a new shop."
+  ok "the shop's data from $RESTORE"
 elif interactive; then
   compose run --rm api first-setup
 else

@@ -24,7 +24,7 @@ deploy stay as they are. On Windows, prepare the PC first with
 | `web.Dockerfile` | the web app image (Next's standalone output) |
 | `check-release.sh` | builds the images, boots them on an empty database, checks them |
 | `../install.sh`, `../install.ps1` | the installer: settings and secrets, images, start, first setup (#133 P3) |
-| `../kwtech` | the day-to-day command it installs: `status`, `logs`, `recover-account`, `certificate` |
+| `../kwtech` | the day-to-day command it installs: `status`, `logs`, `recover-account`, `certificate`, `update`, `restore`, `restore-certificate`, `export-certificate`, `address [IP]` (a new address: `.env` changed and the services recreated; the same authority signs the new address's certificate) |
 | `../make-bundle.sh` | assembles the install bundle, for the release and for the Installer test |
 | `compose.mac.yml`, `../mac/prepare-mac.sh`, `../install-mac.sh` | Apple Silicon Macs (#233): Colima, and ports published on the Mac's network address (Colima forwards `0.0.0.0` to the Mac's localhost only) |
 
@@ -96,13 +96,29 @@ authority is made on Caddy's first certificate, after it starts).
 - **`prisma` is a runtime dependency of the API**, not a dev one: applying
   migrations (`db:deploy`, the image's `serve`) is a deployment command.
 
-## Moving from a pm2 install
+## Moving to a new PC, or from a pm2 install
 
-Copy the old install's `.caddy/` folder into the `caddy-data` volume at
-`kwtech/` (the storage root `KWTECH_CADDY_STORAGE=/data/kwtech`), before the
-first `docker compose up`, and every phone keeps trusting the shop: the
-authority is the same. Restore the database from a `pnpm db:backup` file with
-the Backups page or `pg_restore` into the `db` service.
+The installer takes both halves of a shop: `install.sh --restore FILE.dump
+--certificate PATH` (`install.ps1 -Restore … -Certificate …`, or its two
+questions), and loads the backup **instead of** first setup. On an install
+already running, the same two steps are commands:
+
+- **`kwtech restore FILE`**: a safety copy, then the database emptied and the
+  file loaded in ONE transaction (a file that fails leaves the data as it
+  was), then the app started, which migrates an older release's backup up to
+  this one. Not healthy (a newer release's backup): the safety copy back.
+  Emptied first, not `pg_restore --clean`, which drops only what the file
+  has: an older backup left this release's newer tables behind, and the
+  migration on start failed with "relation already exists".
+- **`kwtech restore-certificate PATH`**: a pm2 install's `.caddy/` folder, a
+  `.zip` of it (a Mac's `__MACOSX` copies are ignored), or a `.tgz` from
+  `kwtech export-certificate` or `kwtech update`'s `caddy-data.tgz`. The
+  authority is found inside by its `pki/authorities/local/root.key` and copied
+  to `/data/kwtech` (without `locks/`); the previous one is kept in
+  `backups/before-certificate-<time>`. Every phone that trusted the old PC
+  trusts this one, at any address.
+- The installer never loads `--restore` over a shop's data: on an install
+  already set up it says so and leaves it (PLAN §13, 2027-01-02).
 
 ## The release check
 

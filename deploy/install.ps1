@@ -25,6 +25,16 @@
   How phones reach WSL (#285): auto (default), mirrored or forwarded. See
   windows\prepare-windows.ps1.
 
+.PARAMETER Restore
+  A new PC for a shop that already has kwtech: the shop's data from a .dump
+  (downloaded from the old install's Backups page) INSTEAD of first setup.
+
+.PARAMETER Certificate
+  The old install's certificate authority, so every phone registered with it
+  keeps trusting this PC: its .caddy folder, a .zip of it, or a .tgz from
+  `kwtech export-certificate`. Without -Restore and -Certificate, a new
+  install asks for both (Enter skips).
+
 .PARAMETER AcceptUnsupported
   On Windows 10: continue without asking about its end of support.
 
@@ -33,6 +43,9 @@
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File .\install.ps1
+
+.EXAMPLE
+  powershell -ExecutionPolicy Bypass -File .\install.ps1 -Restore C:\kwtech-restore\kwtech-2026-12-20-210000-daily.dump -Certificate C:\kwtech-restore\.caddy
 #>
 [CmdletBinding(SupportsShouldProcess = $true)]
 param(
@@ -41,6 +54,8 @@ param(
   [switch]$Resume,
   [ValidateSet('auto', 'mirrored', 'forwarded')]
   [string]$Network = 'auto',
+  [string]$Restore = '',
+  [string]$Certificate = '',
   [switch]$AcceptUnsupported
 )
 
@@ -106,6 +121,17 @@ if ($FromImages) {
   $images = (Invoke-InDistro "wslpath -a '$($FromImages -replace "'", "'\''")'")
   if (-not $images) { Stop-With "WSL cannot see $FromImages." }
   $arguments += @('--from-images', $images.Trim())
+}
+<#
+  A moved shop's backup and certificate authority, as WSL sees them. Checked
+  here first: a wrong path should stop before anything is installed.
+#>
+foreach ($pair in @(@('--restore', $Restore), @('--certificate', $Certificate))) {
+  if (-not $pair[1]) { continue }
+  if (-not (Test-Path -LiteralPath $pair[1])) { Stop-With "No such file or folder: $($pair[1])" }
+  $seen = (Invoke-InDistro "wslpath -a '$((Resolve-Path -LiteralPath $pair[1]).Path -replace "'", "'\''")'")
+  if (-not $seen) { Stop-With "WSL cannot see $($pair[1]). Copy it to a folder on drive C:, such as C:\kwtech-restore." }
+  $arguments += @($pair[0], $seen.Trim())
 }
 # Interactive: the questions and first setup talk to this window directly.
 & wsl.exe @arguments
