@@ -265,6 +265,16 @@ jobs:
             -H 'origin: https://127.0.0.1:28443' \
             --data '{"identifier":"owner@install.test","password":"a brand new passphrase 9"}' | grep -q '"ok":true'
 
+          # The computer got a new address: kwtech address moves the app to it.
+          if "$DIR2/kwtech" address 192.168.1.256 --yes; then echo '::error::A bad address was accepted.'; exit 1; fi
+          "$DIR2/kwtech" address 127.0.0.2 --yes
+          [ "$("$DIR2/kwtech" address)" = 127.0.0.2 ]
+          grep -q 'address   127.0.0.2' "$DIR2/RECORD.txt"
+          [ "$(curl -sk -o /dev/null -w '%{http_code}' https://127.0.0.2:28443/api/v1/health)" = 200 ]
+          curl -sk -X POST https://127.0.0.2:28443/api/auth/signin -H 'content-type: application/json' \
+            -H 'origin: https://127.0.0.2:28443' \
+            --data '{"identifier":"owner@install.test","password":"a brand new passphrase 9"}' | grep -q '"ok":true'
+
       - name: Logs, if anything failed
         if: failure()
         run: |

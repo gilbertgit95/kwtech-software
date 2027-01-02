@@ -24,7 +24,7 @@ deploy stay as they are. On Windows, prepare the PC first with
 | `web.Dockerfile` | the web app image (Next's standalone output) |
 | `check-release.sh` | builds the images, boots them on an empty database, checks them |
 | `../install.sh`, `../install.ps1` | the installer: settings and secrets, images, start, first setup (#133 P3) |
-| `../kwtech` | the day-to-day command it installs: `status`, `logs`, `recover-account`, `certificate`, `update`, `restore`, `restore-certificate`, `export-certificate` |
+| `../kwtech` | the day-to-day command it installs: `status`, `logs`, `recover-account`, `certificate`, `update`, `restore`, `restore-certificate`, `export-certificate`, `address [IP]` (a new address: `.env` changed and the services recreated; the same authority signs the new address's certificate) |
 | `../make-bundle.sh` | assembles the install bundle, for the release and for the Installer test |
 | `compose.mac.yml`, `../mac/prepare-mac.sh`, `../install-mac.sh` | Apple Silicon Macs (#233): Colima, and ports published on the Mac's network address (Colima forwards `0.0.0.0` to the Mac's localhost only) |
 

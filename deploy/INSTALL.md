@@ -251,6 +251,7 @@ wsl -d Ubuntu -u root kwtech logs api          # what the app is doing (Ctrl+C s
 wsl -d Ubuntu -u root kwtech recover-account   # a new password for an account
 wsl -d Ubuntu -u root kwtech update            # the newest release, safely (below)
 wsl -d Ubuntu -u root kwtech restore FILE      # the shop's data from a backup (Moving a shop to a new PC)
+wsl -d Ubuntu -u root kwtech address 192.168.1.50   # this PC got a new address: the app moves to it
 ```
 
 **The app runs inside WSL, so WSL must keep running.** The installer sets
@@ -343,7 +344,7 @@ then `kwtech update --bundle <that folder as WSL sees it, e.g. /mnt/d/kwtech-ins
 | "Not healthy after 6 minutes", with log lines | a service would not start | Run it again once. If it repeats, photograph the screen; the shop's data is untouched |
 | A phone cannot open the app | not on the shop's Wi-Fi, a guest network, or the PC asleep | Same Wi-Fi, not guest; the server PC on and awake |
 | The app is not running after switching the server PC on | WSL was not started: Fast Startup back on (after a big Windows update), or the task missing or old | Wait 2 minutes after switching on, then `wsl -d Ubuntu -u root kwtech status`. Still down: **Restart** (not Shut down) to get going now, then run step 2 again, which turns Fast Startup off and updates the task. To check by hand: `powercfg.cpl`, *Choose what the power buttons do*, *Turn on fast startup* unticked |
-| It worked yesterday; today nothing reaches it | the address changed (no reservation) | `ipconfig`; reserve the OLD address again (step 4) and restart |
+| It worked yesterday; today nothing reaches it | the address changed (no reservation) | `ipconfig`; reserve the OLD address again (step 4) and restart. Or keep the new one: `wsl -d Ubuntu -u root kwtech address <new address>`, reserve THAT on the router, and phones open it (QR code 2); they keep trusting the certificate |
 | "Not private" / "Not secure" on a phone | the certificate is not installed, or not trusted (iPhone) | Step 7 again; on iPhone, **Certificate Trust Settings** |
 | The point of sale says "Not live" | opened through the wrong address | `https://<address>`; on the server PC `https://localhost` |
 | A printing PC shows Offline | nobody signed in, asleep, or off the network | Automatic sign-in, never sleep, check its network |

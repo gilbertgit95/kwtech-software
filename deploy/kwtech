@@ -9,6 +9,8 @@
 #   kwtech first-setup       a new install's shop and first people (refused once set up)
 #   kwtech restart           restart everything (the shop's data is kept)
 #   kwtech certificate       the shop's public root certificate, as text
+#   kwtech address [IP] [--yes]
+#                            the address phones use; with an IP, change it (the computer got a new one)
 #   kwtech update [--version V] [--bundle DIR] [--from-images FILE] [--yes]
 #                            a newer release, safely: back up, update, roll back if unhealthy
 #   kwtech restore FILE [--yes]
@@ -297,6 +299,56 @@ restore() {
   return 1
 }
 
+# --- kwtech address IP ------------------------------------------------------------
+# The computer's address changed (no reservation on the router, a new router):
+# phones open the new one. It is KWTECH_HTTPS_HOST in .env, which Caddy serves
+# and the API builds its links from (compose.yml), and on a Mac also where the
+# ports are published. Recreating the services with it is the whole change:
+# Caddy issues the new address's certificate from the SAME authority, so every
+# phone still trusts it and only needs the new address.
+set_address() {
+  local address='' yes=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --yes) yes=1; shift ;;
+      -*) echo "Unknown option: $1" >&2; return 2 ;;
+      *) address=$1; shift ;;
+    esac
+  done
+  # An IPv4 address, each part 0-255: the value goes into .env and Caddy's
+  # site address, so nothing else is let through.
+  if ! printf '%s' "$address" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}$' \
+    || printf '%s' "$address" | tr '.' '\n' | awk '$1 > 255 { bad = 1 } END { exit !bad }'; then
+    echo "Not an IPv4 address: $address (for example 192.168.1.50; on Windows, ipconfig shows it)." >&2
+    return 2
+  fi
+  local current
+  current=$(env_get KWTECH_HTTPS_HOST)
+  if [ "$address" = "$current" ]; then
+    echo "The address is already $address."
+    return 0
+  fi
+  echo "Phones will open https://$address instead of https://$current. They keep trusting it (same certificate authority)."
+  confirm 'Change it?' "$yes" || { echo 'Nothing was changed.'; return 1; }
+
+  local tmp
+  tmp=$(mktemp)
+  awk -v value="$address" '/^KWTECH_HTTPS_HOST=/ { print "KWTECH_HTTPS_HOST=\"" value "\""; next } { print }' "$DIR/.env" > "$tmp"
+  cat "$tmp" > "$DIR/.env"
+  rm -f "$tmp"
+  [ -f "$DIR/RECORD.txt" ] && sed -i.bak "s/^  address .*/  address   $address/" "$DIR/RECORD.txt" && rm -f "$DIR/RECORD.txt.bak"
+  echo 'Restarting with the new address'
+  compose up -d < /dev/null > /dev/null
+  if wait_healthy; then
+    echo
+    echo "Phones and other PCs: https://$address (QR code 2 on the Local network page)."
+    echo "Reserve $address for this computer on the router, so it does not change again."
+    return 0
+  fi
+  echo "!! Not healthy yet on the new address (api: $HEALTH_API, web: $HEALTH_WEB). See: kwtech logs. To go back: kwtech address $current" >&2
+  return 1
+}
+
 # --- The shop's certificate authority -------------------------------------------
 # Lives in the caddy-data volume at /data/kwtech (KWTECH_CADDY_STORAGE); a pm2
 # install keeps the same tree in the repository's .caddy/. Every phone trusts
@@ -479,7 +531,10 @@ case "${1:-status}" in
     network_status
     ;;
   logs) shift; compose logs --tail=50 -f "$@" ;;
-  address) sed -n 's/^KWTECH_HTTPS_HOST="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$DIR/.env" ;;
+  address)
+    shift
+    if [ $# -eq 0 ]; then env_get KWTECH_HTTPS_HOST; else set_address "$@"; fi
+    ;;
   version) sed -n 's/^KWTECH_VERSION="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$DIR/.env" ;;
   recover-account|first-setup)
     if [ -t 0 ]; then compose run --rm api "$1"; else compose run --rm -T api "$1"; fi
@@ -492,6 +547,6 @@ case "${1:-status}" in
   restore) shift; restore "$@" ;;
   restore-certificate) shift; restore_certificate "$@" ;;
   export-certificate) shift; export_certificate "$@" ;;
-  -h|--help|help) sed -n '2,24p' "$SELF" ;;
+  -h|--help|help) sed -n '2,26p' "$SELF" ;;
   *) echo "Unknown command: $1 (kwtech help)" >&2; exit 2 ;;
 esac
