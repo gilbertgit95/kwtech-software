@@ -6,6 +6,10 @@
 #   sudo bash linux/prepare-linux.sh             do it
 #   sudo bash linux/prepare-linux.sh --dry-run   say what it would do, change nothing
 #
+#   KWTECH_PORTS="18080 18443"   the ports to check are free (default "80 443"): for an
+#                                install on other ports (install.sh --http-port/--https-port),
+#                                such as the Installer CI, whose runner holds 443 itself
+#
 # Supported: Ubuntu 22.04 / 24.04 / 26.04 and Debian 12 / 13, 64-bit (amd64 or arm64).
 # Docker Engine and its compose plugin come from Docker's own apt repository
 # (docs.docker.com/engine/install), not the distribution's older packages.
@@ -83,16 +87,19 @@ else
   warn "Free disk: $((disk / 1024)) GB on /. 20 GB or more is recommended, for the shop's data and daily backups."
 fi
 
-# Ports 80 and 443: free, or already the app's (Docker publishing Caddy).
+# Ports 80 and 443 (or KWTECH_PORTS): free, or already the app's (Docker
+# publishing Caddy). Digits and spaces only: it goes into an ss filter.
+PORTS=${KWTECH_PORTS:-80 443}
+case "$PORTS" in *[!0-9\ ]* | '') stop "KWTECH_PORTS must be port numbers separated by spaces ('$PORTS')." ;; esac
 busy=''
 if command -v ss >/dev/null 2>&1; then
-  for port in 80 443; do
+  for port in $PORTS; do
     holders=$(ss -Hltnp "sport = :$port" 2>/dev/null | sed -n 's/.*users:(("\([^"]*\)".*/\1/p' | sort -u | grep -Ev '^(docker-proxy|dockerd)$' || true)
     [ -n "$holders" ] && busy="$busy port $port: $(echo "$holders" | tr '\n' ' ')"
   done
 fi
-[ -z "$busy" ] || stop "Ports 80 and 443 must be free for the app;$busy. Stop or remove that program (often apache2 or nginx: sudo systemctl disable --now apache2), then run this again."
-ok 'Ports 80 and 443 are free (or already the app'"'"'s)'
+[ -z "$busy" ] || stop "Ports ${PORTS// / and } must be free for the app;$busy. Stop or remove that program (often apache2 or nginx: sudo systemctl disable --now apache2), then run this again."
+ok "Ports ${PORTS// / and } are free (or already the app's)"
 
 # --- 2. Docker Engine and Compose -------------------------------------------------
 step 'Docker Engine (Docker'"'"'s own repository)'

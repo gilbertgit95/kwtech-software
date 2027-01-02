@@ -83,9 +83,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Pinned, not ubuntu-latest: from 2027-01 that is Ubuntu 26.04, whose
-          # runner has an `outbound-proxy` on port 443, and prepare-linux.sh
-          # (rightly) refuses a PC whose 443 is taken. Same release as arm64's.
+          # Pinned to the same release as arm64's runner, so both prove one Ubuntu.
           - arch: amd64
             runner: ubuntu-24.04
           # Apple Silicon Macs run the arm64 images (#233): proven here, natively.
@@ -111,7 +109,10 @@ jobs:
       # The runner is an Ubuntu PC with Docker already: every check passes, and
       # the services and firewall steps run for real (#285).
       - name: Prepare this Linux PC
-        run: sudo bash "$BUNDLE/linux/prepare-linux.sh"
+        # The ports this test installs on (18080, 18443): GitHub's runners hold
+        # 443 themselves (an `outbound-proxy`, seen on amd64 and arm64 from
+        # 2027-01), and a shop's PC is checked on 80 and 443 as before.
+        run: sudo KWTECH_PORTS="18080 18443" bash "$BUNDLE/linux/prepare-linux.sh"
 
       - name: Install, with first setup's answers piped
         run: |
